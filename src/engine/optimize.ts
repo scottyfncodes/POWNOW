@@ -81,7 +81,9 @@ export function optimizeDay(
     );
   }
 
-  const departureGrid = buildDepartureGrid(outbound, clock, preferences, config);
+  // Today, a departure already behind us is no option, whatever the curve offers.
+  const notBefore = inputs.horizonDays === 0 && inputs.now !== undefined ? inputs.now : null;
+  const departureGrid = buildDepartureGrid(outbound, clock, preferences, config, notBefore);
   const returnGrid = buildReturnGrid(inbound, clock, config);
   if (departureGrid.length === 0 || returnGrid.length === 0) {
     return emptyResult('Not enough travel data to time this day.', 'no-timing');
@@ -318,6 +320,7 @@ function buildDepartureGrid(
   clock: SnowClock,
   preferences: RiderPreferences,
   config: OptimizerConfig,
+  notBefore: MinuteOfDay | null,
 ): MinuteOfDay[] {
   const samples = outbound.samples;
   if (samples.length === 0) return [];
@@ -325,10 +328,13 @@ function buildDepartureGrid(
   const latestSample = samples[samples.length - 1]?.departure ?? 0;
   const fastest = Math.min(...samples.map((sample) => sample.durationMinutes));
 
+  // Past the curve's last departure: the only option left is leaving now.
+  if (notBefore !== null && notBefore > latestSample) return [notBefore];
+
   // No point evaluating departures that land you before the lifts turn, nor
-  // ones that leave less than a real ski day.
+  // ones that leave less than a real ski day, nor (today) ones already past.
   const earliest = clamp(
-    Math.max(preferences.earliestDeparture, earliestSample, clock.open - fastest - 150),
+    Math.max(preferences.earliestDeparture, earliestSample, clock.open - fastest - 150, notBefore ?? -Infinity),
     earliestSample,
     latestSample,
   );

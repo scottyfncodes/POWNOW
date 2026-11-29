@@ -104,8 +104,14 @@ describe('recommend', () => {
       now: at(4, 47),
     });
     expect(result.all.length).toBeGreaterThan(3);
-    const scores = result.all.map((plan) => plan.score.raw);
-    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    // Days that can be driven come first, each group by score.
+    const drivable = result.all.filter((plan) => plan.departure !== null);
+    const undrivable = result.all.filter((plan) => plan.departure === null);
+    expect(result.all).toEqual([...drivable, ...undrivable]);
+    for (const group of [drivable, undrivable]) {
+      const scores = group.map((plan) => plan.score.raw);
+      expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    }
     expect(result.best).toBe(result.all[0]);
     expect(result.alternatives.length).toBe(result.all.length - 1);
   });
@@ -363,3 +369,34 @@ describe('base/peak conditions and off-season handling on the plan', () => {
     expect(built.departure).not.toBeNull();
   });
 });
+
+describe('a day that cannot be driven is never the pick', () => {
+  it('ranks a mountain past the rider\'s drive limit after every mountain they can reach, whatever it scores', async () => {
+    const result = await recommend(createDemoRegistry(), {
+      mountains: MOUNTAINS,
+      origin,
+      date: TODAY,
+      today: TODAY,
+      now: at(4, 47),
+      preferences: { ...DEFAULT_PREFERENCES, maxDriveMinutes: 100 },
+    });
+    expect(result.all.some((plan) => plan.timingIssue === 'too-far')).toBe(true);
+    expect(result.best.departure).not.toBeNull();
+    const firstUndrivable = result.all.findIndex((plan) => plan.departure === null);
+    expect(result.all.slice(firstUndrivable).every((plan) => plan.departure === null)).toBe(true);
+  });
+
+  it('when nothing can be driven, still ranks the field by score', async () => {
+    const result = await recommend(createDemoRegistry({ traffic: { failFor: () => true } }), {
+      mountains: MOUNTAINS,
+      origin,
+      date: TODAY,
+      today: TODAY,
+      now: at(4, 47),
+    });
+    expect(result.all.every((plan) => plan.departure === null)).toBe(true);
+    const ranked = result.all.filter((plan) => plan.noCall === null && !plan.offSeasonMessage).map((plan) => plan.score.raw);
+    expect(ranked).toEqual([...ranked].sort((a, b) => b - a));
+  });
+});
+

@@ -274,3 +274,27 @@ describe('why a day has no departure — the rider hears the real reason', () =>
     expect(result.timingIssue).toBeNull();
   });
 });
+
+describe('today, a departure already behind us is never offered', () => {
+  it('starts the choice at "now" even when the curve begins hours earlier', () => {
+    // A curve that was never cut at "now" (an estimate, the demo model): samples from 3:30.
+    const inputs = { ...testInputs({ outbound: rushHourOutbound() }), now: at(7, 0) };
+    const result = run(inputs);
+    expect(result.departure).not.toBeNull();
+    expect(result.departure!.departure).toBeGreaterThanOrEqual(at(7, 0));
+    expect(result.departureOptions.every((option) => option.departure >= at(7, 0))).toBe(true);
+  });
+
+  it('after the curve\'s last departure, it is "too late", not a departure in the morning', () => {
+    const inputs = { ...testInputs({ outbound: rushHourOutbound() }), now: at(15, 0) };
+    const result = run(inputs);
+    expect(result.departure).toBeNull();
+    expect(result.timingIssue).toBe('too-late');
+  });
+
+  it('leaves a future day\'s choice alone', () => {
+    const inputs = { ...testInputs({ outbound: rushHourOutbound(), horizonDays: 1 }), now: at(7, 0) };
+    expect(run(inputs).departure!.departure).toBeLessThan(at(7, 0));
+  });
+});
+
