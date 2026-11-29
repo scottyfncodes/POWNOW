@@ -9,13 +9,15 @@ import type { DateKey } from '@/domain/dates';
 import { resortSourceFor } from '@/data/resortSources';
 import { type Mountain, type Origin, passCovering } from '@/domain/mountain';
 import { NON_SKIABLE_STATES } from '@/domain/mountainStatus';
-import type {
-  DataSourceStatus,
-  Recommendation,
-  ReturnOption,
-  SkiDayPlan,
-  StayOrGoAdvice,
-  TimelineEvent,
+import {
+  type DataSourceStatus,
+  type Recommendation,
+  type ReturnOption,
+  ROUTE_ESTIMATE_PROVIDER,
+  type SkiDayPlan,
+  type StayOrGoAdvice,
+  type TimelineEvent,
+  type TravelBasis,
 } from '@/domain/plan';
 import {
   confidenceForHorizon,
@@ -72,6 +74,8 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
   const hasSnow = weather.overnightSnowIn >= 1.5;
   const snowState = classifySnowState(inputs, snowClock);
   const caveats = collectCaveats(inputs, optimized.unavailableReason);
+  const travelBasis = travelBasisOf(inputs);
+  if (travelBasis === 'estimate' && optimized.departure) caveats.push(ESTIMATE_CAVEAT);
 
   const { state: operationalState, reason: operationalReason } = classifyOperationalState(inputs);
   const offSeasonMessage = NON_SKIABLE_STATES.has(operationalState)
@@ -127,8 +131,21 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     reasons: reasonsFor(inputs, snowClock, score),
     tradeoffs: [],
     provenance: planProvenance(inputs),
+    travelBasis,
     caveats,
   };
+}
+
+/** Stronger drive data ranks first when scores are compared (see the sort in `recommend`). */
+const BASIS_RANK: Record<TravelBasis, number> = { traffic: 0, estimate: 1, none: 2 };
+
+/** Said on every plan timed on the route estimate, so no drive time reads as verified. */
+export const ESTIMATE_CAVEAT = 'Drive times are estimated from the route, typical ski traffic and any road report, not live traffic.';
+
+/** What a plan's drive times rest on (see `TravelBasis`). */
+export function travelBasisOf(inputs: DayInputs): TravelBasis {
+  if (inputs.outbound.status !== 'ok') return 'none';
+  return inputs.outbound.provenance.provider === ROUTE_ESTIMATE_PROVIDER ? 'estimate' : 'traffic';
 }
 
 /** Google's real reported distance when the traffic feed is live; the pre-authored/estimated route figure otherwise. Never invented. */
@@ -328,12 +345,14 @@ export async function recommend(
     // weather would score; a day we can't call never outranks one we can,
     // since its score is built on neutral stand-ins; and a day that can't be
     // driven (past the rider's drive limit, too late to ski, no route) never
-    // outranks one that can.
+    // outranks one that can; and a mountain never outranks another on weaker
+    // drive data (a traffic curve, then the route estimate).
     .sort(
       (a, b) =>
         Number(isNotSkiable(a)) - Number(isNotSkiable(b)) ||
         Number(a.noCall !== null) - Number(b.noCall !== null) ||
         Number(a.departure === null) - Number(b.departure === null) ||
+        BASIS_RANK[a.travelBasis] - BASIS_RANK[b.travelBasis] ||
         b.score.raw - a.score.raw ||
         b.score.uncappedRaw - a.score.uncappedRaw,
     );

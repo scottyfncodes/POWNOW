@@ -3,7 +3,11 @@
  * we trust it. This is a product rule, not a nicety: we never render demo data
  * as if it were live, and we never render a forecast as if it were observed.
  */
-export type DataSource = 'live' | 'demo';
+/**
+ * `live`: a real feed. `demo`: simulated. `estimate`: the app's own calculation
+ * from authored data and public reports (the route estimate), never shown as live.
+ */
+export type DataSource = 'live' | 'demo' | 'estimate';
 
 export type Observation = 'observed' | 'forecast' | 'projected';
 
@@ -89,11 +93,12 @@ export const confidenceLabel = (level: ConfidenceLevel): string =>
  * the whole point of carrying provenance: the UI renders exactly one of these
  * words, and it is never allowed to say LIVE about something that isn't.
  */
-export type DisplayStatus = 'live' | 'stale' | 'demo' | 'unavailable';
+export type DisplayStatus = 'live' | 'stale' | 'estimate' | 'demo' | 'unavailable';
 
 export const DISPLAY_STATUS_LABEL: Record<DisplayStatus, string> = {
   live: 'LIVE',
   stale: 'STALE',
+  estimate: 'ESTIMATE',
   demo: 'DEMO DATA',
   unavailable: 'UNAVAILABLE',
 };
@@ -112,6 +117,7 @@ export function displayStatus(
   if (availability.status === 'unavailable') return 'unavailable';
   const { provenance } = availability;
   if (provenance.source === 'demo') return 'demo';
+  if (provenance.source === 'estimate') return 'estimate';
   if (provenance.validUntil && new Date(provenance.validUntil).getTime() < now.getTime()) {
     return 'stale';
   }

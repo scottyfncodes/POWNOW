@@ -11,6 +11,7 @@ import { ScoreDial } from './ScoreDial';
 import { SnowpackPanel } from './SnowpackPanel';
 import { SnowTimeline } from './SnowTimeline';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
+import { EstimateTag, isEstimatedDrive } from '@/ui/components/DriveSource';
 
 export interface RecommendationCardProps {
   plan: SkiDayPlan;
@@ -148,7 +149,9 @@ export function RecommendationCard({
             <div className="reccard-time">
               <dt>Leave {plan.origin.shortName}</dt>
               <dd className="numeral">{formatClock(departure.departure)}</dd>
-              <p className="faint">{formatDuration(departure.driveMinutes)} drive</p>
+              <p className="faint">
+                {formatDuration(departure.driveMinutes)} drive{isEstimatedDrive(plan) && <EstimateTag />}
+              </p>
             </div>
             <div className="reccard-time">
               <dt>Arrive</dt>
@@ -176,7 +179,9 @@ export function RecommendationCard({
             <div className="reccard-time">
               <dt>Home by</dt>
               <dd className="numeral">{formatClock(ret.homeArrival)}</dd>
-              <p className="faint">{formatDuration(ret.driveMinutes)} back</p>
+              <p className="faint">
+                {formatDuration(ret.driveMinutes)} back{isEstimatedDrive(plan) && <EstimateTag />}
+              </p>
             </div>
           </dl>
           {usesGoogleRouting(plan) && <GoogleMapsAttribution />}

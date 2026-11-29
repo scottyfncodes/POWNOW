@@ -5,6 +5,7 @@ import { TRAFFIC_WORD } from './chart';
 import { trafficLightFor } from '@/engine/travel';
 import { TravelCurveChart } from './TravelCurveChart';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
+import { isEstimatedDrive } from '@/ui/components/DriveSource';
 
 /**
  * "What if I leave at 6?"
@@ -89,7 +90,7 @@ export function DepartureWhatIf({ plan }: { plan: SkiDayPlan }) {
             <dd className="numeral">{snowKnown ? formatDuration(selected.primeCaptured) : '–'}</dd>
           </div>
           <div>
-            <dt>Traffic</dt>
+            <dt>{isEstimatedDrive(plan) ? 'Typical traffic' : 'Traffic'}</dt>
             <dd className={`trafficword is-${light}`}>{TRAFFIC_WORD[light]}</dd>
           </div>
           <div>

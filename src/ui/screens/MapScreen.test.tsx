@@ -66,7 +66,7 @@ describe('MapScreen', () => {
     expect(screen.getByRole('heading', { name: /the snow clock/i })).toBeInTheDocument();
   }, 15_000);
 
-  it('asks for no drive time on the live map: no traffic request on load or on any tap, and the sheet says why', async () => {
+  it('asks Google nothing on the live map: drives are the route estimate, labelled, on load and on every tap', async () => {
     vi.stubEnv('VITE_DATA_MODE', 'live');
     vi.stubEnv('VITE_API_BASE_URL', 'https://proxy.example.test');
     const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({}), { status: 200 }));
@@ -83,10 +83,11 @@ describe('MapScreen', () => {
       await waitFor(() => expect(screen.getByRole('heading', { name: mountain.name })).toBeInTheDocument(), { timeout: 12_000 });
     }
     // The map is not a Google map, so Google's drive times never reach it (Routes API terms 20.2).
-    const routing = fetchSpy.mock.calls.map(([url]) => String(url)).filter((url) => /travel-curve|route-preview|googleapis/.test(url));
+    const routing = fetchSpy.mock.calls.map(([url]) => String(url)).filter((url) => /travel-curve|contender-curves|route-preview|googleapis/.test(url));
     expect(routing).toEqual([]);
-    expect(screen.getByText(MAP_TRAFFIC_REASON)).toBeInTheDocument();
-    expect(screen.queryByText(/^Drive$/)).not.toBeInTheDocument();
+    // No Google traffic, so nothing on the map says it is missing; no Google logo on a non-Google map.
+    expect(screen.queryByText(MAP_TRAFFIC_REASON)).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Google Maps' })).not.toBeInTheDocument();
   }, 20_000);
 
   it('works the same way for a GPS origin as for a manual city', async () => {

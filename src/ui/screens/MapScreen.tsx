@@ -20,6 +20,7 @@ import type { ListSnow } from '@/ui/components/MountainList';
 import { NavigateLinks } from '@/ui/components/NavigateLinks';
 import { OriginPicker } from '@/ui/components/OriginPicker';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
+import { EstimateTag, isEstimatedDrive } from '@/ui/components/DriveSource';
 
 type RouteResult = { kind: 'ok'; preview: MapRoutePreview } | { kind: 'unavailable'; message: string };
 
@@ -256,6 +257,7 @@ export function MapScreen({
                           : mapRoute === 'loading'
                             ? '…'
                             : '–'}
+                        {selectedPlan && isEstimatedDrive(selectedPlan) && <EstimateTag />}
                       </dd>
                     </div>
                   )}
@@ -325,7 +327,7 @@ export function MapScreen({
                         </div>
                         <div>
                           <dt>Traffic</dt>
-                          <dd>{mapRoute.trafficAware ? 'Traffic-aware' : 'Demo estimate'}</dd>
+                          <dd>{mapRoute.trafficAware ? 'Traffic-aware' : registry.usingDemoData ? 'Demo estimate' : 'Estimate'}</dd>
                         </div>
                       </dl>
                     )}

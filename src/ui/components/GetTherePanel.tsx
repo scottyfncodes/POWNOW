@@ -4,6 +4,7 @@ import { trafficLightFor } from '@/engine/travel';
 import { RIDER_TRAFFIC_NOTES } from '@/providers/live/unavailable';
 import { TRAFFIC_GLYPH, TRAFFIC_WORD } from './chart';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
+import { ESTIMATE_DETAIL, isEstimatedDrive } from '@/ui/components/DriveSource';
 
 export interface GetTherePanelProps {
   plan: SkiDayPlan;
@@ -55,7 +56,14 @@ export function GetTherePanel({ plan }: GetTherePanelProps) {
               </dd>
             </div>
           </dl>
-          <TrafficLine congestion={departure.congestion} />
+          {isEstimatedDrive(plan) ? (
+            <p className="gettherepanel-estimate">
+              <span className="srctag is-lead">Estimate</span>
+              {ESTIMATE_DETAIL}
+            </p>
+          ) : (
+            <TrafficLine congestion={departure.congestion} />
+          )}
           {usesGoogleRouting(plan) && <GoogleMapsAttribution />}
         </>
       ) : (

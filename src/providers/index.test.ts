@@ -69,10 +69,13 @@ describe('createLiveRegistry — no configuration', () => {
     expect(registry.usingDemoData).toBe(false);
   });
 
-  it('traffic is unavailable, not a synthesized number, when no server is configured', async () => {
+  it('times drives on the route estimate, labelled as one and never as live or demo, with no server configured', async () => {
     const route = testMountain().accessRoutes[0]!;
     const result = await registry.traffic.getTravelCurve(route, 'outbound', makeContext('2026-01-17', '2026-01-17', at(5)));
-    expect(result.status).toBe('unavailable');
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') return;
+    expect(result.provenance.source).toBe('estimate');
+    expect(result.provenance.attribution).toMatch(/not live traffic/i);
   });
 });
 
@@ -148,17 +151,19 @@ describe('createLiveRegistry — a same-origin proxy', () => {
   it('treats an empty base URL as a configured proxy at /api, not as "no proxy"', async () => {
     const registry = createLiveRegistry({ trafficApiBaseUrl: '' });
     expect(registry.label).toBe('Live data');
-    // The traffic slot is a real live provider that will call `/api/travel-curves` on this origin.
-    expect(registry.traffic.id).toBe('google-routes');
+    // Estimate-first: the default traffic slot is the route estimate, which calls nothing.
+    expect(registry.traffic.id).toBe('route-estimate');
     expect(registry.snowpack.id).toBe('snotel');
     expect(registry.roads.id).toBe('cotrip');
   });
 
   it('the dispatcher passes same-origin through and still treats unset as unavailable', () => {
     const sameOrigin = createProviderRegistry({ dataMode: 'live', trafficApiBaseUrl: '', proxyConfigured: true, enableRoadConditions: true });
-    expect(sameOrigin.traffic.id).toBe('google-routes');
+    expect(sameOrigin.roads.id).toBe('cotrip');
+    expect(sameOrigin.traffic.id).toBe('route-estimate');
     const none = createProviderRegistry({ dataMode: 'live', trafficApiBaseUrl: '', proxyConfigured: false, enableRoadConditions: true });
-    expect(none.traffic.id).toBe('traffic-unconfigured');
+    expect(none.roads.id).toBe('roads-disabled');
+    expect(none.traffic.id).toBe('route-estimate');
   });
 });
 

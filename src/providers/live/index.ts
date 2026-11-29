@@ -1,5 +1,6 @@
 import type { ProviderRegistry } from '@/providers/types';
 import { CotripRoadProvider } from './cotripRoad';
+import { EstimateTrafficProvider } from './estimateTraffic';
 import { LiveTrafficProvider } from './googleRoutesTraffic';
 import { LiveMountainProvider } from './mountainStatus';
 import { NwsAlertsProvider } from './nwsAlerts';
@@ -11,7 +12,6 @@ import {
   UnavailablePlacesProvider,
   UnavailableRoadConditionProvider,
   UnavailableSnowpackProvider,
-  UnavailableTrafficProvider,
 } from './unavailable';
 
 export {
@@ -20,6 +20,7 @@ export {
   LiveParkingProvider,
   LivePricingProvider,
   LiveTrafficProvider,
+  EstimateTrafficProvider,
   NwsAlertsProvider,
   OpenMeteoWeatherProvider,
   SnotelSnowpackProvider,
@@ -51,7 +52,7 @@ export interface LiveRegistryOptions {
  * | Slot | Live when | Otherwise |
  * |---|---|---|
  * | weather, alerts | always | (no fallback — these have no config knob) |
- * | traffic | `trafficApiBaseUrl` set | `unavailable` |
+ * | traffic | always: the app's own route estimate (no network; CDOT road reports adjust it in `engine/inputs.ts`) | |
  * | roads | proxy set and `enableRoadConditions` (default true) | `unavailable` |
  * | snowpack | `trafficApiBaseUrl` set (SNOTEL via the proxy) | `unavailable` |
  * | mountain (operations) | the resort's own feed (via proxy), else Liftie | `unavailable` |
@@ -72,7 +73,9 @@ export function createLiveRegistry(options: LiveRegistryOptions = {}): ProviderR
 
   return {
     weather: new OpenMeteoWeatherProvider(),
-    traffic: hasProxy ? new LiveTrafficProvider({ apiBaseUrl: apiBaseUrl! }) : new UnavailableTrafficProvider(),
+    // Estimate-first: every ranking is timed on the app's own route estimate (no network call, no
+    // Google content). Live Google traffic is an optional, rider-initiated check, never the default.
+    traffic: new EstimateTrafficProvider(),
     mountain: new LiveMountainProvider({ apiBaseUrl }),
     pricing: new LivePricingProvider(),
     places: new UnavailablePlacesProvider(),
@@ -86,6 +89,6 @@ export function createLiveRegistry(options: LiveRegistryOptions = {}): ProviderR
     // No slot in this registry is ever a demo implementation — a config-time
     // gap reports `unavailable`, not demo data. See the module docblock.
     usingDemoData: false,
-    label: hasProxy ? 'Live data' : 'Live data (traffic, roads and snowpack unavailable: no proxy configured)',
+    label: hasProxy ? 'Live data' : 'Live data (roads and snowpack unavailable: no proxy configured)',
   };
 }
