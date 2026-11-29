@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_PREFERENCES } from '@/config/weights';
 import { resolveEnvironment } from '@/config/env';
 import { MOUNTAINS } from '@/data/mountains';
-import { liftsOpenLabel, type OperationsReport, runsOpenLabel } from '@/domain/conditions';
+import { openSummary } from '@/domain/conditions';
 import type { DateKey } from '@/domain/dates';
 import { at } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
@@ -63,13 +63,6 @@ const TAB_OF: Partial<Record<Screen, Tab>> = {
   later: 'plan',
   list: 'mountains',
 };
-
-/** "12 of 24 lifts · 40 of 147 runs open", or just lifts when that's all the report counts; nothing without a report. */
-function openLine(ops: OperationsReport | null): string | null {
-  if (!ops) return null;
-  const runs = runsOpenLabel(ops);
-  return runs ? `${liftsOpenLabel(ops)} · ${runs} open` : `${liftsOpenLabel(ops)} open`;
-}
 
 const TAB_ROOTS: Record<Tab, Route> = {
   today: { screen: 'today', mountainId: null },
@@ -168,7 +161,7 @@ export default function App({ registry: injected }: AppProps = {}) {
     if (plans.status === 'ready') {
       const byId: Record<string, ListScore> = {};
       for (const plan of plans.data.all) {
-        byId[plan.mountain.id] = { score: plan.score.score, offSeason: Boolean(plan.offSeasonMessage), open: openLine(plan.operations) };
+        byId[plan.mountain.id] = { score: plan.score.score, offSeason: Boolean(plan.offSeasonMessage), open: openSummary(plan.operations, 'full') };
       }
       return { status: 'ready', byId, originName: origin.shortName };
     }

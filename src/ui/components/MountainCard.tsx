@@ -1,3 +1,4 @@
+import { openSummary } from '@/domain/conditions';
 import { PASS_LABELS } from '@/domain/mountain';
 import type { SkiDayPlan } from '@/domain/plan';
 import { formatPrice } from '@/domain/pricing';
@@ -80,6 +81,10 @@ export function MountainCard({ plan, rank, why, projected = false, onOpen }: Mou
             <div>
               <dt>On snow</dt>
               <dd className="numeral">{plan.return ? formatDuration(plan.return.mountainMinutes) : '–'}</dd>
+            </div>
+            <div>
+              <dt>Open</dt>
+              <dd className="numeral">{openSummary(plan.operations, 'short') ?? 'No lift report'}</dd>
             </div>
             <div>
               <dt>Ticket</dt>

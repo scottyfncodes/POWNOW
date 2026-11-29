@@ -206,6 +206,10 @@ describe('the home screen', () => {
     expect(screen.getByRole('heading', { name: /trail map/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /getting there/i })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('heading', { name: /parking/i })).toBeInTheDocument(), { timeout: 12_000 });
+    // Today's conditions come before the facts that never change.
+    const today = screen.getByRole('heading', { name: /on the ground today/i });
+    const facts = screen.getByRole('heading', { name: /the mountain/i });
+    expect(today.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Facts, not a verdict: no score anywhere on the profile.
     expect(screen.queryByText(/out of 10/i)).not.toBeInTheDocument();
     expect(tabButton('Mountains')).toHaveAttribute('aria-current', 'page');

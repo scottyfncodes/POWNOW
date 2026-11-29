@@ -99,3 +99,18 @@ describe('RecommendationCard — what could ruin the day', () => {
     expect(screen.queryByText(/watch out|heads up/i)).not.toBeInTheDocument();
   });
 });
+
+describe('RecommendationCard — decision first', () => {
+  it('puts the risk and the why ahead of the timings, and the timings ahead of the snow detail', () => {
+    const plan = buildPlan(testInputs({ weather: testWeather({ overnightSnowIn: 9, past5TotalIn: 18, windMph: 6, peakWindMph: 58 }) }));
+    render(<RecommendationCard plan={plan} />);
+    const risk = screen.getByRole('region', { name: /watch out/i });
+    const why = screen.getByRole('heading', { name: /^Why / });
+    const leave = screen.getByText(/^Leave /);
+    const base = screen.getByText('Base');
+    const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(risk, why)).toBe(true);
+    expect(follows(why, leave)).toBe(true);
+    expect(follows(leave, base)).toBe(true);
+  });
+});
