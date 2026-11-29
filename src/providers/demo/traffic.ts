@@ -1,6 +1,5 @@
 import type { RoadCondition, TravelCurve, TravelIncident, TravelSample } from '@/domain/conditions';
 import type { AccessRoute } from '@/domain/mountain';
-import { ROAD_DELAY_FACTOR } from '@/domain/road';
 import {
   type Availability,
   confidenceForHorizon,
@@ -23,7 +22,7 @@ import { regionalPattern } from './scenario';
  *  - westbound stacks up fast between 6:30 and 8:00 and clears by mid-morning
  *  - eastbound is a wall from about 2:45 until 6:00, then it just... lets go
  */
-export const OUTBOUND_SHAPE: ControlPoint[] = [
+const OUTBOUND_SHAPE: ControlPoint[] = [
   { minute: at(3, 0), value: 0.01 },
   { minute: at(4, 30), value: 0.03 },
   { minute: at(5, 0), value: 0.06 },
@@ -39,7 +38,7 @@ export const OUTBOUND_SHAPE: ControlPoint[] = [
   { minute: at(12, 0), value: 0.1 },
 ];
 
-export const RETURN_SHAPE: ControlPoint[] = [
+const RETURN_SHAPE: ControlPoint[] = [
   { minute: at(10, 0), value: 0.06 },
   { minute: at(12, 0), value: 0.12 },
   { minute: at(13, 0), value: 0.22 },
@@ -55,8 +54,8 @@ export const RETURN_SHAPE: ControlPoint[] = [
   { minute: at(21, 0), value: 0.07 },
 ];
 
-export const OUTBOUND_WINDOW = { start: at(3, 30), end: at(12, 0) };
-export const RETURN_WINDOW = { start: at(10, 30), end: at(21, 0) };
+const OUTBOUND_WINDOW = { start: at(3, 30), end: at(12, 0) };
+const RETURN_WINDOW = { start: at(10, 30), end: at(21, 0) };
 const STEP = 6;
 
 export interface DemoTrafficOptions {
@@ -141,7 +140,13 @@ export class DemoTrafficProvider implements TrafficProvider {
   }
 }
 
-const ROAD_DELAY = ROAD_DELAY_FACTOR;
+const ROAD_DELAY: Record<RoadCondition, number> = {
+  clear: 0,
+  wet: 0.35,
+  'snow-packed': 1,
+  'chains-required': 1.7,
+  closed: 3,
+};
 
 export function roadConditionFor(
   stormIntensity: number,

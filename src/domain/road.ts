@@ -29,18 +29,5 @@ export interface RoadStatus {
   source: string;
 }
 
-/**
- * How much of a route's authored storm penalty a road condition costs: none on clear pavement, all of
- * it on snow-packed roads, more under chain law. One table for the demo traffic model and for the
- * live route estimate, so a storm slows both the same way.
- */
-export const ROAD_DELAY_FACTOR: Record<RoadCondition, number> = {
-  clear: 0,
-  wet: 0.35,
-  'snow-packed': 1,
-  'chains-required': 1.7,
-  closed: 3,
-};
-
 /** A corridor a closure or traction law makes impassable for the day. */
 export const isImpassable = (status: RoadStatus): boolean => status.condition === 'closed';

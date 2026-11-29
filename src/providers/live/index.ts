@@ -1,7 +1,6 @@
 import type { ProviderRegistry } from '@/providers/types';
 import { CotripRoadProvider } from './cotripRoad';
-import { LiveContenderTraffic } from './contenderTraffic';
-import { EstimateTrafficProvider } from './estimateTraffic';
+import { LiveTrafficProvider } from './googleRoutesTraffic';
 import { LiveMountainProvider } from './mountainStatus';
 import { NwsAlertsProvider } from './nwsAlerts';
 import { OpenMeteoWeatherProvider } from './openMeteoWeather';
@@ -12,15 +11,15 @@ import {
   UnavailablePlacesProvider,
   UnavailableRoadConditionProvider,
   UnavailableSnowpackProvider,
+  UnavailableTrafficProvider,
 } from './unavailable';
 
 export {
   CotripRoadProvider,
   LiveMountainProvider,
   LiveParkingProvider,
-  EstimateTrafficProvider,
-  LiveContenderTraffic,
   LivePricingProvider,
+  LiveTrafficProvider,
   NwsAlertsProvider,
   OpenMeteoWeatherProvider,
   SnotelSnowpackProvider,
@@ -52,8 +51,7 @@ export interface LiveRegistryOptions {
  * | Slot | Live when | Otherwise |
  * |---|---|---|
  * | weather, alerts | always | (no fallback — these have no config knob) |
- * | traffic | always: the app's own route estimates (stage one, no network) | |
- * | contenders | `trafficApiBaseUrl` set (live Google curves for a ranking's best few) | absent |
+ * | traffic | `trafficApiBaseUrl` set | `unavailable` |
  * | roads | proxy set and `enableRoadConditions` (default true) | `unavailable` |
  * | snowpack | `trafficApiBaseUrl` set (SNOTEL via the proxy) | `unavailable` |
  * | mountain (operations) | the resort's own feed (via proxy), else Liftie | `unavailable` |
@@ -74,10 +72,7 @@ export function createLiveRegistry(options: LiveRegistryOptions = {}): ProviderR
 
   return {
     weather: new OpenMeteoWeatherProvider(),
-    // Every mountain is ranked first on the app's own route estimates (no network, no Google content);
-    // the best few then get live Google curves through the proxy, within the day's budget.
-    traffic: new EstimateTrafficProvider(),
-    contenders: hasProxy ? new LiveContenderTraffic({ apiBaseUrl: apiBaseUrl! }) : undefined,
+    traffic: hasProxy ? new LiveTrafficProvider({ apiBaseUrl: apiBaseUrl! }) : new UnavailableTrafficProvider(),
     mountain: new LiveMountainProvider({ apiBaseUrl }),
     pricing: new LivePricingProvider(),
     places: new UnavailablePlacesProvider(),

@@ -65,7 +65,7 @@ describe('MapScreen', () => {
     expect(screen.getByRole('heading', { name: /the snow clock/i })).toBeInTheDocument();
   }, 15_000);
 
-  it('never re-runs the ranking on selection: each live tap costs exactly one route preview, and nothing Google returned is kept', async () => {
+  it('never re-runs the ranking on selection — a live tap adds at most one cached route-geometry preview, and re-selecting is free', async () => {
     vi.stubEnv('VITE_DATA_MODE', 'live');
     vi.stubEnv('VITE_API_BASE_URL', 'https://proxy.example.test');
     const fetchSpy = vi.fn(
@@ -104,13 +104,12 @@ describe('MapScreen', () => {
     await user().click(screen.getByRole('button', { name: new RegExp(`^${vail.name}\\. Tap to view`, 'i') }));
     await waitFor(() => expect(screen.getByRole('heading', { name: vail.name })).toBeInTheDocument());
 
-    // The shared ranking already covered every mountain up front, on estimates
-    // (the map never buys live contender curves). Each selection costs exactly
-    // one route-preview request, Breckenridge and then Vail again: a drive time
-    // is Google Maps Content, which Google's terms don't let the app keep.
+    // The shared ranking already covered every mountain up front. In live
+    // mode a newly selected mountain costs exactly one extra request — the
+    // route-preview call that carries the real road geometry a plan doesn't —
+    // and re-selecting Vail is answered from the client cache, not the network.
     const newCalls = fetchSpy.mock.calls.slice(callsAfterFirstLoad).map(([url]) => String(url));
-    expect(newCalls).toEqual(['https://proxy.example.test/api/route-preview', 'https://proxy.example.test/api/route-preview']);
-    expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('/api/contender-curves'))).toBe(false);
+    expect(newCalls).toEqual(['https://proxy.example.test/api/route-preview']);
   }, 20_000);
 
   it('works the same way for a GPS origin as for a manual city', async () => {

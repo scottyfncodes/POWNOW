@@ -91,8 +91,6 @@ export function MapScreen({
         today: clock.today,
         now: clock.now,
         preferences: preferences ?? DEFAULT_PREFERENCES,
-        // The map ranks on estimates only: live drive times are spent on Today's pick, not on pins.
-        liveContenders: 0,
       });
       // No BEST NOW pin on a day nobody can call, or on a mountain that isn't open.
       const pinless = recommendation.best.noCall || recommendation.noneConfirmedOpen;

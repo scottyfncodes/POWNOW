@@ -7,8 +7,7 @@ import { type AccessRoute, type Mountain, type Origin } from '@/domain/mountain'
 import type { ParkingInfo } from '@/domain/parking';
 import type { TicketPrice } from '@/domain/pricing';
 import { type Availability, unavailable } from '@/domain/provenance';
-import { isImpassable, ROAD_DELAY_FACTOR, type RoadStatus } from '@/domain/road';
-import { ROUTE_ESTIMATE_PROVIDER } from '@/domain/plan';
+import { isImpassable, type RoadStatus } from '@/domain/road';
 import type { SnowpackObservation } from '@/domain/snowpack';
 import type { MinuteOfDay } from '@/domain/time';
 import type { ProviderContext, ProviderRegistry } from '@/providers/types';
@@ -86,7 +85,7 @@ export async function loadDayInputs(
   const routes = resolveAccessRoutes(mountain, origin);
   const corridorIds = [...new Set(routes.map((route) => route.corridorId))];
 
-  const [weather, snowpack, operations, crowds, ticket, alerts, parking, roadStatusResults, rawOutbound, rawInbound] =
+  const [weather, snowpack, operations, crowds, ticket, alerts, parking, roadStatusResults, outboundResults, inboundResults] =
     await Promise.all([
       attempt(registry.weather.id, () => registry.weather.getMountainWeather(mountain, context)),
       attempt(registry.snowpack.id, () => registry.snowpack.getSnowpack(mountain, context)),
@@ -114,31 +113,6 @@ export async function loadDayInputs(
     ]);
 
   const roadStatusByCorridor = new Map<string, Availability<RoadStatus>>(roadStatusResults);
-
-  /*
-   * A route estimate knows the usual rush but not today's roads. Where the road-condition feed reports
-   * the corridor, the estimate takes the route's own storm penalty, scaled by how bad the roads are
-   * (ROAD_DELAY_FACTOR, the same table the demo traffic model uses): nothing on clear pavement, all of it
-   * on snow-packed roads. No report, no adjustment. Live traffic curves are never touched.
-   */
-  const withRoads = (result: Availability<TravelCurve>, route: AccessRoute): Availability<TravelCurve> => {
-    if (result.status !== 'ok' || result.provenance.provider !== ROUTE_ESTIMATE_PROVIDER) return result;
-    const status = roadStatusByCorridor.get(route.corridorId);
-    if (status?.status !== 'ok') return result;
-    const delay = route.stormPenaltyMinutes * ROAD_DELAY_FACTOR[status.data.condition] * route.weatherSensitivity;
-    if (delay <= 0 || route.freeFlowMinutes <= 0) return result;
-    const scale = (route.freeFlowMinutes + delay) / route.freeFlowMinutes;
-    return {
-      ...result,
-      data: {
-        ...result.data,
-        roadCondition: status.data.condition,
-        samples: result.data.samples.map((sample) => ({ ...sample, durationMinutes: Math.round(sample.durationMinutes * scale) })),
-      },
-    };
-  };
-  const outboundResults = rawOutbound.map((result, i) => withRoads(result, routes[i]!));
-  const inboundResults = rawInbound.map((result, i) => withRoads(result, routes[i]!));
 
   /*
    * A closure is authoritative: it removes the route from consideration

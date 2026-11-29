@@ -7,7 +7,7 @@ import type {
   SnowHistory,
   TravelCurve,
 } from '@/domain/conditions';
-import type { AccessRoute, GeoPoint, Mountain, Origin } from '@/domain/mountain';
+import type { AccessRoute, Mountain, Origin } from '@/domain/mountain';
 import type { ParkingInfo } from '@/domain/parking';
 import type { TicketPrice } from '@/domain/pricing';
 import type { Availability } from '@/domain/provenance';
@@ -176,32 +176,6 @@ export interface PlacesProvider {
   ): Promise<Availability<Place[]>>;
 }
 
-/** One mountain a ranking wants live drive times for: the mountain, and the route it would be driven on. */
-export interface ContenderRequest {
-  mountain: Mountain;
-  route: AccessRoute;
-}
-
-/** Live curves for some of the contenders asked about (best first): `curves[i]` is null where none were bought. */
-export interface ContenderCurves {
-  /** How many contenders the budget allowed, from the front of the list. */
-  granted: number;
-  curves: ({ outbound: Availability<TravelCurve>; inbound: Availability<TravelCurve> } | null)[];
-  /** Why some or all got no live curve, in the rider's words; null when all did. */
-  reason: string | null;
-}
-
-/**
- * Stage two of a live ranking: live, traffic-aware drive curves for a
- * ranking's best few mountains, from the rider's actual starting point. The
- * server decides how many the day's budget allows. Absent in demo mode, where
- * every curve is already a full one.
- */
-export interface ContenderTrafficProvider {
-  readonly id: string;
-  getContenderCurves(origin: GeoPoint, contenders: ContenderRequest[], context: ProviderContext): Promise<ContenderCurves>;
-}
-
 export interface ProviderRegistry {
   weather: WeatherProvider;
   traffic: TrafficProvider;
@@ -212,8 +186,6 @@ export interface ProviderRegistry {
   roads: RoadConditionProvider;
   parking: ParkingProvider;
   snowpack: SnowpackProvider;
-  /** Live curves for a ranking's contenders (live mode with a proxy only). */
-  contenders?: ContenderTrafficProvider;
   /**
    * True when any provider *slot* in this bundle is a demo implementation —
    * a configuration-time fact, decided when the registry was assembled. It is
