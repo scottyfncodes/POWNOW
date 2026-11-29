@@ -5,6 +5,7 @@ import { formatPrice } from '@/domain/pricing';
 import { formatClock, formatDuration } from '@/domain/time';
 import { shortTimingLabel } from './timingLabel';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
+import { isEstimatedDrive } from '@/ui/components/DriveSource';
 
 export interface AlternativeListProps {
   alternatives: SkiDayPlan[];
@@ -54,7 +55,8 @@ export const AlternativeList = forwardRef<HTMLElement, AlternativeListProps>(
                   {plan.departure && plan.return ? (
                     <>
                       Leave {formatClock(plan.departure.departure)} ·{' '}
-                      {formatDuration(plan.departure.driveMinutes)} up ·{' '}
+                      {formatDuration(plan.departure.driveMinutes)}
+                      {isEstimatedDrive(plan) ? ' up (estimate) · ' : ' up · '}
                       {formatDuration(plan.return.mountainMinutes)} on snow
                       {openSummary(plan.operations, 'short') && ` · ${openSummary(plan.operations, 'short')} open`}
                       {plan.passCoverage

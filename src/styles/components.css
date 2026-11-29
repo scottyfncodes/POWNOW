@@ -5592,3 +5592,19 @@
 .snowscreen-demo {
   margin-top: 12px;
 }
+
+/* Under the day's timeline: what its drive times rest on. */
+.timeline-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+
+/* Under an estimated drive: quiet, but always there. */
+.gettherepanel-estimate {
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}

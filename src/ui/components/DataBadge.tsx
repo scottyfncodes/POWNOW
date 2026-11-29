@@ -50,6 +50,16 @@ export function DataBadge({
     );
   }
 
+  if (status === 'estimate') {
+    return (
+      <span className="badge-row">
+        <span className="chip chip-estimate" title="The app's own estimate, not a live reading.">
+          ESTIMATE
+        </span>
+      </span>
+    );
+  }
+
   if (status === 'stale') {
     return (
       <span className="badge-row">

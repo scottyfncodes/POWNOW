@@ -267,8 +267,12 @@ a {
   border-color: rgba(255, 194, 74, 0.35);
 }
 
-/* Modeled: the weather model's own number, real data but not a measurement. Neutral, so green stays for what a gauge measured. */
-.chip-modeled {
+/*
+ * Modeled: the weather model's own number, real data but not a measurement. Estimate: the app's own
+ * calculation (the route estimate). Both neutral, so green stays for what a gauge or a live feed reported.
+ */
+.chip-modeled,
+.chip-estimate {
   color: var(--ink);
   border-color: var(--line-strong);
 }
@@ -360,4 +364,9 @@ a {
 .gmaps-attribution.picks-gmaps {
   margin-left: auto;
   padding: 10px 0 5px 10px;
+}
+/* A source tag that opens a line rather than following a number. */
+.srctag.is-lead {
+  margin-left: 0;
+  margin-right: 4px;
 }

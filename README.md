@@ -161,7 +161,7 @@ Day 0 is deliberately shaped into a storm day — the product story starts at
 | **Weather** | Open-Meteo | browser → API | Nothing — free, keyless, CORS-enabled |
 | **Alerts** | NWS | browser → API | Nothing — US mountains only; elsewhere reports unavailable |
 | **Snowpack** (measured) | NRCS SNOTEL | browser → proxy → API | `server/` deployed + `VITE_API_BASE_URL`. No key. |
-| **Traffic** | Google Routes | browser → proxy → API | `server/` + `GOOGLE_ROUTES_API_KEY` + `VITE_API_BASE_URL` |
+| **Drive times** | The app's own route estimate, adjusted by CDOT road reports | in the browser, no network call | always on |
 | **Road conditions** | CDOT / COtrip | browser → proxy → API | `server/` + `COTRIP_API_KEY` (free) + `VITE_API_BASE_URL`; `VITE_ENABLE_ROAD_CONDITIONS=false` disables |
 | **Lift ops** | The resort's own feed (MtnPowder, POWDR), else Liftie | proxy → resort; browser → Liftie | Nothing. 37 mountains read the resort's own feed or page; most others a Liftie id |
 | **Crowds** | — | — | Unavailable, always. No trustworthy live source exists |
@@ -644,38 +644,38 @@ per candidate departure time.
   Specific Terms allow it, and for the Routes API (20.3) that is latitude
   and longitude only.
 
-**Google Routes budget.** Every call is counted against one daily budget in
-Postgres (`POWNOW_DATABASE_URL`, Neon), shared by every instance and reset at
-midnight Pacific, when Google resets its quotas:
+**Estimate-first.** Every ranking (Today, Plan, the map, the multi-day range,
+a GPS start) is timed on the app's own route estimate
+(`providers/live/estimateTraffic.ts`): each route's authored free-flow time,
+shaped by the usual ski-traffic rush and the corridor's severity, weighted by
+weekday, weekend or holiday, and lengthened by the route's storm penalty when
+CDOT reports wet, snow-packed or chain-law roads (`engine/inputs.ts`). It makes
+no network call and uses no Google content. Every estimated drive is labelled
+Estimate, with "Not live traffic", and its data source reads ESTIMATE, never
+LIVE. Live Google traffic is not part of the default path.
 
-- A ranking is one request (`POST /api/travel-curves`) holding every
-  route-direction. Its cost (one call per departure sampled) is reserved
-  whole, atomically, or not at all. A ranking the day's budget can't cover
-  makes no call, and every mountain is ranked without live traffic alike.
+Measured against full-curve rankings of the demo traffic model, over 1,296
+scenarios (`src/engine/estimateEval.test.ts`, `POWNOW_EVAL=out.json`), the
+estimate's pick is within 0.2 points of the best 99% of the time with no added
+error and 93% with 15% unknowable error (worst 0.6 and 1.5). Ranking with no
+drive data at all, as production did while live traffic was paused, managed
+57% (worst 3.0). Every miss is on a storm day.
+
+**Google Routes budget.** The proxy keeps a budgeted endpoint for a later,
+rider-initiated live check; nothing calls it by default. Every Google call is
+counted against one daily budget in Postgres (`POWNOW_DATABASE_URL`, Neon),
+shared by every instance and reset at midnight Pacific:
+
+- `POST /api/travel-curves` takes one ranking's route-directions and buys its
+  cost (one call per departure sampled) whole, atomically, or not at all.
 - Today and Plan have separate pools (`ROUTES_DAILY_BUDGET`, default 190,
-  of which `ROUTES_PLAN_BUDGET` 40 is Plan's), so Plan can never starve
-  Today. These are the app's own ceiling, kept under the Google Cloud
-  project's configured daily quota.
+  of which `ROUTES_PLAN_BUDGET` 40 is Plan's). These are the app's own
+  ceiling, kept under the Google Cloud project's configured daily quota.
 - A quota, key, billing or permission refusal opens a breaker shared by
   every instance until midnight Pacific.
 - It fails closed: with no database, or one that can't be reached, no Google
   call is made. Preview deployments have no budget at all.
-- The map and the multi-day range never call Google.
-
-**What one ranking costs** in Google calls (every route-direction in reach,
-out and back; a same-day ranking skips departures already past):
-
-| Start | Routes | A future day | Today at 5:30 AM | Today at 8 AM |
-|---|---|---|---|---|
-| Denver | 60 | 600 | 510 | 360 |
-| Colorado Springs | 50 | 500 | 425 | 300 |
-| Salt Lake City | 26 | 260 | 221 | 156 |
-| Reno | 28 | 280 | 266 | 196 |
-| Durango | 16 | 160 | 136 | 96 |
-
-At the default budget no full Denver ranking fits, so rankings run without
-live traffic and say so; a small field like Durango's fits once a day. Raising `ROUTES_DAILY_BUDGET` is a billing
-decision: set it only after checking the Google Cloud quota and budget.
+- Google drive times, wherever shown, carry the Google Maps logo.
 
 ## Known limitations
 

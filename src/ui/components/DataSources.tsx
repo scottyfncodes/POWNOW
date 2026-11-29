@@ -1,6 +1,7 @@
 import type { DataSourceStatus } from '@/domain/plan';
 import { DISPLAY_STATUS_LABEL } from '@/domain/provenance';
 import { GoogleMapsAttribution } from './GoogleMapsAttribution';
+import { ROUTE_ESTIMATE_PROVIDER } from '@/domain/plan';
 
 /**
  * The disclosure the honesty rules actually earn: one aggregate badge on the
@@ -16,7 +17,13 @@ export function DataSources({ sources }: { sources: DataSourceStatus[] }) {
           <span className="datasources-label">{source.label}</span>
           <span className={`chip chip-${source.status}`}>{DISPLAY_STATUS_LABEL[source.status]}</span>
           <span className="datasources-provider">
-            {source.provider === 'google-routes' ? <GoogleMapsAttribution className="is-inline" /> : source.provider}
+            {source.provider === 'google-routes' ? (
+              <GoogleMapsAttribution className="is-inline" />
+            ) : source.provider === ROUTE_ESTIMATE_PROVIDER ? (
+              'pownow route estimate'
+            ) : (
+              source.provider
+            )}
             {source.fetchedAt && ` · fetched ${relativeTime(source.fetchedAt)}`}
             {source.sourceUrl && (
               <>

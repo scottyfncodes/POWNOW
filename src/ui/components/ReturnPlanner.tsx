@@ -4,6 +4,7 @@ import { stayOrGo, stayOrGoLadder } from '@/engine/plan';
 import { TRAFFIC_GLYPH, TRAFFIC_WORD } from './chart';
 import { TravelCurveChart } from './TravelCurveChart';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
+import { isEstimatedDrive } from '@/ui/components/DriveSource';
 
 export interface ReturnPlannerProps {
   plan: SkiDayPlan;
@@ -73,7 +74,7 @@ export function ReturnPlanner({ plan, now }: ReturnPlannerProps) {
             <th scope="col">Home</th>
             <th scope="col">+Mountain</th>
             <th scope="col">+Drive</th>
-            <th scope="col">Traffic</th>
+            <th scope="col">{isEstimatedDrive(plan) ? 'Typical traffic' : 'Traffic'}</th>
           </tr>
         </thead>
         <tbody>

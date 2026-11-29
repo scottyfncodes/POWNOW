@@ -215,6 +215,15 @@ export type TimingIssue = 'no-route' | 'too-late' | 'too-far' | 'no-timing';
 
 /** ---- The plan ---------------------------------------------------------- */
 
+/** The provider id of the app's own route estimate: every ranking's default drive times. */
+export const ROUTE_ESTIMATE_PROVIDER = 'route-estimate';
+
+/**
+ * What a plan's drive times rest on: `traffic` (a traffic source's own curve: live Google, or the demo
+ * model), `estimate` (the app's own route estimate), or `none` (no drive data at all).
+ */
+export type TravelBasis = 'traffic' | 'estimate' | 'none';
+
 export interface SkiDayPlan {
   mountain: Mountain;
   origin: Origin;
@@ -285,6 +294,8 @@ export interface SkiDayPlan {
   reasons: string[];
   tradeoffs: Tradeoff[];
   provenance: Provenance;
+  /** What the drive times rest on. A mountain never outranks another on a weaker basis. */
+  travelBasis: TravelBasis;
   /** Human-readable notes about missing data that limited the call. */
   caveats: string[];
 }

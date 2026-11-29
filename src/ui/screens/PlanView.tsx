@@ -18,6 +18,7 @@ import { SnowClockPanel } from '@/ui/components/SnowClockPanel';
 import { Timeline } from '@/ui/components/Timeline';
 import { TrailMapPanel } from '@/ui/components/TrailMapPanel';
 import { usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
+import { isEstimatedDrive } from '@/ui/components/DriveSource';
 
 export interface PlanViewProps {
   recommendation: Recommendation;
@@ -128,7 +129,7 @@ export function PlanView({
         now={plan.isToday ? now : null}
       />
 
-      <Timeline events={plan.timeline} googleRouted={usesGoogleRouting(plan)} />
+      <Timeline events={plan.timeline} googleRouted={usesGoogleRouting(plan)} estimated={isEstimatedDrive(plan)} />
 
       <DepartureWhatIf plan={plan} />
 
