@@ -33,14 +33,20 @@ export interface PownowEnvironment {
   enableRoadConditions: boolean;
 }
 
-function readEnv(): Record<string, string | boolean | undefined> {
-  try {
-    // import.meta.env is statically replaced at build time by Vite; this
-    // still works correctly under Vitest, which implements the same API.
-    return import.meta.env as unknown as Record<string, string | boolean | undefined>;
-  } catch {
-    return {};
-  }
+/**
+ * Each variable by name, never the whole `import.meta.env` object: Vite
+ * replaces a named `import.meta.env.VITE_X` with that one value at build
+ * time, but a whole-object read inlines every `VITE_`-prefixed variable,
+ * including the deployment metadata Vercel adds (commit message, author,
+ * deployment id) and anything else configured on the project. Vitest serves
+ * the same names, so tests can still stub them.
+ */
+function readEnv(): Record<string, string | undefined> {
+  return {
+    VITE_DATA_MODE: import.meta.env.VITE_DATA_MODE,
+    VITE_API_BASE_URL: import.meta.env.VITE_API_BASE_URL,
+    VITE_ENABLE_ROAD_CONDITIONS: import.meta.env.VITE_ENABLE_ROAD_CONDITIONS,
+  };
 }
 
 /**
