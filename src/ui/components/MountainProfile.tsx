@@ -10,6 +10,7 @@ import { ParkingPanel } from './ParkingPanel';
 import { ScoreDial } from './ScoreDial';
 import { SnowClockPanel } from './SnowClockPanel';
 import { TrailMapPanel } from './TrailMapPanel';
+import { usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 
 export interface MountainProfileProps {
   plan: SkiDayPlan;
@@ -64,6 +65,7 @@ export function MountainProfile({ plan, reference, now }: MountainProfileProps) 
           snowState={plan.snowState}
           firstTurn={plan.departure?.firstTurn ?? null}
           leaveAt={plan.return?.departure ?? null}
+          googleRouted={usesGoogleRouting(plan)}
           now={plan.isToday ? (now ?? null) : null}
         />
       )}

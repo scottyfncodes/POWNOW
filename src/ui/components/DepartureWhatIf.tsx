@@ -4,6 +4,7 @@ import { formatClock, formatDelta, formatDuration } from '@/domain/time';
 import { TRAFFIC_WORD } from './chart';
 import { trafficLightFor } from '@/engine/travel';
 import { TravelCurveChart } from './TravelCurveChart';
+import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 
 /**
  * "What if I leave at 6?"
@@ -109,6 +110,7 @@ export function DepartureWhatIf({ plan }: { plan: SkiDayPlan }) {
           ? departureVerdict(selected, recommended)
           : `Without snow data, this is about the drive: ${formatDuration(selected.driveMinutes)} leaving at ${formatClock(selected.departure)}.`}
       </p>
+      {usesGoogleRouting(plan) && <GoogleMapsAttribution />}
     </section>
   );
 }

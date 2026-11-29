@@ -732,12 +732,21 @@ describe('honest empty states', () => {
   });
 
   it('never invents a price when pricing is down, and points at the resort instead of announcing the gap', async () => {
-    await tapNow(createDemoRegistry({ pricing: { failFor: () => true } }));
+    // A mountain whose resort sells tickets online, opened directly: the first pick changes with the day.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-16T13:00:00Z'));
+    render(<App registry={createDemoRegistry({ pricing: { failFor: () => true } })} />);
+    await tapShowMe();
+    act(() => {
+      window.location.hash = '#/mountain/breckenridge';
+    });
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('BRECK'), { timeout: 12_000 });
+    vi.useRealTimers();
     expect(screen.queryByText(/^\$\d/)).not.toBeInTheDocument();
     expect(screen.queryByText(/price unavailable/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Ticket pricing isn't loading/i)).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Buy at the resort/i }).length).toBeGreaterThan(0);
-  });
+  }, 20_000);
 
   it('says why a mountain is out of your ranking instead of showing an empty plan', async () => {
     render(<App />);

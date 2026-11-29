@@ -17,6 +17,7 @@ import { ReturnPlanner } from '@/ui/components/ReturnPlanner';
 import { SnowClockPanel } from '@/ui/components/SnowClockPanel';
 import { Timeline } from '@/ui/components/Timeline';
 import { TrailMapPanel } from '@/ui/components/TrailMapPanel';
+import { usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 
 export interface PlanViewProps {
   recommendation: Recommendation;
@@ -123,10 +124,11 @@ export function PlanView({
         snowState={plan.snowState}
         firstTurn={plan.departure?.firstTurn ?? null}
         leaveAt={plan.return?.departure ?? null}
+        googleRouted={usesGoogleRouting(plan)}
         now={plan.isToday ? now : null}
       />
 
-      <Timeline events={plan.timeline} />
+      <Timeline events={plan.timeline} googleRouted={usesGoogleRouting(plan)} />
 
       <DepartureWhatIf plan={plan} />
 
