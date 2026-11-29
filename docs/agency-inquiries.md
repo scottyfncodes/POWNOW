@@ -1,15 +1,17 @@
 # Agency data-use inquiries (drafts)
 
-Ready to send. Fill in the bracketed parts. Contact routes are where to find
-the right inbox; confirm the address on the agency's own site before sending.
+Ready to send. Fill in the bracketed parts. Each recipient was read from the
+agency's own contact page on 2026-11-29 (source given under each).
 Track replies in [`data-sources-and-permissions.md`](data-sources-and-permissions.md).
 
 ---
 
 ## CDOT (Colorado)
 
-**Send to:** the contact listed for the COtrip data portal / data.cotrip.org
-API key, or CDOT's general contact form at codot.gov.
+**Send via:** CDOT Service Hub, "Travel Alerts & Road Conditions (COtrip)"
+form: https://servicehub.colorado.gov/cdot?id=pblc_cdot_case&sys_id=f9d5d1dd97c88b103c45ff2ad053afc9
+(linked from codot.gov/topcontent/contact-cdot). CDOT publishes no email for
+COtrip data; the form opens a case.
 
 **Subject:** Terms for displaying COtrip road data in a free public app
 
@@ -39,8 +41,9 @@ POW NOW
 
 ## UDOT (Utah)
 
-**Send to:** UDOT Traffic's "Contact Us" page at udottraffic.utah.gov, or the
-developer support contact shown after API key registration.
+**Send via:** UDOT Traffic contact form, Comment Type "Question":
+https://udottraffic.utah.gov/contact (UDOT Traffic Operations Center,
+801-887-3710 administration). UDOT publishes no email address there.
 
 **Subject:** Permission to show UDOT Traffic API data in a free public app
 
@@ -75,7 +78,9 @@ POW NOW
 
 ## NMDOT (New Mexico)
 
-**Send to:** NMDOT's traveler-information (NMRoads) contact, via dot.nm.gov.
+**Send to:** NMDOT.Constituentservices@dot.nm.gov (NMDOT Constituent
+Services, listed at https://www.dot.nm.gov/contact-us/; main line 505-795-1401).
+They route inquiries; ask them to forward to the NMRoads team.
 
 **Subject:** Road-condition data for a free ski-trip app
 
@@ -105,8 +110,9 @@ POW NOW
 
 ## Caltrans (California)
 
-**Send to:** the contact listed on the CWWP2 portal (cwwp2.dot.ca.gov), or
-Caltrans' "Contact Us" page at dot.ca.gov.
+**Send to:** open.data@dot.ca.gov (Caltrans Enterprise Data Governance,
+CTDATA), cc Traffic@dot.ca.gov (Traffic Operations, 916-654-2366). Both are
+listed at https://dot.ca.gov/contact-us; the CWWP2 portal links there.
 
 **Subject:** Confirming use of CWWP2 chain-control data in a public app
 
