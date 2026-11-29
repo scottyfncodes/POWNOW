@@ -139,7 +139,9 @@ export default function App({ registry: injected }: AppProps = {}) {
     [origin.id, origin.coordinates.lat, origin.coordinates.lon, planDate, clock.today, preferences],
     // The home skeleton is already the waiting state; the "checking the
     // roads…" sequence only earns its floor on the picks screen.
-    { enabled: wantsPlans, minimumMs: route.screen === 'today' || route.screen === 'list' ? 0 : 1900 },
+    // Live drive times are paid for per ranking and never cached, so the answer on screen is kept for a
+    // return trip from another tab with the same inputs, for at most a quarter hour.
+    { enabled: wantsPlans, minimumMs: route.screen === 'today' || route.screen === 'list' ? 0 : 1900, keepForMs: 15 * 60 * 1000 },
   );
 
   // Every mountain's next five days of snow, for the list and the map sheet.

@@ -10,11 +10,13 @@
  *      devtools. The keys live here and never appear in any response.
  *   2. Reach hosts that don't serve CORS. The NRCS SNOTEL API (measured
  *      snowpack) and CDOT's feed are server-to-server APIs.
- *   3. Share a cache. Every (corridor, direction, date) travel curve is built
- *      once and served to every visitor for the next 15 minutes; the same
- *      statewide road feed answers every corridor question for 5 minutes.
+ *   3. Keep the Google bill bounded. Every Google Routes call goes through one
+ *      daily budget shared by every instance (see "the Google budget"); none of
+ *      Google's drive times is cached, as Google's terms require. Public feeds
+ *      that allow it (CDOT's statewide road feed, SNOTEL, resort lift pages)
+ *      are cached briefly and shared.
  *
- * Deliberately framework-free (no Express; one dependency, an HTML parser for resort pages): a plain `node:http` router is
+ * Deliberately framework-free (no Express; two dependencies, an HTML parser for resort pages and the Neon driver for the shared Google budget): a plain `node:http` router is
  * easier to audit for "does this leak a key anywhere" than a framework.
  *
  * It runs two ways from the same file:
@@ -24,22 +26,27 @@
  *     same Node objects. Deployed next to the static frontend, the proxy is
  *     same-origin and needs no CORS configuration at all.
  *
- * Caching in the serverless case: each warm instance keeps its own
+ * Caching, for the public feeds only: each warm instance keeps its own
  * in-memory cache, and when `KV_REST_API_URL` / `KV_REST_API_TOKEN` are set
  * (Vercel KV / Upstash Redis, REST) the cache is also written through to a
- * shared store so a cold instance starts warm. GET endpoints additionally
- * send `Cache-Control: s-maxage` so a CDN in front (Vercel's) serves repeats
- * without invoking the function at all.
+ * shared store so a cold instance starts warm. Their GET endpoints also send
+ * `Cache-Control: s-maxage` so Vercel's CDN serves repeats. Google Routes
+ * answers are never cached and travel only in POST responses, which no CDN
+ * keeps.
  *
  * See .env.example for every variable this reads.
  */
 import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import { parse as parseHtml } from 'node-html-parser';
+import { createMemoryStore, createNeonStore } from './routesStore.mjs';
+import { SUPPORTED_DESTINATIONS } from './supported.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const API_KEY = process.env.GOOGLE_ROUTES_API_KEY ?? '';
 const COTRIP_API_KEY = process.env.COTRIP_API_KEY ?? '';
-const CACHE_TTL_MS = Number(process.env.TRAFFIC_CACHE_TTL_SECONDS ?? 900) * 1000;
+/** Public feeds only. Nothing from Google is ever cached (see "the Google budget"). */
+const CACHE_TTL_MS = 15 * 60 * 1000;
 const ROAD_CACHE_TTL_MS = Number(process.env.ROAD_CACHE_TTL_SECONDS ?? 300) * 1000;
 const SNOTEL_CACHE_TTL_MS = Number(process.env.SNOTEL_CACHE_TTL_SECONDS ?? 1800) * 1000;
 const TIME_ZONE = process.env.POWNOW_TIME_ZONE ?? process.env.SNOWNOW_TIME_ZONE ?? 'America/Denver';
@@ -64,18 +71,6 @@ const ROUTES_ENDPOINT = 'https://routes.googleapis.com/directions/v2:computeRout
 const COTRIP_ENDPOINT = process.env.COTRIP_BASE_URL ?? 'https://data.cotrip.org/api/v1';
 const SNOTEL_ENDPOINT = process.env.SNOTEL_BASE_URL ?? 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1';
 const REQUEST_TIMEOUT_MS = 6000;
-
-/*
- * Departure-time grids, in minutes since local midnight. Kept deliberately
- * coarse — every point here is a real, billed Google Routes call — and the
- * client-side `travelAt` interpolation fills the gaps exactly as it already
- * does for the 6-minute-resolution demo curve. 9 + 11 = 20 calls per
- * (corridor, direction, date) combination, cached for CACHE_TTL_MS and
- * shared across every visitor asking about that corridor in that window —
- * not 20 calls per page load.
- */
-const OUTBOUND_MINUTES = [240, 270, 300, 330, 360, 390, 420, 450, 480]; // 4:00–8:00
-const RETURN_MINUTES = [630, 660, 690, 780, 810, 840, 870, 900, 960, 1020, 1080]; // 10:30–18:00
 
 /* ------------------------------------------------------------------ cache */
 
@@ -310,6 +305,9 @@ const ROUTES_FAILURE_TEXT = {
   network: 'Google Routes could not be reached.',
   unreadable: 'Google Routes answered with something this proxy could not read.',
   no_route: 'Google Routes found no drivable route for this request.',
+  daily_budget_reached: "Today's Google Routes budget is spent; live drive times come back when it resets at midnight Pacific.",
+  budget_unverifiable: 'The Google Routes budget could not be checked, so no call was made.',
+  incomplete: 'Google Routes was too slow to finish in time; nothing partial is used, so try again in a moment.',
 };
 
 const enumLike = (value) => (typeof value === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(value) ? value : null);
@@ -336,6 +334,12 @@ export function classifyRoutesFailure(upstreamStatus, body) {
 }
 
 /** What a client may be told about a Routes failure: codes and a fixed sentence, never Google's own text. */
+/** Kinds that are this proxy's own spending limits, not Google refusing: answered 503, not 502. */
+const OWN_LIMIT_KINDS = new Set(['daily_budget_reached', 'budget_unverifiable', 'incomplete']);
+
+/** The HTTP status for a Routes failure: our own limit is 503 (try later), Google's refusal is 502. */
+export const routesFailureStatus = (failure) => (OWN_LIMIT_KINDS.has(failure.kind) ? 503 : 502);
+
 export function publicRoutesFailure(failure) {
   return {
     error: ROUTES_FAILURE_TEXT[failure.kind] ?? 'Google Routes returned no usable route.',
@@ -345,6 +349,9 @@ export function publicRoutesFailure(failure) {
       status: failure.upstreamStatus ?? null,
       googleStatus: failure.googleStatus ?? null,
       reason: failure.reason ?? null,
+      // True when no call was made: an earlier refusal tripped the circuit breaker.
+      circuitOpen: failure.circuitOpen === true,
+      ...(failure.pool ? { pool: failure.pool } : {}),
     },
   };
 }
@@ -379,6 +386,8 @@ export function dominantFailure(failures) {
 
 /** One line per failed curve or preview, so the function log says what Google actually answered. */
 function logRoutesFailure(where, failure, sampled) {
+  // Our own budget and a breaker already logged are not news on every request.
+  if (OWN_LIMIT_KINDS.has(failure.kind) || failure.circuitOpen) return;
   console.warn(
     `[google-routes] ${where} failed: ` +
       JSON.stringify({
@@ -397,7 +406,7 @@ function logRoutesFailure(where, failure, sampled) {
  * which Google reads as "now". Resolves to `{ sample }` or `{ failure }` and
  * never throws: callers skip a failed point and keep its reason.
  */
-async function requestRoute(origin, destination, departureIso, { withPolyline = false } = {}) {
+async function requestRoute(origin, destination, departureIso, { timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   let response;
   try {
     response = await fetchWithTimeout(
@@ -407,11 +416,7 @@ async function requestRoute(origin, destination, departureIso, { withPolyline = 
         headers: {
           'Content-Type': 'application/json',
           'X-Goog-Api-Key': API_KEY,
-          // The polyline is the real driven road geometry; it rides along on
-          // the same call at no extra cost, so only the map preview asks for it.
-          'X-Goog-FieldMask': withPolyline
-            ? 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline'
-            : 'routes.duration,routes.distanceMeters',
+          'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters',
         },
         body: JSON.stringify({
           origin: { location: { latLng: { latitude: origin.lat, longitude: origin.lon } } },
@@ -421,7 +426,7 @@ async function requestRoute(origin, destination, departureIso, { withPolyline = 
           ...(departureIso ? { departureTime: departureIso } : {}),
         }),
       },
-      REQUEST_TIMEOUT_MS,
+      timeoutMs,
     );
   } catch (error) {
     const kind = error instanceof Error && error.name === 'AbortError' ? 'timeout' : 'network';
@@ -446,9 +451,410 @@ async function requestRoute(origin, destination, departureIso, { withPolyline = 
     sample: {
       durationMinutes: Math.round(seconds / 60),
       distanceMiles: Number.isFinite(distanceMeters) ? distanceMeters / 1609.344 : null,
-      polyline: typeof route.polyline?.encodedPolyline === 'string' ? route.polyline.encodedPolyline : null,
     },
   };
+}
+
+/* ------------------------------------------------------- the Google budget */
+
+/*
+ * Google Routes is billed per call and the project runs on a fixed daily
+ * ceiling. Nothing Google returns is cached or shared: the Google Maps
+ * Platform Terms of Service (3.2.3(b) "No Caching") allow caching only what
+ * the Service Specific Terms permit, and for the Routes API (20.3) that is
+ * latitude and longitude, not drive times. So every drive time the app shows
+ * live was asked for by that request, and the work here is spending calls
+ * well, not reusing them:
+ *
+ *   1. Two pools per Pacific day (Google resets quotas at midnight Pacific),
+ *      shared by every instance through the store (routesStore.mjs):
+ *        today  live curves for today's ranking (ROUTES_DAILY_BUDGET minus
+ *               the plan pool).
+ *        plan   live curves for another day picked in Plan (ROUTES_PLAN_BUDGET).
+ *               Plan can never spend Today's pool.
+ *      ROUTES_DAILY_BUDGET is this app's own ceiling, kept under the Google
+ *      project's configured daily quota; it is not that quota.
+ *   2. A request's calls are reserved at once, atomically, all or none. Each
+ *      pool keeps two counts: `attempts` (every call sent, never given back,
+ *      the hard stop on retries) and `used` (calls that may be billed, given
+ *      back only for a call never sent or a refusal category listed in
+ *      ROUTES_NONBILLABLE_KINDS, empty by default).
+ *   3. At most ROUTES_CONCURRENCY calls in flight per instance, and none
+ *      started too close to the request's deadline.
+ *   4. A quota, billing, key or permission refusal opens a circuit breaker
+ *      shared by every instance until midnight Pacific. A refusal midnight does
+ *      not cure (key, billing, permission) is followed by a single recovery
+ *      probe from one instance before traffic resumes.
+ *   5. Without the shared store a serverless deployment makes no call at all
+ *      (budget_unverifiable), and so does any store failure: the gate fails
+ *      closed, never open. Preview deployments have no budget at all.
+ */
+const REFUSAL_KINDS = new Set([
+  'quota_exceeded', 'key_invalid', 'key_restricted', 'api_not_enabled', 'billing_disabled', 'project_suspended', 'project_invalid', 'permission_denied',
+]);
+export const parseNonbillableKinds = (raw) =>
+  new Set(String(raw ?? '').split(',').map((kind) => kind.trim()).filter((kind) => REFUSAL_KINDS.has(kind)));
+
+/** The routing configuration, from the environment. Read once at start; tests pass their own. */
+export function routesConfigFromEnv(env = process.env) {
+  const serverless = Boolean(env.VERCEL);
+  // Whose counters and breaker these are. A Vercel host that does not say which environment it is spends nothing.
+  const runtimeEnv = env.VERCEL_ENV || (serverless ? null : 'development');
+  const count = (name, fallback) => {
+    const raw = env[name];
+    const value = raw === undefined || raw === '' ? NaN : Number(raw);
+    return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : fallback;
+  };
+  // Preview spends the same Google project's quota as Production, so it gets none, whatever its variables say.
+  const daily = runtimeEnv === 'preview' || runtimeEnv === null ? 0 : count('ROUTES_DAILY_BUDGET', 190);
+  const plan = Math.min(daily, count('ROUTES_PLAN_BUDGET', 40));
+  const today = daily - plan;
+  // Sent-call ceilings sit a little above the spend budgets, so a refused call cannot crowd out a real one.
+  const withMargin = (n) => (n === 0 ? 0 : n + Math.max(2, Math.ceil(n * 0.1)));
+  return {
+    serverless,
+    runtimeEnv,
+    databaseUrl: env.POWNOW_DATABASE_URL || env.DATABASE_URL || '',
+    budget: { today, plan },
+    attempts: { today: withMargin(today), plan: withMargin(plan) },
+    nonbillable: parseNonbillableKinds(env.ROUTES_NONBILLABLE_KINDS),
+    concurrency: Math.max(1, count('ROUTES_CONCURRENCY', 16)),
+    deadlineMs: Math.max(1000, count('ROUTES_DEADLINE_MS', 25_000)),
+    opsToken: env.POWNOW_OPS_TOKEN || '',
+  };
+}
+
+let ROUTES = routesConfigFromEnv();
+let routesStore = ROUTES.databaseUrl && ROUTES.runtimeEnv ? createNeonStore(ROUTES.databaseUrl, { scope: ROUTES.runtimeEnv }) : createMemoryStore();
+
+/** Tests swap in their own configuration and store; production never calls this. */
+export function configureRoutesForTest({ config, store }) {
+  if (config) ROUTES = config;
+  if (store) routesStore = store;
+  breakerMemo = null;
+}
+
+const QUOTA_TIME_ZONE = 'America/Los_Angeles';
+const MINUTE = 60_000;
+/** A call is sent only with at least this long left before the request's deadline. */
+const MIN_CALL_MS = 2_500;
+
+/** The Pacific day a call is counted against: Google's quota day. */
+export const quotaDay = (nowMs = Date.now()) => localParts(nowMs, QUOTA_TIME_ZONE).dateKey;
+
+/** The instant Google's per-day quotas next reset: midnight Pacific. */
+export function nextQuotaResetMs(nowMs = Date.now()) {
+  const [year, month, day] = quotaDay(nowMs).split('-').map(Number);
+  const tomorrow = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+  return localToUtcMs(tomorrow, 0, QUOTA_TIME_ZONE);
+}
+
+/** Refusals that repeat on every call until something changes: worth stopping for. */
+const BREAKER_KINDS = REFUSAL_KINDS;
+/** Of those, the ones midnight does not cure: someone has to change the key, the API, billing or the project. */
+const STANDING_REFUSALS = new Set([...BREAKER_KINDS].filter((kind) => kind !== 'quota_exceeded'));
+const PROBE_LEASE_MS = 30 * MINUTE;
+const PROBATION_MS = 7 * 24 * 60 * MINUTE;
+const PROBATION_FLAG = '__probation';
+const PROBE_FLAG = '__probe';
+
+/** Until when a refusal stops every call: midnight Pacific (a few minutes after, for quota). */
+export function breakerUntilMs(kind, nowMs = Date.now()) {
+  return kind === 'quota_exceeded' ? nextQuotaResetMs(nowMs) + 5 * MINUTE : nextQuotaResetMs(nowMs);
+}
+
+const ownFailure = (kind, pool) => ({ kind, pool, upstreamStatus: null, googleStatus: null, reason: null, message: null });
+const warnStore = (what, error) =>
+  console.warn(`[google-routes] shared store ${what} failed: ${redactForLog(error instanceof Error ? error.message : String(error), [ROUTES.databaseUrl])}`);
+
+/** This instance's copy of an open breaker (a refusal, not Google content), so it need not ask the store every time. */
+let breakerMemo = null;
+
+let googleActive = 0;
+const googleQueue = [];
+async function withGoogleSlot(run) {
+  // A finished call hands its slot straight to the next one waiting, so the limit is exact.
+  if (googleActive >= ROUTES.concurrency) await new Promise((resolve) => googleQueue.push(resolve));
+  else googleActive += 1;
+  try {
+    return await run();
+  } finally {
+    const next = googleQueue.shift();
+    if (next) next();
+    else googleActive -= 1;
+  }
+}
+
+async function openBreaker() {
+  if (breakerMemo && breakerMemo.until > Date.now()) return breakerMemo.failure;
+  const shared = await routesStore.getBreaker();
+  if (shared) {
+    breakerMemo = { until: shared.until, failure: shared.failure };
+    return shared.failure;
+  }
+  return null;
+}
+
+async function tripBreaker(failure) {
+  // Calls already in flight when the breaker opens come back with the same refusal: one trip is enough.
+  if (breakerMemo && breakerMemo.until > Date.now() && breakerMemo.failure.kind === failure.kind) return;
+  const until = breakerUntilMs(failure.kind);
+  breakerMemo = { until, failure };
+  console.warn(`[google-routes] circuit breaker open until ${new Date(until).toISOString()}: ${failure.kind}`);
+  try {
+    await routesStore.setBreaker(until, failure);
+    if (STANDING_REFUSALS.has(failure.kind)) await routesStore.setFlag(PROBATION_FLAG, { failure }, Date.now() + PROBATION_MS);
+  } catch (error) {
+    warnStore('breaker write', error);
+  }
+}
+
+/** Send these calls (reserved already), at most ROUTES_CONCURRENCY at once; returns results and what was not sent or refunded. */
+async function sendCalls(items, pool, deadline) {
+  let unsent = 0;
+  let refunded = 0;
+  const results = await Promise.all(
+    items.map((item) =>
+      withGoogleSlot(async () => {
+        if (breakerMemo && breakerMemo.until > Date.now()) {
+          unsent += 1;
+          return { failure: { ...breakerMemo.failure, circuitOpen: true } };
+        }
+        const left = deadline - Date.now();
+        if (left < MIN_CALL_MS) {
+          unsent += 1;
+          return { failure: ownFailure('incomplete', pool) };
+        }
+        const result = await requestRoute(item.origin, item.destination, item.departureIso, {
+          timeoutMs: Math.min(REQUEST_TIMEOUT_MS, left),
+        });
+        if (result.sample) return result;
+        if (ROUTES.nonbillable.has(result.failure.kind)) refunded += 1;
+        if (BREAKER_KINDS.has(result.failure.kind)) await tripBreaker(result.failure);
+        return result;
+      }),
+    ),
+  );
+  return { results, unsent, refunded };
+}
+
+/**
+ * Buy as many of `groups` (in order) as the pool allows, all-or-nothing per group. Returns
+ * `{ granted, results, failure }`: `results[g]` holds group g's `{ sample | failure }` per item, for the
+ * first `granted` groups only. A ranking is one group, so it is bought whole or not at all.
+ */
+export async function buyGroups(pool, groups, { deadline = Date.now() + ROUTES.deadlineMs } = {}) {
+  const none = (failure) => ({ granted: 0, results: [], failure });
+  try {
+    const blocked = await openBreaker();
+    if (blocked) return none({ ...blocked, circuitOpen: true });
+  } catch (error) {
+    warnStore('breaker read', error);
+    return none(ownFailure('budget_unverifiable', pool));
+  }
+  if (ROUTES.serverless && !routesStore.shared) return none(ownFailure('budget_unverifiable', pool));
+  if ((ROUTES.budget[pool] ?? 0) === 0 || groups.length === 0) return none(ownFailure('daily_budget_reached', pool));
+
+  let probation;
+  try {
+    probation = await routesStore.getFlag(PROBATION_FLAG);
+  } catch (error) {
+    warnStore('probation read', error);
+    return none(ownFailure('budget_unverifiable', pool));
+  }
+  let maxGroups = groups.length;
+  if (probation) {
+    let lease;
+    try {
+      lease = await routesStore.acquireLease(PROBE_FLAG, PROBE_LEASE_MS);
+    } catch (error) {
+      warnStore('probe lease', error);
+      return none(ownFailure('budget_unverifiable', pool));
+    }
+    if (!lease) return none({ ...probation.failure, circuitOpen: true });
+    maxGroups = 1;
+  }
+
+  const day = quotaDay();
+  const cost = (k) => groups.slice(0, k).reduce((n, group) => n + group.length, 0);
+  const tries = [];
+  for (let k = maxGroups; k >= 1; k -= 1) tries.push({ k });
+  let granted = 0;
+  for (const attempt of tries) {
+    const n = cost(attempt.k);
+    const limits = { spent: ROUTES.budget[pool], attempts: ROUTES.attempts[pool] };
+    if (n > limits.spent || n > limits.attempts) continue;
+    let reservation;
+    try {
+      reservation = await routesStore.reserve(day, pool, n, limits);
+    } catch (error) {
+      warnStore('budget', error);
+      return none(ownFailure('budget_unverifiable', pool));
+    }
+    if (reservation.ok) {
+      granted = attempt.k;
+      console.info(`[google-routes] ${pool}: ${attempt.k} of ${groups.length} groups, ${n} calls, spent ${reservation.used}/${ROUTES.budget[pool]} for ${day} (Pacific)`);
+      break;
+    }
+  }
+  if (granted === 0) {
+    if (probation) await routesStore.clearFlag(PROBE_FLAG).catch((error) => warnStore('probe release', error));
+    return none(ownFailure('daily_budget_reached', pool));
+  }
+
+  const items = groups.slice(0, granted).flat();
+  let sent;
+  if (probation) {
+    console.warn(`[google-routes] recovery probe: one call after ${probation.failure.kind}`);
+    const first = await sendCalls(items.slice(0, 1), pool, deadline);
+    if (!first.results[0].sample) {
+      await routesStore.settle(day, pool, { unsent: items.length - 1 + first.unsent, refund: first.refunded }).catch((error) => warnStore('budget settle', error));
+      return none(first.results[0].failure);
+    }
+    console.info('[google-routes] recovery probe got a route: normal traffic resumes');
+    await routesStore.clearFlag(PROBATION_FLAG).catch((error) => warnStore('probation clear', error));
+    await routesStore.clearFlag(PROBE_FLAG).catch((error) => warnStore('probe clear', error));
+    const rest = await sendCalls(items.slice(1), pool, deadline);
+    sent = { results: [...first.results, ...rest.results], unsent: first.unsent + rest.unsent, refunded: first.refunded + rest.refunded };
+  } else {
+    sent = await sendCalls(items, pool, deadline);
+  }
+  if (sent.unsent > 0 || sent.refunded > 0) {
+    await routesStore.settle(day, pool, { unsent: sent.unsent, refund: sent.refunded }).catch((error) => warnStore('budget settle', error));
+  }
+  const results = [];
+  let offset = 0;
+  for (const group of groups.slice(0, granted)) {
+    results.push(sent.results.slice(offset, offset + group.length));
+    offset += group.length;
+  }
+  return { granted, results, failure: null };
+}
+
+/** Today's budget, for the protected health report: per pool, what was spent, and the breaker. Never a secret. */
+async function budgetStatus() {
+  const day = quotaDay();
+  const pools = {};
+  for (const [pool, limit] of Object.entries(ROUTES.budget)) {
+    let counts = null;
+    try {
+      counts = await routesStore.used(day, pool);
+    } catch {
+      // Reported as null: unknown, not zero.
+    }
+    pools[pool] = { limit, used: counts?.used ?? null, attemptLimit: ROUTES.attempts[pool], attempts: counts?.attempts ?? null };
+  }
+  let breaker = null;
+  let probation = null;
+  try {
+    breaker = await openBreaker();
+    probation = await routesStore.getFlag(PROBATION_FLAG);
+  } catch {
+    // Unknown: reported as null.
+  }
+  return {
+    day,
+    dailyBudget: ROUTES.budget.today + ROUTES.budget.plan,
+    pools,
+    scope: ROUTES.runtimeEnv,
+    sharedStore: routesStore.shared,
+    breakerOpenUntil: breaker && breakerMemo ? new Date(breakerMemo.until).toISOString() : null,
+    recoveryProbeAfter: probation?.failure?.kind ?? null,
+  };
+}
+
+/* ------------------------------------------------------- travel curves */
+
+/*
+ * The departure grids a live curve samples, on the mountain's own wall clock.
+ * `travelAt` interpolates between them. A departure already past today is
+ * dropped and replaced by one "leave now" sample (see planDepartureMinutes).
+ */
+const OUTBOUND_MINUTES = [240, 270, 300, 330, 360, 390, 420, 450, 480]; // 4:00–8:00
+const RETURN_MINUTES = [630, 660, 690, 780, 810, 840, 870, 900, 960, 1020, 1080]; // 10:30–18:00
+/** At most this many route-directions in one ranking's request. */
+export const MAX_BATCH_ROUTES = 160;
+
+/** A Google sample list for one direction, as the curve the client reads. */
+function curveFromSamples(plan, results) {
+  const floor = Math.min(...results.map((result) => result.sample.durationMinutes));
+  const withDistance = results.find((result) => result.sample.distanceMiles !== null);
+  return {
+    samples: plan.map((p, i) => ({
+      departure: p.minute,
+      durationMinutes: results[i].sample.durationMinutes,
+      // Congestion isn't a field Google returns; it's how far this sample sits above the fastest one sampled.
+      congestion: Math.max(0, Math.min(1, Math.round(((results[i].sample.durationMinutes - floor) / floor) * 100) / 100)),
+    })),
+    distanceMiles: withDistance ? Math.round(withDistance.sample.distanceMiles * 10) / 10 : null,
+    truncatedToNow: plan.some((p) => p.departureIso === null),
+    roadCondition: null,
+    incidents: [],
+    sourceTimestamp: new Date().toISOString(),
+  };
+}
+
+/** The Google calls one ranking needs: every departure of every route-direction. */
+export function planTravelCurves(date, routes, nowMs = Date.now()) {
+  return routes.map((route) =>
+    planDepartureMinutes(route.direction === 'outbound' ? OUTBOUND_MINUTES : RETURN_MINUTES, date, nowMs, resolveTimeZone(route.timeZone)),
+  );
+}
+
+/**
+ * Live curves for one whole ranking, all or nothing. The client sends every
+ * route-direction it is about to rank; the request costs the sum of their
+ * departures, reserved at once. If the pool cannot cover all of it, no call is
+ * made and every mountain is ranked without live traffic alike: a ranking
+ * never compares a mountain with live drive times against one without. If any
+ * call fails, no curve is returned, for the same reason.
+ */
+export async function buildTravelCurves(date, routes, { pool, nowMs = Date.now() } = {}) {
+  const plans = planTravelCurves(date, routes, nowMs);
+  const items = routes.flatMap((route, r) =>
+    plans[r].map((p) => ({ origin: roundOrigin(route.origin), destination: route.destination, departureIso: p.departureIso })),
+  );
+  const bought = await buyGroups(pool, [items]);
+  if (bought.granted === 0) return { calls: items.length, pool, curves: null, failure: bought.failure };
+  const results = bought.results[0];
+  const failures = results.filter((result) => !result.sample).map((result) => result.failure);
+  if (failures.length > 0) {
+    const failure = dominantFailure(failures);
+    if (!OWN_LIMIT_KINDS.has(failure.kind)) logRoutesFailure(`travel curves (${date})`, failure, failures.length);
+    return { calls: items.length, pool, curves: null, failure };
+  }
+  let offset = 0;
+  const curves = plans.map((plan) => {
+    const slice = results.slice(offset, offset + plan.length);
+    offset += plan.length;
+    return curveFromSamples(plan, slice);
+  });
+  return { calls: items.length, pool, curves, failure: null };
+}
+
+/* ------------------------------------------------------- where calls may go */
+
+/**
+ * Google calls may only end at one of the app's mountains (server/supported.mjs, generated from the
+ * app's data and kept in sync by src/server/supported.test.ts), and start from a point in the
+ * mountain West, rounded to about a kilometre. Anything else is refused before the budget or Google
+ * is touched.
+ */
+const pointKey = (point) => `${point.lat.toFixed(4)},${point.lon.toFixed(4)}`;
+const SUPPORTED_DESTINATION_KEYS = new Set(SUPPORTED_DESTINATIONS);
+export const isSupportedDestination = (point) => isPoint(point) && SUPPORTED_DESTINATION_KEYS.has(pointKey(point));
+/** The western US, generously: the four states this app covers and the drives into them. */
+export const isPlausibleOrigin = (point) => isPoint(point) && point.lat >= 30 && point.lat <= 46 && point.lon >= -125 && point.lon <= -100;
+/** A starting point to about a kilometre: a drive changes by a minute at most, and less location leaves the device's precision. */
+export const roundOrigin = (point) => ({ lat: Math.round(point.lat * 100) / 100, lon: Math.round(point.lon * 100) / 100 });
+
+/** The protected health report needs `Authorization: Bearer <POWNOW_OPS_TOKEN>`; without a configured token it is never shown. */
+export function hasOpsAccess(req, token = ROUTES.opsToken) {
+  if (!token) return false;
+  const header = String(req.headers?.authorization ?? '');
+  const given = Buffer.from(header.startsWith('Bearer ') ? header.slice(7) : '');
+  const want = Buffer.from(token);
+  return given.length === want.length && timingSafeEqual(given, want);
 }
 
 /**
@@ -492,65 +898,6 @@ const ALLOWED_TIME_ZONES = new Set(['America/Denver', 'America/Los_Angeles']);
 
 export const resolveTimeZone = (requested) =>
   typeof requested === 'string' && ALLOWED_TIME_ZONES.has(requested) ? requested : TIME_ZONE;
-
-async function buildTravelCurve(origin, destination, direction, date, timeZone = TIME_ZONE) {
-  const grid = direction === 'outbound' ? OUTBOUND_MINUTES : RETURN_MINUTES;
-  const plan = planDepartureMinutes(grid, date, Date.now(), timeZone);
-  const samplesRaw = await Promise.all(
-    plan.map(async ({ minute, departureIso }) => ({ minute, ...(await requestRoute(origin, destination, departureIso)) })),
-  );
-
-  const resolved = samplesRaw.filter((d) => d.sample);
-  if (resolved.length === 0) {
-    const failure = dominantFailure(samplesRaw.map((d) => d.failure).filter(Boolean));
-    logRoutesFailure(`travel curve (${direction}, ${date})`, failure, samplesRaw.length);
-    throw new RoutesUnavailableError(failure);
-  }
-
-  const floor = Math.min(...resolved.map((d) => d.sample.durationMinutes));
-  const samples = resolved.map(({ minute, sample }) => ({
-    departure: minute,
-    durationMinutes: sample.durationMinutes,
-    // Congestion isn't a field Google returns; it's derived here from how far
-    // this sample's duration sits above the fastest sample seen across the
-    // whole grid. A real, if approximate, read on relative traffic — not a
-    // fabricated one.
-    congestion: Math.max(0, Math.min(1, Math.round(((sample.durationMinutes - floor) / floor) * 100) / 100)),
-  }));
-
-  // Distance doesn't vary by departure time — one real reading from Google is enough.
-  const withDistance = resolved.find((d) => d.sample.distanceMiles !== null);
-
-  return {
-    samples,
-    // Google does not report surface condition. The client treats an absent
-    // value as "not reported" and gets road state from the CDOT feed instead.
-    roadCondition: null,
-    incidents: [],
-    distanceMiles: withDistance ? Math.round(withDistance.sample.distanceMiles * 10) / 10 : null,
-    truncatedToNow: plan.some((p) => p.departureIso === null),
-    sourceTimestamp: new Date().toISOString(),
-  };
-}
-
-/**
- * A single "right now" reading — one Google Routes call, no departure grid.
- * Exists for the mountain map, which only ever needs one point-in-time
- * duration/distance for whichever mountain the user actually tapped, plus
- * the route's encoded polyline so the map can draw the real road.
- */
-async function fetchRoutePreview(origin, destination) {
-  const { sample, failure } = await requestRoute(origin, destination, null, { withPolyline: true });
-  if (!sample) {
-    logRoutesFailure('route preview', failure, 1);
-    throw new RoutesUnavailableError(failure);
-  }
-  return {
-    durationMinutes: sample.durationMinutes,
-    distanceMiles: sample.distanceMiles === null ? null : Math.round(sample.distanceMiles * 10) / 10,
-    polyline: sample.polyline,
-  };
-}
 
 /* ----------------------------------------------------------- CDOT roads */
 
@@ -1258,13 +1605,20 @@ async function handle(req, res) {
 
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
 
+  // Public: alive or not, nothing more. The operational report (keys present, today's Google budget,
+  // the breaker) needs `Authorization: Bearer <POWNOW_OPS_TOKEN>`, and is never shown without one set.
   if (req.method === 'GET' && url.pathname === '/api/health') {
+    if (!hasOpsAccess(req)) {
+      sendJson(req, res, 200, { ok: true });
+      return;
+    }
     sendJson(req, res, 200, {
       ok: true,
       hasApiKey: API_KEY.length > 0,
       hasCotripKey: COTRIP_API_KEY.length > 0,
       sharedCache: Boolean(KV_URL && KV_TOKEN),
       cacheSize: cache.size,
+      googleRoutes: await budgetStatus(),
     });
     return;
   }
@@ -1275,40 +1629,34 @@ async function handle(req, res) {
   }
 
   /*
-   * Browser-friendly GET version of /api/travel-curve, for manually
-   * eyeballing that a real deploy is actually returning live Google Routes
-   * data. Defaults to Denver -> Copper Mountain outbound for tomorrow.
+   * Browser-friendly check that a local server reaches Google: one route's live outbound curve, Denver to
+   * Copper for tomorrow by default. Local development only: Production and Preview answer 404.
    */
   if (req.method === 'GET' && url.pathname === '/api/test-drive') {
+    if (ROUTES.runtimeEnv !== 'development') {
+      sendJson(req, res, 404, { error: 'Not found.' });
+      return;
+    }
     const params = url.searchParams;
-    const origin = {
-      lat: Number(params.get('originLat') ?? 39.7392),
-      lon: Number(params.get('originLon') ?? -104.9903),
-    };
-    const destination = {
-      lat: Number(params.get('destLat') ?? 39.4817),
-      lon: Number(params.get('destLon') ?? -106.1614),
-    };
-    const direction = params.get('direction') === 'return' ? 'return' : 'outbound';
+    const origin = roundOrigin({ lat: Number(params.get('originLat') ?? 39.7392), lon: Number(params.get('originLon') ?? -104.9903) });
+    const destination = { lat: Number(params.get('destLat') ?? 39.5022), lon: Number(params.get('destLon') ?? -106.1497) };
     const date = params.get('date') ?? localParts(Date.now() + 86_400_000, TIME_ZONE).dateKey;
-
     if (!API_KEY) {
       sendJson(req, res, 503, { error: 'GOOGLE_ROUTES_API_KEY is not configured on this server.' });
       return;
     }
-    let curve;
-    try {
-      curve = await buildTravelCurve(origin, destination, direction, date);
-    } catch (error) {
-      if (!(error instanceof RoutesUnavailableError)) throw error;
-      sendJson(req, res, 502, publicRoutesFailure(error.failure));
-      return;
-    }
-    sendJson(req, res, 200, { origin, destination, direction, date, ...curve });
+    const pool = date === localParts(Date.now(), TIME_ZONE).dateKey ? 'today' : 'plan';
+    const answer = await buildTravelCurves(date, [{ origin, destination, direction: 'outbound', timeZone: TIME_ZONE }], { pool });
+    sendJson(req, res, 200, { origin, destination, date, ...answer, failure: answer.failure ? publicRoutesFailure(answer.failure) : null });
     return;
   }
 
-  if (req.method === 'POST' && url.pathname === '/api/route-preview') {
+  /*
+   * Live curves for one whole ranking: every route-direction the client is about to rank, in one request,
+   * bought all or nothing (see buildTravelCurves). Today's date spends the Today pool; any other day the
+   * Plan pool. Nothing here is cached: each answer was asked of Google for this request.
+   */
+  if (req.method === 'POST' && url.pathname === '/api/travel-curves') {
     if (!API_KEY) {
       sendJson(req, res, 503, { error: 'GOOGLE_ROUTES_API_KEY is not configured on this server. Set it and restart.' });
       return;
@@ -1320,67 +1668,40 @@ async function handle(req, res) {
       sendJson(req, res, 400, { error: 'Malformed JSON body.' });
       return;
     }
-    const { origin, destination } = body ?? {};
-    if (!isPoint(origin) || !isPoint(destination)) {
-      sendJson(req, res, 400, { error: 'origin and destination must each be { lat, lon }.' });
-      return;
-    }
-    const cacheKey = ['preview', origin.lat.toFixed(3), origin.lon.toFixed(3), destination.lat.toFixed(3), destination.lon.toFixed(3)].join(':');
-    let preview;
-    try {
-      preview = await cachedOrCompute(cacheKey, CACHE_TTL_MS, () => fetchRoutePreview(origin, destination));
-    } catch (error) {
-      if (!(error instanceof RoutesUnavailableError)) throw error;
-      sendJson(req, res, 502, publicRoutesFailure(error.failure));
-      return;
-    }
-    sendJson(req, res, 200, preview);
-    return;
-  }
-
-  if (req.method === 'POST' && url.pathname === '/api/travel-curve') {
-    if (!API_KEY) {
-      sendJson(req, res, 503, { error: 'GOOGLE_ROUTES_API_KEY is not configured on this server. Set it and restart.' });
-      return;
-    }
-    let body;
-    try {
-      body = JSON.parse(await readBody(req));
-    } catch {
-      sendJson(req, res, 400, { error: 'Malformed JSON body.' });
-      return;
-    }
-    const { origin, destination, direction, date } = body ?? {};
-    const timeZone = resolveTimeZone(body?.timeZone);
-    if (!isPoint(origin) || !isPoint(destination)) {
-      sendJson(req, res, 400, { error: 'origin and destination must each be { lat, lon }.' });
-      return;
-    }
-    if (direction !== 'outbound' && direction !== 'return') {
-      sendJson(req, res, 400, { error: 'direction must be "outbound" or "return".' });
-      return;
-    }
+    const { date, routes } = body ?? {};
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       sendJson(req, res, 400, { error: 'date must be "YYYY-MM-DD".' });
       return;
     }
-
-    // Today's curve is anchored to "now", so its cache key includes the
-    // quarter-hour: a curve built at 6:03 shouldn't be served at 9:40 as if
-    // 6:03 were still an option.
-    const local = localParts(Date.now(), timeZone);
-    const slot = date === local.dateKey ? `:${Math.floor(local.minuteOfDay / 15)}` : '';
-    const cacheKey = [origin.lat.toFixed(3), origin.lon.toFixed(3), destination.lat.toFixed(3), destination.lon.toFixed(3), direction, date, timeZone].join(':') + slot;
-
-    let curve;
-    try {
-      curve = await cachedOrCompute(cacheKey, CACHE_TTL_MS, () => buildTravelCurve(origin, destination, direction, date, timeZone));
-    } catch (error) {
-      if (!(error instanceof RoutesUnavailableError)) throw error;
-      sendJson(req, res, 502, publicRoutesFailure(error.failure));
+    if (
+      !Array.isArray(routes) ||
+      routes.length === 0 ||
+      routes.length > MAX_BATCH_ROUTES ||
+      !routes.every(
+        (route) =>
+          isPlausibleOrigin(route?.origin) &&
+          isSupportedDestination(route?.destination) &&
+          (route?.direction === 'outbound' || route?.direction === 'return'),
+      )
+    ) {
+      sendJson(req, res, 400, {
+        error: `routes must be 1 to ${MAX_BATCH_ROUTES} of { origin, destination, direction, timeZone? }: origin in the mountain West, destination one of the mountains POW NOW covers.`,
+      });
       return;
     }
-    sendJson(req, res, 200, curve);
+    const zone = resolveTimeZone(routes[0].timeZone);
+    const localToday = localParts(Date.now(), zone).dateKey;
+    if (date < localToday) {
+      sendJson(req, res, 400, { error: 'date must be today or later.' });
+      return;
+    }
+    const pool = date === localToday ? 'today' : 'plan';
+    const answer = await buildTravelCurves(date, routes, { pool });
+    if (answer.failure) {
+      sendJson(req, res, routesFailureStatus(answer.failure), { ...publicRoutesFailure(answer.failure), calls: answer.calls });
+      return;
+    }
+    sendJson(req, res, 200, { curves: answer.curves });
     return;
   }
 

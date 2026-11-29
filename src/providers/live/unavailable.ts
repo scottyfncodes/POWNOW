@@ -7,11 +7,13 @@ import type {
   Place,
   PlaceKind,
   PlacesProvider,
+  ProviderRegistry,
   ProviderContext,
   RoadConditionProvider,
   SnowpackProvider,
   TrafficProvider,
 } from '@/providers/types';
+import { TRAFFIC_NOTES } from './googleRoutesTraffic';
 
 /**
  * The honest alternative to a demo fallback.
@@ -69,4 +71,46 @@ export class UnavailablePlacesProvider implements PlacesProvider {
   ): Promise<Availability<Place[]>> {
     return unavailable(this.id, 'No live places source exists for this pass.');
   }
+}
+
+/**
+ * Google's drive times never appear on the map: it is not a Google map, and
+ * the Routes API terms (Service Specific Terms 20.2, Maps Platform ToS
+ * 3.2.3(e)) forbid showing Routes content with one.
+ */
+export const MAP_TRAFFIC_REASON = "Drive times use live traffic, so they're in the full day plan, not on the map.";
+/** A range would spend a day's routing budget per day shown. */
+export const RANGE_TRAFFIC_REASON = 'Drive times use live traffic. Pick a single day in Plan to see them.';
+
+/** Every reason for a missing drive time that the app wrote for riders, so a screen may show it as it is. */
+export const RIDER_TRAFFIC_NOTES: ReadonlySet<string> = new Set([
+  ...Object.values(TRAFFIC_NOTES),
+  MAP_TRAFFIC_REASON,
+  RANGE_TRAFFIC_REASON,
+]);
+
+/**
+ * Traffic for a view that must not use Google's drive times: the map, which
+ * is not a Google map (Routes API Service Specific Terms 20.2 and Maps
+ * Platform ToS 3.2.3(e) forbid showing Routes content with one), and the
+ * multi-day range, which would spend a whole day's routing budget on one
+ * glance. Its reason is what the rider reads where a drive time would be.
+ */
+export class NoLiveTrafficProvider implements TrafficProvider {
+  readonly id = 'traffic-not-here';
+
+  constructor(private readonly reason: string) {}
+
+  async getTravelCurve(
+    _route: AccessRoute,
+    _direction: 'outbound' | 'return',
+    _context: ProviderContext,
+  ): Promise<Availability<TravelCurve>> {
+    return unavailable(this.id, this.reason);
+  }
+}
+
+/** The same registry with Google's traffic taken out; a demo or unconfigured registry is returned as it is. */
+export function withoutLiveTraffic(registry: ProviderRegistry, reason: string): ProviderRegistry {
+  return registry.traffic.id === 'google-routes' ? { ...registry, traffic: new NoLiveTrafficProvider(reason) } : registry;
 }

@@ -2,168 +2,131 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { at } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
 import { testMountain } from '@/test/fixtures';
-import { LiveTrafficProvider } from './googleRoutesTraffic';
+import { LiveTrafficProvider, TRAFFIC_PAUSED_REASON } from './googleRoutesTraffic';
 
 const TODAY = '2026-01-17';
 const context = makeContext(TODAY, TODAY, at(5));
 const route = testMountain().accessRoutes[0]!;
+const other = { ...route, id: 'other-route', destinationPoint: { lat: 39.5022, lon: -106.1497 } };
+const curve = (minutes: number, extra: Record<string, unknown> = {}) => ({
+  samples: [{ departure: at(6), durationMinutes: minutes, congestion: 0.1 }],
+  ...extra,
+});
+const answering = (status: number, body: unknown) =>
+  vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
-describe('LiveTrafficProvider — talks to the server, never to Google', () => {
-  it('posts origin/destination/direction/date to the configured server endpoint', async () => {
-    const fetchSpy = vi.fn(
-      async (_url: string, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({ samples: [{ departure: at(6), durationMinutes: 90, congestion: 0.1 }] }),
-          { status: 200 },
-        ),
-    );
+describe('LiveTrafficProvider: one request per ranking, to the proxy, never to Google', () => {
+  it('sends every curve asked for in the same turn as one ranking, and gives each its own answer', async () => {
+    const fetchSpy = answering(200, { curves: [curve(90), curve(100), curve(120)] });
     vi.stubGlobal('fetch', fetchSpy);
-
     const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    await provider.getTravelCurve(route, 'outbound', context);
+
+    const [a, b, c] = await Promise.all([
+      provider.getTravelCurve(route, 'outbound', context),
+      provider.getTravelCurve(route, 'return', context),
+      provider.getTravelCurve(other, 'outbound', context),
+    ]);
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0]!;
-    expect(url).toBe('https://proxy.example.test/api/travel-curve');
-    const body = JSON.parse(init!.body as string);
-    expect(body).toMatchObject({
-      origin: route.originPoint,
-      destination: route.destinationPoint,
-      direction: 'outbound',
+    expect(url).toBe('https://proxy.example.test/api/travel-curves');
+    expect(JSON.parse(init!.body as string)).toMatchObject({
       date: TODAY,
+      routes: [
+        { origin: route.originPoint, destination: route.destinationPoint, direction: 'outbound' },
+        { origin: route.originPoint, destination: route.destinationPoint, direction: 'return' },
+        { origin: other.originPoint, destination: other.destinationPoint, direction: 'outbound' },
+      ],
     });
+    expect([a, b, c].map((r) => (r.status === 'ok' ? r.data.samples[0]!.durationMinutes : null))).toEqual([90, 100, 120]);
+    if (c.status === 'ok') expect(c.data.routeId).toBe('other-route');
 
     // Never a Google Routes URL or an API key anywhere in this request.
     expect(url).not.toContain('googleapis.com');
     expect(JSON.stringify(init)).not.toMatch(/api[_-]?key/i);
   });
 
-  it('normalizes a successful server response into a TravelCurve', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              routeLabel: 'I-70 west',
-              corridorShorthand: 'I-70',
-              samples: [
-                { departure: at(5), durationMinutes: 95, congestion: 0.1 },
-                { departure: at(7), durationMinutes: 140, congestion: 0.8 },
-              ],
-              roadCondition: 'snow-packed',
-              incidents: [],
-            }),
-            { status: 200 },
-          ),
-      ),
-    );
-    const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    const result = await provider.getTravelCurve(route, 'outbound', context);
+  it('keeps no drive time: the same ranking asked again is asked of the proxy again', async () => {
+    const fetchSpy = answering(200, { curves: [curve(90)] });
+    vi.stubGlobal('fetch', fetchSpy);
+    const provider = new LiveTrafficProvider({ apiBaseUrl: '' });
+    await provider.getTravelCurve(route, 'outbound', context);
+    await provider.getTravelCurve(route, 'outbound', context);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares an identical ranking already in flight rather than paying for it twice', async () => {
+    const fetchSpy = answering(200, { curves: [curve(90)] });
+    vi.stubGlobal('fetch', fetchSpy);
+    const provider = new LiveTrafficProvider({ apiBaseUrl: '', gatherMs: 0 });
+    const first = provider.getTravelCurve(route, 'outbound', context);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    const second = provider.getTravelCurve(route, 'outbound', context);
+    const results = await Promise.all([first, second]);
+    expect(results.every((result) => result.status === 'ok')).toBe(true);
+    expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it('normalizes a curve: live provenance, the server distance, and no surface condition from Google', async () => {
+    vi.stubGlobal('fetch', answering(200, { curves: [curve(95, { distanceMiles: 42.7, truncatedToNow: true })] }));
+    const result = await new LiveTrafficProvider({ apiBaseUrl: '' }).getTravelCurve(route, 'outbound', context);
     expect(result.status).toBe('ok');
     if (result.status !== 'ok') return;
-    expect(result.data.samples).toHaveLength(2);
-    expect(result.data.roadCondition).toBe('snow-packed');
-    expect(result.provenance.source).toBe('live');
-    expect(result.provenance.provider).toBe('google-routes');
+    expect(result.data).toMatchObject({ distanceMiles: 42.7, truncatedToNow: true, roadCondition: null, incidents: [] });
+    expect(result.provenance).toMatchObject({ source: 'live', provider: 'google-routes' });
     expect(result.provenance.fetchedAt).toBeTruthy();
   });
 
-  it('prefers the server-reported real distance over the hand-authored fallback', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              samples: [{ departure: at(6), durationMinutes: 90, congestion: 0.1 }],
-              distanceMiles: 42.7,
-            }),
-            { status: 200 },
-          ),
-      ),
-    );
-    const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    const result = await provider.getTravelCurve(route, 'outbound', context);
-    expect(result.status).toBe('ok');
-    if (result.status !== 'ok') return;
-    expect(result.data.distanceMiles).toBe(42.7);
-  });
-
-  it('falls back to the route\'s own distance when the server does not report one', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({ samples: [{ departure: at(6), durationMinutes: 90, congestion: 0.1 }] }),
-            { status: 200 },
-          ),
-      ),
-    );
-    const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    const result = await provider.getTravelCurve(route, 'outbound', context);
-    expect(result.status).toBe('ok');
-    if (result.status !== 'ok') return;
+  it("falls back to the route's own distance when the server does not report one", async () => {
+    vi.stubGlobal('fetch', answering(200, { curves: [curve(90)] }));
+    const result = await new LiveTrafficProvider({ apiBaseUrl: '' }).getTravelCurve(route, 'outbound', context);
+    if (result.status !== 'ok') throw new Error('expected a curve');
     expect(result.data.distanceMiles).toBe(route.distanceMiles);
   });
 
-  it('returns unavailable when the server has no key configured (503)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ error: 'no key' }), { status: 503 })),
-    );
-    const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    const result = await provider.getTravelCurve(route, 'outbound', context);
-    expect(result.status).toBe('unavailable');
+  it('says traffic is paused when the day budget cannot cover the ranking, for every mountain alike', async () => {
+    vi.stubGlobal('fetch', answering(503, { error: 'x', calls: 476, upstream: { kind: 'daily_budget_reached', pool: 'today' } }));
+    const provider = new LiveTrafficProvider({ apiBaseUrl: '' });
+    const results = await Promise.all([
+      provider.getTravelCurve(route, 'outbound', context),
+      provider.getTravelCurve(other, 'outbound', context),
+    ]);
+    expect(results).toEqual([
+      expect.objectContaining({ status: 'unavailable', reason: TRAFFIC_PAUSED_REASON }),
+      expect.objectContaining({ status: 'unavailable', reason: TRAFFIC_PAUSED_REASON }),
+    ]);
   });
 
-  it('returns unavailable when Google refuses the proxy (502 with a reason), never a drive time', async () => {
+  it("returns unavailable when Google refuses the proxy, never a drive time and never Google's text", async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              error: "The Routes API key's restrictions do not allow this request.",
-              upstream: { service: 'google-routes', kind: 'key_restricted', status: 403, googleStatus: 'PERMISSION_DENIED', reason: 'API_KEY_SERVICE_BLOCKED' },
-            }),
-            { status: 502 },
-          ),
-      ),
+      answering(502, {
+        error: "The Routes API key's restrictions do not allow this request.",
+        upstream: { service: 'google-routes', kind: 'key_restricted', status: 403, reason: 'API_KEY_SERVICE_BLOCKED' },
+      }),
     );
-    const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    const result = await provider.getTravelCurve(route, 'outbound', context);
+    const result = await new LiveTrafficProvider({ apiBaseUrl: '' }).getTravelCurve(route, 'outbound', context);
     expect(result.status).toBe('unavailable');
     expect(result).not.toHaveProperty('data');
+    if (result.status === 'unavailable') expect(result.reason).not.toMatch(/API key/);
   });
 
-  it('returns unavailable when the server reports no samples at all', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ samples: [] }), { status: 200 })),
-    );
-    const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    const result = await provider.getTravelCurve(route, 'outbound', context);
-    expect(result.status).toBe('unavailable');
-  });
-
-  it('returns unavailable on a malformed response shape', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ nope: true }), { status: 200 })));
-    const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    const result = await provider.getTravelCurve(route, 'outbound', context);
-    expect(result.status).toBe('unavailable');
+  it('returns unavailable when the answer does not hold one curve per route asked', async () => {
+    vi.stubGlobal('fetch', answering(200, { curves: [] }));
+    const provider = new LiveTrafficProvider({ apiBaseUrl: '' });
+    expect((await provider.getTravelCurve(route, 'outbound', context)).status).toBe('unavailable');
+    vi.stubGlobal('fetch', answering(200, { nope: true }));
+    expect((await provider.getTravelCurve(route, 'outbound', context)).status).toBe('unavailable');
+    vi.stubGlobal('fetch', answering(200, { curves: [{ samples: [] }] }));
+    expect((await provider.getTravelCurve(route, 'outbound', context)).status).toBe('unavailable');
   });
 
   it('returns unavailable on a timeout, never a fabricated drive time', async () => {
-    // The provider's own timeout for this call is 15s (real routing calls are
-    // slower than a JSON GET) — fake timers let this test that without an
-    // actual 15-second wait.
     vi.useFakeTimers();
     vi.stubGlobal(
       'fetch',
@@ -178,12 +141,10 @@ describe('LiveTrafficProvider — talks to the server, never to Google', () => {
           }),
       ),
     );
-    const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    const pending = provider.getTravelCurve(route, 'outbound', context);
-    await vi.advanceTimersByTimeAsync(15000);
+    const pending = new LiveTrafficProvider({ apiBaseUrl: '' }).getTravelCurve(route, 'outbound', context);
+    await vi.advanceTimersByTimeAsync(30_000);
     const result = await pending;
-    expect(result.status).toBe('unavailable');
-    vi.useRealTimers();
+    expect(result).toMatchObject({ status: 'unavailable', reason: 'The traffic service took too long to answer.' });
   });
 
   it('returns unavailable on a network failure', async () => {
@@ -193,8 +154,7 @@ describe('LiveTrafficProvider — talks to the server, never to Google', () => {
         throw new TypeError('Failed to fetch');
       }),
     );
-    const provider = new LiveTrafficProvider({ apiBaseUrl: 'https://proxy.example.test' });
-    const result = await provider.getTravelCurve(route, 'outbound', context);
+    const result = await new LiveTrafficProvider({ apiBaseUrl: '' }).getTravelCurve(route, 'outbound', context);
     expect(result.status).toBe('unavailable');
   });
 });

@@ -76,3 +76,48 @@ export interface SnotelReading {
 }
 export const SNOTEL_BATCH_MAX: number;
 export function buildSnotelReadings(triplets: string[], days: number): Promise<Map<string, SnotelReading | null>>;
+export interface RoutesConfig {
+  serverless: boolean;
+  runtimeEnv: string | null;
+  databaseUrl: string;
+  budget: { today: number; plan: number };
+  attempts: { today: number; plan: number };
+  nonbillable: Set<string>;
+  concurrency: number;
+  deadlineMs: number;
+  opsToken: string;
+}
+export function routesConfigFromEnv(env?: Record<string, string | undefined>): RoutesConfig;
+export function configureRoutesForTest(options: { config?: RoutesConfig; store?: import('./routesStore.mjs').RoutesStore }): void;
+export function parseNonbillableKinds(raw: unknown): Set<string>;
+export function quotaDay(nowMs?: number): string;
+export function nextQuotaResetMs(nowMs?: number): number;
+export function breakerUntilMs(kind: string, nowMs?: number): number;
+export function routesFailureStatus(failure: { kind: string }): number;
+export const MAX_BATCH_ROUTES: number;
+export interface TravelCurveRequest {
+  origin: { lat: number; lon: number };
+  destination: { lat: number; lon: number };
+  direction: 'outbound' | 'return';
+  timeZone?: string;
+}
+export interface LiveCurve {
+  samples: { departure: number; durationMinutes: number; congestion: number }[];
+  distanceMiles: number | null;
+  truncatedToNow: boolean;
+}
+export function planTravelCurves(date: string, routes: TravelCurveRequest[], nowMs?: number): PlannedDeparture[][];
+export function buildTravelCurves(
+  date: string,
+  routes: TravelCurveRequest[],
+  options: { pool: 'today' | 'plan'; nowMs?: number },
+): Promise<{ calls: number; pool: 'today' | 'plan'; curves: LiveCurve[] | null; failure: RoutesFailure | null }>;
+export function buyGroups(
+  pool: 'today' | 'plan',
+  groups: { origin: { lat: number; lon: number }; destination: { lat: number; lon: number }; departureIso: string | null }[][],
+  options?: { deadline?: number },
+): Promise<{ granted: number; results: ({ sample?: unknown; failure?: { kind: string } })[][]; failure: { kind: string } | null }>;
+export function isSupportedDestination(point: unknown): boolean;
+export function isPlausibleOrigin(point: unknown): boolean;
+export function roundOrigin(point: { lat: number; lon: number }): { lat: number; lon: number };
+export function hasOpsAccess(req: { headers?: Record<string, unknown> }, token?: string): boolean;

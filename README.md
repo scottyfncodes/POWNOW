@@ -207,50 +207,47 @@ its last build.
 
 `server/index.mjs` is the one server-side thing this project needs, and it
 exists for three reasons a browser can't cover: hold secrets (Google Routes,
-CDOT), reach hosts that don't serve CORS (SNOTEL, CDOT), and share a cache
-across visitors. It is plain `node:http` (its one dependency is an HTML parser for resort pages) so "does this leak a key
+CDOT), reach hosts that don't serve CORS (SNOTEL, CDOT), and keep the Google
+bill inside one daily budget. It is plain `node:http` (its one dependency is an HTML parser for resort pages) so "does this leak a key
 anywhere" is a five-minute read, and the same file serves as the Vercel
 function. Endpoints:
 
 | Endpoint | Upstream | Cache |
 |---|---|---|
-| `POST /api/travel-curve` | Google Routes, 9 outbound / 11 return departure samples | 15 min, shared; today's curves keyed by quarter-hour |
-| `POST /api/route-preview` | Google Routes, one "now" reading (the map) | 15 min |
+| `POST /api/travel-curves` | Google Routes: one whole ranking, 9 outbound / 11 return departures per route, bought from the daily budget all or nothing | Never cached (Google's terms) |
 | `GET /api/road-conditions` | CDOT `roadConditions` + `incidents`, normalized to one event list | 5 min, one statewide fetch serves every corridor |
 | `GET /api/snotel?station=842:CO:SNTL` | NRCS AWDB daily depth + SWE, plus station metadata | 30 min |
 | `GET /api/resort-status?feed=mtnpowder&id=93` | A resort's own lift and trail board (MtnPowder or POWDR), allowlisted ids only | 5 min |
-| `GET /api/health`, `GET /api/test-drive` | — | — |
+| `GET /api/health` | `{ ok: true }`; the full report needs `POWNOW_OPS_TOKEN` | — |
+| `GET /api/test-drive` | Local development only (404 on Vercel) | — |
 
 Guard rails: an origin allowlist (`CORS_ORIGIN`, moot when same-origin), a
-per-IP rate limit (`RATE_LIMIT_PER_MINUTE`), and in-flight de-duplication so
-fifteen mountains asking for the same corridor in the same second produce
-one Google call. A same-day traffic request no longer loses every past
+per-IP rate limit (`RATE_LIMIT_PER_MINUTE`), Google calls only to the app's
+own mountains from a start in the mountain West, and the daily budget
+described in "Caching and API cost". A same-day traffic request no longer loses every past
 departure time: Google refuses a `departureTime` in the past, so the proxy
 drops those grid points and anchors the curve at "now" instead of reporting
 the whole day unavailable.
 
-Caching has three tiers. In-memory per instance, always. A shared
-Redis-compatible REST store (Vercel KV / Upstash) when `KV_REST_API_URL` and
-`KV_REST_API_TOKEN` are set, so serverless instances share one cache and one
-Google budget. And `Cache-Control: s-maxage` on the GET endpoints (roads,
-SNOTEL), so Vercel's CDN answers repeats without invoking the function at
-all. Every variable is documented in `.env.example`.
+The public feeds (roads, SNOTEL, resort boards) are cached in three tiers:
+in memory per instance, in a shared Redis-compatible REST store (Vercel KV /
+Upstash) when `KV_REST_API_URL` and `KV_REST_API_TOKEN` are set, and by
+Vercel's CDN through `Cache-Control: s-maxage`. Google Routes answers are
+never cached anywhere. Every variable is documented in `.env.example`.
 
 ### GPS-based routing
 
 "📍 Use my current location" sends the browser's exact `navigator.geolocation`
-coordinates to the same `/api/travel-curve` endpoint the six manual cities
+coordinates to the same `/api/travel-curves` endpoint the six manual cities
 use — `origin`/`destination` there were always plain `{ lat, lon }`, never a
 place name. No geocoding was added: the UI never needs to show a street
 address, only "Using your current location". `engine/routing.ts` synthesises
 one direct route from the fix to each mountain; a manual city keeps its
 hand-authored routes.
 
-One cost implication: the proxy's travel-curve cache key is rounded to three
-decimal degrees (~300 ft) and shared across visitors. Six fixed cities pool
-every visitor from that city onto the same entries; a GPS fix mostly misses
-that shared cache and pays its own Google Routes calls. See "Caching and API
-cost".
+The proxy rounds a GPS start to about a kilometre before it calls Google. A
+GPS ranking costs the same as a city's: nothing is cached for either. See
+"Caching and API cost".
 
 ### The production data gate
 
@@ -609,9 +606,9 @@ tables and anything that needs to be studied.
   tables to assistive technology
 - the map is a real, pannable Leaflet map on Esri's keyless dark basemap:
   every mountain at its true coordinates, nearby resorts clustered so a tap
-  is never ambiguous, and the *actual driven road* drawn from Google's route
-  polyline when traffic is live (a clearly dashed approximate line, never a
-  road dressed up as real, when it isn't). Every pin has a real, focusable
+  is never ambiguous. It is not a Google map, so no Google drive time or road
+  line is ever shown on it (Routes API terms 20.2); in demo mode a clearly
+  dashed approximate line shows the direction. Every pin has a real, focusable
   button behind it for keyboard and screen-reader users
 - every plan and every mountain profile hands the destination to Google Maps
   or Apple Maps with one tap; POW NOW is the decision layer, never the
@@ -634,37 +631,51 @@ model reaches a couple of times a season, which is the point of having it.
 ## Caching and API cost
 
 The optimiser asks a provider for one whole travel curve per (route, direction)
-and interpolates locally (`engine/travel.ts#travelAt`) — it never asks again
+and interpolates locally (`engine/travel.ts#travelAt`): it never asks again
 per candidate departure time.
 
-- **Client-side**: every live provider goes through one shared TTL cache
-  (`providers/live/fetchCache.ts`) with in-flight sharing, so a ranking
-  makes one request per distinct URL, not one per mountain per render, and
-  `Provenance.fetchedAt` is the moment the network answered, not the moment
-  the cache was read. Weather 10 min, alerts and roads 5, Liftie 10, SNOTEL
-  30, travel curves 5.
-- **Server-side**: travel curves 15 min, the CDOT feed 5, SNOTEL 30 — all
-  shared across every visitor. On a long-lived host that is one process's
-  memory. On Vercel each warm function instance has its own memory, so add
-  Vercel KV to share it (the proxy writes through automatically when the KV
-  env vars exist); the GET endpoints are also CDN-cached regardless.
+- **Client-side**: every live provider except traffic goes through one
+  shared TTL cache (`providers/live/fetchCache.ts`) with in-flight sharing.
+  Weather 10 min, alerts and roads 5, Liftie 10, SNOTEL 30.
+- **Server-side**: the CDOT feed 5 min, SNOTEL 30, resort boards 5 to 10,
+  shared across visitors (in memory, plus Vercel KV when configured).
+- **Google Routes is never cached**, in the browser or on the server. Google
+  Maps Platform Terms 3.2.3(b) forbid caching except where the Service
+  Specific Terms allow it, and for the Routes API (20.3) that is latitude
+  and longitude only.
 
-**API calls for one mountain's day** (one mountain, one origin, cache cold):
+**Google Routes budget.** Every call is counted against one daily budget in
+Postgres (`POWNOW_DATABASE_URL`, Neon), shared by every instance and reset at
+midnight Pacific, when Google resets its quotas:
 
-| Call | Count | Notes |
-|---|---|---|
-| Open-Meteo | 3 | main forecast + base + summit points, in parallel |
-| NWS alerts | 1 | |
-| Liftie | 1 | |
-| SNOTEL (proxy) | 1 | two upstream calls: data + station metadata |
-| CDOT (proxy) | 1 | one statewide fetch, shared by every corridor |
-| Google Routes (proxy) | up to 20 | fewer on a same-day request once the morning is under way |
+- A ranking is one request (`POST /api/travel-curves`) holding every
+  route-direction. Its cost (one call per departure sampled) is reserved
+  whole, atomically, or not at all. A ranking the day's budget can't cover
+  makes no call, and every mountain is ranked without live traffic alike.
+- Today and Plan have separate pools (`ROUTES_DAILY_BUDGET`, default 190,
+  of which `ROUTES_PLAN_BUDGET` 40 is Plan's), so Plan can never starve
+  Today. These are the app's own ceiling, kept under the Google Cloud
+  project's configured daily quota.
+- A quota, key, billing or permission refusal opens a breaker shared by
+  every instance until midnight Pacific.
+- It fails closed: with no database, or one that can't be reached, no Google
+  call is made. Preview deployments have no budget at all.
+- The map and the multi-day range never call Google.
 
-A full ranking multiplies Open-Meteo, Liftie, SNOTEL and Google Routes by
-the number of reachable mountains (8–13). Google Routes is the only billed
-call; at personal-use volume with the shared 15-minute cache it sits inside
-the free tier. A public multi-user deployment should budget for it, turn on the KV tier so
-cold instances don't each pay the cold-cache cost, and keep the rate limit on.
+**What one ranking costs** in Google calls (every route-direction in reach,
+out and back; a same-day ranking skips departures already past):
+
+| Start | Routes | A future day | Today at 5:30 AM | Today at 8 AM |
+|---|---|---|---|---|
+| Denver | 60 | 600 | 510 | 360 |
+| Colorado Springs | 50 | 500 | 425 | 300 |
+| Salt Lake City | 26 | 260 | 221 | 156 |
+| Reno | 28 | 280 | 266 | 196 |
+| Durango | 16 | 160 | 136 | 96 |
+
+At the default budget no full Denver ranking fits, so rankings run without
+live traffic and say so; a small field like Durango's fits once a day. Raising `ROUTES_DAILY_BUDGET` is a billing
+decision: set it only after checking the Google Cloud quota and budget.
 
 ## Known limitations
 

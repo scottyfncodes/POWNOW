@@ -9,6 +9,7 @@ import { toDateKey } from '@/domain/dates';
 import { createDemoRegistry, createLiveRegistry } from '@/providers';
 import type { ProviderRegistry } from '@/providers/types';
 import { unavailable } from '@/domain/provenance';
+import { MAP_TRAFFIC_REASON } from '@/providers/live/unavailable';
 import { MapScreen } from './MapScreen';
 
 const user = () => userEvent.setup();
@@ -65,23 +66,10 @@ describe('MapScreen', () => {
     expect(screen.getByRole('heading', { name: /the snow clock/i })).toBeInTheDocument();
   }, 15_000);
 
-  it('never re-runs the ranking on selection — a live tap adds at most one cached route-geometry preview, and re-selecting is free', async () => {
+  it('asks for no drive time on the live map: no traffic request on load or on any tap, and the sheet says why', async () => {
     vi.stubEnv('VITE_DATA_MODE', 'live');
     vi.stubEnv('VITE_API_BASE_URL', 'https://proxy.example.test');
-    const fetchSpy = vi.fn(
-      async (_url: string, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({
-            routeLabel: 'Test route',
-            samples: [
-              { departure: 0, durationMinutes: 121, congestion: 0.2 },
-              { departure: 1439, durationMinutes: 121, congestion: 0.2 },
-            ],
-            distanceMiles: 99.4,
-          }),
-          { status: 200 },
-        ),
-    );
+    const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({}), { status: 200 }));
     vi.stubGlobal('fetch', fetchSpy);
 
     const liveRegistry = createLiveRegistry({ trafficApiBaseUrl: 'https://proxy.example.test' });
@@ -89,27 +77,16 @@ describe('MapScreen', () => {
       <MapScreen registry={liveRegistry} clock={clock} origin={findOrigin('denver')} onOriginChange={noop} onOpenMountain={noop} />,
     );
     const vail = MOUNTAINS.find((m) => m.id === 'vail')!;
-    await user().click(screen.getByRole('button', { name: new RegExp(`^${vail.name}\\. Tap to view`, 'i') }));
-
-    await waitFor(() => expect(screen.getByRole('heading', { name: vail.name })).toBeInTheDocument(), {
-      timeout: 12_000,
-    });
-    const callsAfterFirstLoad = fetchSpy.mock.calls.length;
-    expect(callsAfterFirstLoad).toBeGreaterThan(0);
-
-    // Selecting a different mountain and back reuses the same already-loaded ranking.
     const breck = MOUNTAINS.find((m) => m.id === 'breckenridge')!;
-    await user().click(screen.getByRole('button', { name: new RegExp(`^${breck.name}\\. Tap to view`, 'i') }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: breck.name })).toBeInTheDocument());
-    await user().click(screen.getByRole('button', { name: new RegExp(`^${vail.name}\\. Tap to view`, 'i') }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: vail.name })).toBeInTheDocument());
-
-    // The shared ranking already covered every mountain up front. In live
-    // mode a newly selected mountain costs exactly one extra request — the
-    // route-preview call that carries the real road geometry a plan doesn't —
-    // and re-selecting Vail is answered from the client cache, not the network.
-    const newCalls = fetchSpy.mock.calls.slice(callsAfterFirstLoad).map(([url]) => String(url));
-    expect(newCalls).toEqual(['https://proxy.example.test/api/route-preview']);
+    for (const mountain of [vail, breck, vail]) {
+      await user().click(screen.getByRole('button', { name: new RegExp(`^${mountain.name}\\. Tap to view`, 'i') }));
+      await waitFor(() => expect(screen.getByRole('heading', { name: mountain.name })).toBeInTheDocument(), { timeout: 12_000 });
+    }
+    // The map is not a Google map, so Google's drive times never reach it (Routes API terms 20.2).
+    const routing = fetchSpy.mock.calls.map(([url]) => String(url)).filter((url) => /travel-curve|route-preview|googleapis/.test(url));
+    expect(routing).toEqual([]);
+    expect(screen.getByText(MAP_TRAFFIC_REASON)).toBeInTheDocument();
+    expect(screen.queryByText(/^Drive$/)).not.toBeInTheDocument();
   }, 20_000);
 
   it('works the same way for a GPS origin as for a manual city', async () => {

@@ -1,6 +1,7 @@
 import type { SkiDayPlan } from '@/domain/plan';
 import { formatClock, formatDuration } from '@/domain/time';
 import { trafficLightFor } from '@/engine/travel';
+import { RIDER_TRAFFIC_NOTES } from '@/providers/live/unavailable';
 import { TRAFFIC_GLYPH, TRAFFIC_WORD } from './chart';
 
 export interface GetTherePanelProps {
@@ -57,7 +58,7 @@ export function GetTherePanel({ plan }: GetTherePanelProps) {
         </>
       ) : (
         <p className="gettherepanel-unavailable">
-          {plan.timingIssue === 'too-late' || plan.timingIssue === 'too-far'
+          {plan.timingNote && (plan.timingIssue !== 'no-route' || RIDER_TRAFFIC_NOTES.has(plan.timingNote))
             ? plan.timingNote
             : "Route service unavailable. We can't time this drive right now."}
         </p>

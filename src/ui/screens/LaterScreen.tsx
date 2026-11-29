@@ -15,6 +15,7 @@ import {
 import { confidenceLabel } from '@/domain/provenance';
 import { at } from '@/domain/time';
 import { projectRange } from '@/engine/future';
+import { RANGE_TRAFFIC_REASON, withoutLiveTraffic } from '@/providers/live/unavailable';
 import type { ProviderRegistry } from '@/providers/types';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
 import { useAsync } from '@/ui/hooks/useRecommendation';
@@ -60,9 +61,12 @@ export function LaterScreen({ registry, clock, origin, preferences, onBack }: La
 
   const dates = selection.kind === 'single' ? [selection.date] : selection.dates;
 
+  // A range would spend a day's Google routing budget per day shown: it ranks on everything but live traffic.
+  const rangeRegistry = useMemo(() => withoutLiveTraffic(registry, RANGE_TRAFFIC_REASON), [registry]);
+
   const state = useAsync(
     () =>
-      projectRange(registry, {
+      projectRange(rangeRegistry, {
         mountains: MOUNTAINS,
         origin,
         dates,
