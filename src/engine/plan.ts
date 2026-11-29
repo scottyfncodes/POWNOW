@@ -126,6 +126,7 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     returnOptions: optimized.returnOptions,
     routeDistanceMiles: routeDistanceMiles(inputs),
     routeLabel: routeLabel(inputs),
+    routeEnds: routeEnds(inputs),
     timeline: buildTimeline(inputs, shownClock, snowState, optimized.departure, optimized.ret),
     headline: headlineFor(inputs, snowClock, score),
     verdict: noCall ? NO_CALL_VERDICT : verdictFor(score.score, hasSnow),
@@ -186,6 +187,12 @@ function routeLabel(inputs: DayInputs): string | null {
   if (inputs.outbound.status === 'ok') return inputs.outbound.data.routeLabel;
   const primary = inputs.routes.find((route) => route.isPrimary) ?? inputs.routes[0];
   return primary?.label ?? null;
+}
+
+function routeEnds(inputs: DayInputs): SkiDayPlan['routeEnds'] {
+  const id = inputs.outbound.status === 'ok' ? inputs.outbound.data.routeId : null;
+  const route = inputs.routes.find((candidate) => candidate.id === id) ?? inputs.routes.find((candidate) => candidate.isPrimary) ?? inputs.routes[0];
+  return route ? { origin: route.originPoint, destination: route.destinationPoint } : null;
 }
 
 function planProvenance(inputs: DayInputs): Provenance {
@@ -442,7 +449,7 @@ export function noneConfirmedLine(plans: SkiDayPlan[], next: Recommendation['nex
   return `Nothing in reach is confirmed open today.${silent > 0 ? silentPart : ''}${first}`;
 }
 
-const isNotSkiable = (plan: SkiDayPlan): boolean => NON_SKIABLE_STATES.has(plan.operationalState);
+export const isNotSkiable = (plan: SkiDayPlan): boolean => NON_SKIABLE_STATES.has(plan.operationalState);
 
 /** The earliest announced opening day after `date` among the field, from each resort's own published date. */
 function soonestOpening(plans: SkiDayPlan[], date: DateKey): Recommendation['nextOpening'] {

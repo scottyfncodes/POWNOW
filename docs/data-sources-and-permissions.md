@@ -128,8 +128,20 @@ terms first.
 
 ### Google Maps Platform (Routes API)
 
-- Not used by default since estimate-first (PR #54). The budgeted proxy
-  endpoint remains for a future, rider-initiated check (not built).
+- Not used by default since estimate-first (PR #54). Rankings never call
+  Google.
+- "Check live traffic" (`POST /api/live-check`, `ui/components/LiveTrafficCheck.tsx`):
+  only when a rider taps it under today's pick. One Compute Routes call per
+  contender, at most 3: the pick, plus rivals whose uncertainty band reaches
+  it (`engine/liveCheck.ts`, ported from Track B). Each is timed at its
+  planned departure if that is still ahead, otherwise leaving now. The calls
+  come out of the existing Today pool (`ROUTES_DAILY_BUDGET`, unchanged),
+  through the same all-or-nothing reservation, breaker and fail-closed store;
+  Preview spends nothing. One check per rider every 3 minutes, held in the
+  shared store under a daily one-way hash of the IP (never the IP).
+- The live times sit beside the estimates with the Google Maps logo and "not
+  saved. Rankings still use estimates." They never re-rank, and nothing
+  derived from them is stored or aggregated.
 - Caching: Maps Platform Terms 3.2.3(b) and Routes API Service Specific Terms
   20.3 allow caching latitude and longitude only. Nothing from Google is cached.
 - Non-Google maps: Service Specific Terms 20.2 and ToS 3.2.3(e). The map never
@@ -148,7 +160,7 @@ terms first.
 | CDOT | 5 min (`ROAD_CACHE_TTL_SECONDS`, shared via Vercel KV when set) | `s-maxage=300, stale-while-revalidate=75` | 5 min | 2 calls (roadConditions, incidents) per 5 min per warm instance at most |
 | Caltrans | 5 min (same setting) | same | 5 min | 7 district files per 5 min per warm instance at most |
 | UDOT | 5 min (same setting) | same | 5 min | 1 call per 5 min per warm instance at most; 0 without a key |
-| Google Routes | never cached (`no-store`) | none | none | 0 on the default path; capped by `ROUTES_DAILY_BUDGET` (190 a day) if ever used |
+| Google Routes | never cached (`no-store`) | none | none | 0 on the default path; at most 3 per rider tap, one tap per rider per 3 minutes, capped by `ROUTES_DAILY_BUDGET` (150 Today + 40 Plan) |
 
 The cached road data is the agencies' own public reports, used to show the
 current report; nothing is stored beyond these windows.
@@ -160,7 +172,7 @@ current report; nothing is stored beyond these windows.
 | CDOT | not known | under 1 call a minute per instance |
 | Caltrans | none stated | 7 calls per 5 minutes per instance |
 | UDOT | 10 calls per 60 seconds per key | 1 call per 5 minutes per instance |
-| Google Routes | 3,000 queries a minute per project; Compute Routes Pro billed per request (5,000 free a month, then $10 per 1,000) | 0 by default |
+| Google Routes | 3,000 queries a minute per project; Compute Routes Pro billed per request (5,000 free a month, then $10 per 1,000) | 0 by default; rider-initiated checks only, within the daily ceiling |
 
 ## Accuracy: simulated only
 

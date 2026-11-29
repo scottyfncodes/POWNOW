@@ -5645,3 +5645,93 @@
 .gettherepanel-road-meta a {
   color: inherit;
 }
+
+/* Check live traffic: a rider's choice under today's pick, quiet until asked. */
+.livecheck {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 14px;
+}
+.livecheck-button {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+}
+.livecheck-button:disabled {
+  cursor: default;
+  color: var(--ink-dim);
+}
+.livecheck-hint {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+.livecheck-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  font-stretch: var(--wide);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.livecheck-when {
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  font-stretch: normal;
+}
+.livecheck-rows {
+  border-top: 1px solid var(--line);
+}
+.livecheck-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.livecheck-name {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.livecheck-times {
+  text-align: right;
+}
+.livecheck-live {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.livecheck-delta {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-dim);
+}
+.livecheck-detail {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.livecheck-foot {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+.livecheck-gmaps {
+  padding-top: 4px;
+}

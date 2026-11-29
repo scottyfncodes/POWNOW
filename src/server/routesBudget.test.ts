@@ -371,6 +371,125 @@ describe('failing closed', () => {
   });
 });
 
+describe('Check live traffic: only when a rider asks, from the same budget, never cached', () => {
+  const check = (count: number, minute?: number) => ({
+    routes: DESTINATIONS.slice(0, count).map((destination) => ({ origin: DENVER, destination, minute, timeZone: 'America/Denver' })),
+  });
+  const rider = { 'x-forwarded-for': '203.0.113.7' };
+
+  it('makes one leave-now call per contender, from the Today pool, and keeps nothing', async () => {
+    at(AT_0530);
+    const server = await coldInstance();
+    const google = stubGoogle();
+    const { status, json } = await call(server, 'POST', '/api/live-check', check(3), rider);
+    expect(status).toBe(200);
+    expect(google.calls).toBe(3);
+    expect(json.drives).toHaveLength(3);
+    expect(json.drives[0]).toMatchObject({ departure: null, durationMinutes: 91 });
+    expect(json.checkedAt).toBeTruthy();
+    // No departureTime: Google reads that as now.
+    expect(google.bodies.every((body) => body.departureTime === undefined)).toBe(true);
+  });
+
+  it("asks about the rider's planned departure when it is still ahead, so live compares with the estimate", async () => {
+    at(AT_0530);
+    const server = await coldInstance();
+    const google = stubGoogle();
+    // 6:15 AM Denver is ahead of 5:30.
+    const { json } = await call(server, 'POST', '/api/live-check', check(1, 375), rider);
+    expect(google.bodies[0]!.departureTime).toBe('2026-12-04T13:15:00.000Z');
+    expect(json.drives[0].departure).toBe('2026-12-04T13:15:00.000Z');
+    // A departure already past is asked as "now".
+    expect(server.liveCheckDeparture({ origin: DENVER, destination: DESTINATIONS[0]!, minute: 300, timeZone: 'America/Denver' }, AT_0530)).toBeNull();
+  });
+
+  it('allows one check per rider every few minutes, and the second costs nothing', async () => {
+    at(AT_0530);
+    const server = await coldInstance();
+    const google = stubGoogle();
+    expect((await call(server, 'POST', '/api/live-check', check(2), rider)).status).toBe(200);
+    const again = await call(server, 'POST', '/api/live-check', check(2), rider);
+    expect(again.status).toBe(429);
+    expect(again.json.upstream.kind).toBe('rider_cooldown');
+    expect(google.calls).toBe(2);
+    // Another rider is not held up.
+    expect((await call(server, 'POST', '/api/live-check', check(1), { 'x-forwarded-for': '198.51.100.4' })).status).toBe(200);
+    // And the first rider can check again once the cooldown is over.
+    at(AT_0530 + server.LIVE_CHECK_COOLDOWN_MS + 1000);
+    expect((await call(server, 'POST', '/api/live-check', check(1), rider)).status).toBe(200);
+  });
+
+  it('keeps no IP address: the cooldown is a daily one-way hash', async () => {
+    const server = await coldInstance();
+    const name = server.riderLeaseName('203.0.113.7', TODAY);
+    expect(name).toMatch(/^rider:[0-9a-f]{24}$/);
+    expect(name).not.toContain('203');
+    expect(server.riderLeaseName('203.0.113.7', TOMORROW)).not.toBe(name);
+  });
+
+  it('spends from the same daily ceiling: a spent Today pool answers "paused" and calls nobody', async () => {
+    at(AT_0530);
+    const server = await coldInstance({ ROUTES_DAILY_BUDGET: '42', ROUTES_PLAN_BUDGET: '40' });
+    const google = stubGoogle();
+    const first = await call(server, 'POST', '/api/live-check', check(2), rider);
+    expect(first.status).toBe(200);
+    const second = await call(server, 'POST', '/api/live-check', check(1), { 'x-forwarded-for': '198.51.100.9' });
+    expect(second.status).toBe(503);
+    expect(second.json.upstream.kind).toBe('daily_budget_reached');
+    expect(google.calls).toBe(2);
+  });
+
+  it('fails closed: no shared store on Vercel, Preview, or a broken store each make no call', async () => {
+    at(AT_0530);
+    const noStore = await coldInstance({ VERCEL: '1', VERCEL_ENV: 'production', POWNOW_DATABASE_URL: '', DATABASE_URL: '' });
+    let google = stubGoogle();
+    expect((await call(noStore, 'POST', '/api/live-check', check(1), rider)).json.upstream.kind).toBe('budget_unverifiable');
+    expect(google.calls).toBe(0);
+
+    const preview = await coldInstance({ VERCEL: '1', VERCEL_ENV: 'preview', ROUTES_DAILY_BUDGET: '999' });
+    const { createMemoryStore } = await import('../../server/routesStore.mjs');
+    preview.configureRoutesForTest({ store: { ...createMemoryStore(), shared: true } as never });
+    google = stubGoogle();
+    expect((await call(preview, 'POST', '/api/live-check', check(1), rider)).json.upstream.kind).toBe('daily_budget_reached');
+    expect(google.calls).toBe(0);
+
+    const broken = await coldInstance();
+    const down = new Error('store down');
+    broken.configureRoutesForTest({ store: { ...createMemoryStore(), acquireLease: async () => { throw down; } } as never });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    google = stubGoogle();
+    const answer = await call(broken, 'POST', '/api/live-check', check(1), rider);
+    expect(answer.status).toBe(503);
+    expect(answer.json.upstream.kind).toBe('budget_unverifiable');
+    expect(google.calls).toBe(0);
+  });
+
+  it('refuses more than three contenders, an unknown destination or an implausible origin, before any cost', async () => {
+    at(AT_0530);
+    const server = await coldInstance();
+    const google = stubGoogle();
+    expect((await call(server, 'POST', '/api/live-check', check(4), rider)).status).toBe(400);
+    expect((await call(server, 'POST', '/api/live-check', { routes: [{ origin: DENVER, destination: { lat: 1, lon: 2 } }] }, rider)).status).toBe(400);
+    expect((await call(server, 'POST', '/api/live-check', { routes: [{ origin: { lat: 51.5, lon: -0.1 }, destination: DESTINATIONS[0] }] }, rider)).status).toBe(400);
+    expect((await call(server, 'POST', '/api/live-check', { routes: [] }, rider)).status).toBe(400);
+    expect(google.calls).toBe(0);
+  });
+
+  it("answers Google's refusal with codes only, and opens the breaker", async () => {
+    at(AT_0530);
+    const server = await coldInstance();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const google = stubGoogle(() => ({ status: 429, payload: { error: { status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for key test-key-not-a-real-one' } } }));
+    const answer = await call(server, 'POST', '/api/live-check', check(2), rider);
+    expect(answer.status).toBe(502);
+    expect(answer.json.upstream.kind).toBe('quota_exceeded');
+    expect(JSON.stringify(answer.json)).not.toContain('test-key');
+    const next = await call(server, 'POST', '/api/live-check', check(1), { 'x-forwarded-for': '198.51.100.20' });
+    expect(next.json.upstream.circuitOpen).toBe(true);
+    expect(google.calls).toBe(2);
+  });
+});
+
 describe('the health report', () => {
   it('says only that it is alive, unless asked with the operations token', async () => {
     const server = await coldInstance({ POWNOW_OPS_TOKEN: 'ops-token-for-tests' });

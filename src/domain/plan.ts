@@ -2,7 +2,7 @@ import type { DayRisk } from './risk';
 import type { WeatherAlert } from './alerts';
 import type { ElevationConditions, OperationsReport, RoadCondition, SnowHistory } from './conditions';
 import type { DateKey } from './dates';
-import type { Mountain, Origin, PassAffiliation } from './mountain';
+import type { GeoPoint, Mountain, Origin, PassAffiliation } from './mountain';
 import type { MountainOperationalState, OffSeasonMessage } from './mountainStatus';
 import type { ParkingInfo } from './parking';
 import type { TicketPrice } from './pricing';
@@ -305,6 +305,8 @@ export interface SkiDayPlan {
   routeDistanceMiles: number | null;
   /** The corridor/road description for the route actually used, e.g. "I-70 west to Avon". */
   routeLabel: string | null;
+  /** The two ends of that route: what a rider-requested live traffic check asks about. Coordinates only. */
+  routeEnds: { origin: GeoPoint; destination: GeoPoint } | null;
   timeline: TimelineEvent[];
   /** Two or three lines of plain-language reasoning. */
   headline: string;
