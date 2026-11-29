@@ -87,3 +87,28 @@ describe('MountainCard — a plan\'s cover, and the button that opens it', () =>
   });
 });
 
+
+describe('MountainCard — what is open, so mountains compare on terrain too', () => {
+  const renderCard = (plan: ReturnType<typeof buildPlan>) =>
+    render(
+      <ul>
+        <MountainCard plan={plan} rank={2} onOpen={() => {}} />
+      </ul>,
+    );
+
+  it('counts runs where the lift report counts them', () => {
+    renderCard(buildPlan(testInputs({ operations: testOperations({ trailsOpen: 40, trailsTotal: 147 }) })));
+    expect(screen.getByText('Open')).toBeInTheDocument();
+    expect(screen.getByText('40 of 147 runs')).toBeInTheDocument();
+  });
+
+  it('falls back to lifts, never calling a lift share terrain', () => {
+    renderCard(buildPlan(testInputs({ operations: testOperations({ liftsExpectedOpen: 12, liftsTotal: 20 }) })));
+    expect(screen.getByText('12 of 20 lifts')).toBeInTheDocument();
+  });
+
+  it('says there is no lift report rather than guessing', () => {
+    renderCard(buildPlan(testInputs({ operations: 'unavailable' })));
+    expect(screen.getByText('No lift report')).toBeInTheDocument();
+  });
+});

@@ -1,3 +1,4 @@
+import { openSummary } from '@/domain/conditions';
 import { forwardRef } from 'react';
 import type { SkiDayPlan } from '@/domain/plan';
 import { formatPrice } from '@/domain/pricing';
@@ -54,6 +55,7 @@ export const AlternativeList = forwardRef<HTMLElement, AlternativeListProps>(
                       Leave {formatClock(plan.departure.departure)} ·{' '}
                       {formatDuration(plan.departure.driveMinutes)} up ·{' '}
                       {formatDuration(plan.return.mountainMinutes)} on snow
+                      {openSummary(plan.operations, 'short') && ` · ${openSummary(plan.operations, 'short')} open`}
                       {plan.passCoverage
                         ? ' · on your pass'
                         : plan.ticket && ` · ${formatPrice(plan.ticket.adultDay, plan.ticket.currency)}`}

@@ -120,8 +120,7 @@ export function ProfileScreen({ mountainId, registry, clock, origin, onBack, onS
           onShare={facts.status === 'loading' || facts.status === 'idle' ? null : () => setSharing(true)}
         />
 
-        <MountainStats mountain={mountain} />
-
+        {/* Decision first: today's conditions and the logistics of getting there, then what never changes. */}
         <section className="panel profilescreen-now" aria-labelledby="profile-now-heading" aria-busy={!ready}>
           <header className="panel-head">
             <h2 id="profile-now-heading" className="section-title">
@@ -134,11 +133,13 @@ export function ProfileScreen({ mountainId, registry, clock, origin, onBack, onS
 
         <GettingThere mountain={mountain} origin={origin} />
 
-        <TicketFacts mountain={mountain} ticket={ready?.ticket ?? null} />
-
         {ready && <ParkingPanel parking={ready.parking} />}
 
+        <TicketFacts mountain={mountain} ticket={ready?.ticket ?? null} />
+
         <TrailMapPanel mountain={mountain} trailMap={reference?.trailMap ?? null} />
+
+        <MountainStats mountain={mountain} />
 
         <MountainProfilePanel mountain={mountain} profile={reference} />
 
@@ -183,7 +184,6 @@ function ProfileHero({
           </li>
         ))}
       </ul>
-      <ElevationSilhouette elevations={mountain.elevations} aboveTreelineShare={mountain.terrain.aboveTreelineShare} />
       <div className="profilehero-actions">
         <button type="button" className="button profilehero-call" onClick={onSeeCall}>
           Today's call →
@@ -209,6 +209,7 @@ function MountainStats({ mountain }: { mountain: Mountain }) {
       <h2 id="profilestats-heading" className="section-title">
         The mountain
       </h2>
+      <ElevationSilhouette elevations={elevations} aboveTreelineShare={terrain.aboveTreelineShare} />
       <dl className="profilestats-grid">
         <Stat label="Vertical" value={`${elevations.verticalFt.toLocaleString()}′`} />
         <Stat label="Acres" value={terrain.acres.toLocaleString()} />

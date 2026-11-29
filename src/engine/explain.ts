@@ -105,7 +105,10 @@ export function reasonsFor(inputs: DayInputs, clock: SnowClock, score: DayScore)
 
   // Whichever of wind, terrain and roads is most worth knowing about today —
   // strongest opinion first, so a real problem is never the fourth line.
-  const spoken = new Set<string>();
+  // A risk already shown in the Watch out notice isn't said twice.
+  const spoken = new Set<string>(
+    score.risks.flatMap((risk) => (risk.key === 'wind' || risk.key === 'wind-holds' ? ['wind'] : risk.key === 'roads' ? ['roads'] : [])),
+  );
   const speak = (key: string) => {
     const factor = score.factors.find((candidate) => candidate.key === key);
     if (!factor || factor.imputed || spoken.has(key)) return;

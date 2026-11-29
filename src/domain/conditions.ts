@@ -192,6 +192,18 @@ export function runsOpenLabel(ops: OperationsReport): string | null {
   return ops.trailsOpen != null && ops.trailsTotal ? `${ops.trailsOpen} of ${ops.trailsTotal} runs` : null;
 }
 
+/**
+ * What's open, from a real report only (`null` without one).
+ * `full`: "12 of 24 lifts · 40 of 147 runs open" (or just lifts when that's all the report counts).
+ * `short`: the most telling single count, runs when counted: "40 of 147 runs".
+ */
+export function openSummary(ops: OperationsReport | null, form: 'full' | 'short'): string | null {
+  if (!ops) return null;
+  const runs = runsOpenLabel(ops);
+  if (form === 'short') return runs ?? liftsOpenLabel(ops);
+  return runs ? `${liftsOpenLabel(ops)} · ${runs} open` : `${liftsOpenLabel(ops)} open`;
+}
+
 /** ---- Travel ------------------------------------------------------------ */
 
 export type RoadCondition = 'clear' | 'wet' | 'snow-packed' | 'chains-required' | 'closed';

@@ -161,3 +161,12 @@ describe('windChillF', () => {
     expect(windChillF(10, 2)).toBe(10);
   });
 });
+
+describe('the reasons never repeat the Watch out notice', () => {
+  it('leaves the wind out of the reasons when the risk notice already names it', async () => {
+    const { buildPlan } = await import('./plan');
+    const plan = buildPlan(testInputs({ weather: powder({ peakWindMph: 58 }) }));
+    expect(plan.score.risks.map((risk) => risk.key)).toContain('wind');
+    expect(plan.reasons.some((reason) => /wind/i.test(reason))).toBe(false);
+  });
+});

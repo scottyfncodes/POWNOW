@@ -4369,7 +4369,7 @@
 
 .mcard-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin: 2px 0 0;
 }
@@ -4394,6 +4394,11 @@
 @media (max-width: 420px) {
   .mcard-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Five facts in two columns: the last takes the row rather than sitting alone in half of it. */
+  .mcard-stats > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 

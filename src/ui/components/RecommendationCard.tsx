@@ -115,13 +115,31 @@ export function RecommendationCard({
 
       {!offSeason && <RiskNotice risks={plan.score.risks} className="reccard-risks" />}
 
-      <BasePeakConditions base={plan.baseConditions} peak={plan.peakConditions} />
-      <SnowpackPanel
-        snowpack={plan.snowpack}
-        modelSnowDepthIn={plan.modelSnowDepthIn}
-        demo={plan.provenance.source === 'demo'}
-      />
-      <SnowTimeline history={plan.snowHistory} />
+      {/* Decision first: the risk, then why, then when, then the snow behind it. */}
+      <div className="reccard-why">
+        <h2 className="eyebrow">Why {plan.mountain.shortName}</h2>
+        {offSeason ? (
+          <p className="reccard-whyline">
+            {plan.baseConditions
+              ? "Base, peak and the 5-day snow cycle below are live for this mountain. There's just not a normal ski day to call right now."
+              : "There's just not a normal ski day to call right now."}
+          </p>
+        ) : (
+          <>
+            {why && <p className="reccard-whyline">{why}</p>}
+            <ul className="reccard-reasons">
+              {plan.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {onCompare && !offSeason && (
+          <button type="button" className="linkbutton" onClick={onCompare}>
+            Compare the alternatives ↓
+          </button>
+        )}
+      </div>
 
       {offSeason ? null : departure && ret ? (
         <dl className="reccard-times">
@@ -201,29 +219,14 @@ export function RecommendationCard({
           )
         ))}
 
-      <div className="reccard-why">
-        <h2 className="eyebrow">Why {plan.mountain.shortName}</h2>
-        {offSeason ? (
-          <p className="reccard-whyline">
-            {plan.baseConditions
-              ? "Base, peak and the 5-day snow cycle above are live for this mountain. There's just not a normal ski day to call right now."
-              : "There's just not a normal ski day to call right now."}
-          </p>
-        ) : (
-          <>
-            {why && <p className="reccard-whyline">{why}</p>}
-            <ul className="reccard-reasons">
-              {plan.reasons.map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-          </>
-        )}
-        {onCompare && !offSeason && (
-          <button type="button" className="linkbutton" onClick={onCompare}>
-            Compare the alternatives ↓
-          </button>
-        )}
+      <div className="reccard-snow">
+        <BasePeakConditions base={plan.baseConditions} peak={plan.peakConditions} />
+        <SnowpackPanel
+          snowpack={plan.snowpack}
+          modelSnowDepthIn={plan.modelSnowDepthIn}
+          demo={plan.provenance.source === 'demo'}
+        />
+        <SnowTimeline history={plan.snowHistory} />
       </div>
 
       <PlanActions plan={plan} generatedAt={generatedAt} onRefresh={onRefresh} nowTick={nowTick} />
