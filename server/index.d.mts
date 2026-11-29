@@ -148,3 +148,18 @@ export function decodePolylinePoints(encoded: string): [number, number][];
 export function udotRouteOf(roadwayName: unknown): string | null;
 export function normalizeUdotSegment(record: unknown): UdotSegment | null;
 export function buildUdotRoadConditions(): Promise<{ segments: UdotSegment[]; sourceTimestamp: string } | null>;
+export const LIVE_CHECK_MAX: number;
+export const LIVE_CHECK_COOLDOWN_MS: number;
+export function riderLeaseName(ip: string, day?: string): string;
+export interface LiveCheckRoute {
+  origin: { lat: number; lon: number };
+  destination: { lat: number; lon: number };
+  /** Planned departure, minutes after midnight on the mountain's clock. */
+  minute?: number;
+  timeZone?: string;
+}
+export function liveCheckDeparture(route: LiveCheckRoute, nowMs?: number): string | null;
+export function buildLiveCheck(
+  routes: LiveCheckRoute[],
+  options?: { nowMs?: number },
+): Promise<{ drives: ({ departure: string | null; durationMinutes: number; distanceMiles: number | null } | null)[] } | { failure: { kind: string } }>;

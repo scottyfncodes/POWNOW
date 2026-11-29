@@ -11,6 +11,7 @@ export interface RoutesStore {
   setFlag(name: string, value: unknown, untilMs: number): Promise<void>;
   clearFlag(name: string): Promise<void>;
   acquireLease(name: string, ttlMs: number): Promise<boolean>;
+  pruneExpired?(prefix: string): Promise<void>;
 }
 export function createMemoryStore(): RoutesStore;
 export function createNeonStore(

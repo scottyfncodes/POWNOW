@@ -37,7 +37,7 @@
  * See .env.example for every variable this reads.
  */
 import { createServer } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { parse as parseHtml } from 'node-html-parser';
 import { createMemoryStore, createNeonStore } from './routesStore.mjs';
 import { SUPPORTED_DESTINATIONS } from './supported.mjs';
@@ -844,6 +844,70 @@ const pointKey = (point) => `${point.lat.toFixed(4)},${point.lon.toFixed(4)}`;
 const SUPPORTED_DESTINATION_KEYS = new Set(SUPPORTED_DESTINATIONS);
 export const isSupportedDestination = (point) => isPoint(point) && SUPPORTED_DESTINATION_KEYS.has(pointKey(point));
 /** The western US, generously: the four states this app covers and the drives into them. */
+/* ------------------------------------------------------- live traffic check */
+
+/*
+ * "Check live traffic": a rider taps it, and only then is Google asked. One
+ * leave-now Compute Routes call per contender (at most LIVE_CHECK_MAX), bought
+ * from today's pool through buyGroups like any ranking: all or nothing, the
+ * same breaker, the same fail-closed store, nothing on Preview. Nothing is
+ * cached; the answer is sent `no-store` and forgotten.
+ *
+ * One check per rider per LIVE_CHECK_COOLDOWN_MS, held in the shared store
+ * under a hash of the rider's IP and the Pacific day (never the IP itself),
+ * so one person cannot spend the day's pool by tapping.
+ */
+export const LIVE_CHECK_MAX = 3;
+export const LIVE_CHECK_COOLDOWN_MS = 3 * MINUTE;
+const RIDER_LEASE_PREFIX = 'rider:';
+
+/** The rider's cooldown lease name: a one-way hash, rotated daily. */
+export function riderLeaseName(ip, day = quotaDay()) {
+  return RIDER_LEASE_PREFIX + createHash('sha256').update(`${day}|${ip}`).digest('hex').slice(0, 24);
+}
+
+/**
+ * When a checked drive leaves: today at the rider's planned departure (`minute`, on the mountain's
+ * clock) if that is still ahead, so Google's answer compares with the plan's estimate; otherwise now.
+ */
+export function liveCheckDeparture(route, nowMs = Date.now()) {
+  const zone = resolveTimeZone(route?.timeZone);
+  const minute = Number(route?.minute);
+  if (!Number.isInteger(minute) || minute < 0 || minute >= 24 * 60) return null;
+  return planDepartureMinutes([minute], localParts(nowMs, zone).dateKey, nowMs, zone)[0].departureIso;
+}
+
+/**
+ * Drive times for 1..LIVE_CHECK_MAX routes, each leaving at its planned departure or now:
+ * `{ drives }` (null where Google gave none) or `{ failure }`.
+ */
+export async function buildLiveCheck(routes, { nowMs = Date.now() } = {}) {
+  const items = routes.map((route) => ({
+    origin: roundOrigin(route.origin),
+    destination: route.destination,
+    departureIso: liveCheckDeparture(route, nowMs),
+  }));
+  const answer = await buyGroups('today', [items]);
+  if (answer.granted === 0) return { failure: answer.failure };
+  const results = answer.results[0];
+  if (results.every((result) => !result.sample)) {
+    const failure = dominantFailure(results.map((result) => result.failure));
+    logRoutesFailure('live-check', failure, results.length);
+    return { failure };
+  }
+  return {
+    drives: results.map((result, i) =>
+      result.sample
+        ? {
+            departure: items[i].departureIso,
+            durationMinutes: result.sample.durationMinutes,
+            distanceMiles: result.sample.distanceMiles === null ? null : Math.round(result.sample.distanceMiles * 10) / 10,
+          }
+        : null,
+    ),
+  };
+}
+
 export const isPlausibleOrigin = (point) => isPoint(point) && point.lat >= 30 && point.lat <= 46 && point.lon >= -125 && point.lon <= -100;
 /** A starting point to about a kilometre: a drive changes by a minute at most, and less location leaves the device's precision. */
 export const roundOrigin = (point) => ({ lat: Math.round(point.lat * 100) / 100, lon: Math.round(point.lon * 100) / 100 });
@@ -1875,6 +1939,58 @@ async function handle(req, res) {
       return;
     }
     sendJson(req, res, 200, { curves: answer.curves });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/live-check') {
+    if (!API_KEY) {
+      sendJson(req, res, 503, { error: 'Live traffic is not configured on this server.', upstream: { kind: 'not_configured' } });
+      return;
+    }
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      sendJson(req, res, 400, { error: 'Malformed JSON body.' });
+      return;
+    }
+    const routes = body?.routes;
+    if (
+      !Array.isArray(routes) ||
+      routes.length === 0 ||
+      routes.length > LIVE_CHECK_MAX ||
+      !routes.every((route) => isPlausibleOrigin(route?.origin) && isSupportedDestination(route?.destination))
+    ) {
+      sendJson(req, res, 400, {
+        error: `routes must be 1 to ${LIVE_CHECK_MAX} of { origin, destination }: origin in the mountain West, destination one of the mountains POW NOW covers.`,
+      });
+      return;
+    }
+    let leased;
+    try {
+      leased = await routesStore.acquireLease(riderLeaseName(clientIp(req)), LIVE_CHECK_COOLDOWN_MS);
+    } catch (error) {
+      warnStore('rider lease', error);
+      const failure = ownFailure('budget_unverifiable', 'today');
+      sendJson(req, res, routesFailureStatus(failure), publicRoutesFailure(failure));
+      return;
+    }
+    if (!leased) {
+      sendJson(req, res, 429, {
+        error: 'One live traffic check every few minutes.',
+        upstream: { kind: 'rider_cooldown' },
+        retryAfterSeconds: Math.round(LIVE_CHECK_COOLDOWN_MS / 1000),
+      });
+      return;
+    }
+    // Expired cooldowns are cleared as new ones are taken, so the table holds only live ones.
+    await routesStore.pruneExpired?.(RIDER_LEASE_PREFIX).catch((error) => warnStore('rider lease prune', error));
+    const answer = await buildLiveCheck(routes);
+    if (answer.failure) {
+      sendJson(req, res, routesFailureStatus(answer.failure), publicRoutesFailure(answer.failure));
+      return;
+    }
+    sendJson(req, res, 200, { drives: answer.drives, checkedAt: new Date().toISOString() });
     return;
   }
 

@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { resolveEnvironment } from '@/config/env';
+import { LiveTrafficCheck } from '@/ui/components/LiveTrafficCheck';
 import { type DateKey, relativeDateLabel } from '@/domain/dates';
 import type { Origin } from '@/domain/mountain';
 import type { Recommendation, SkiDayPlan } from '@/domain/plan';
@@ -44,6 +45,8 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
   const environment = resolveEnvironment();
   // Only a separately hosted proxy naps; a same-origin one has nothing to warn about.
   const remoteProxy = environment.proxyConfigured && environment.trafficApiBaseUrl !== '';
+  // Live traffic is a rider's choice, offered only where a proxy with the key can answer it.
+  const liveCheck = environment.dataMode === 'live' && environment.proxyConfigured && date === clock.today;
 
   const best = state.status === 'ready' ? state.data.best : null;
   // Everything in reach closed or not open yet: say that, never dress the first closed mountain up as a pick.
@@ -77,7 +80,12 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
               line={state.data.comparison.replace(/^Nothing in reach is confirmed open today\.\s*/, '')}
             />
           ) : best ? (
-            <Pick plan={best} />
+            <>
+              <Pick plan={best} />
+              {liveCheck && state.status === 'ready' && (
+                <LiveTrafficCheck key={state.data.generatedAt} recommendation={state.data} apiBaseUrl={environment.trafficApiBaseUrl} />
+              )}
+            </>
           ) : (
             <>
               <h1 id="home-pick" className={`home-pick${state.status === 'error' ? ' is-muted' : ''}`}>

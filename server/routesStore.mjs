@@ -73,6 +73,9 @@ export function createMemoryStore() {
       flags.set(name, { value: { lease: true }, expiresAt: Date.now() + ttlMs });
       return true;
     },
+    async pruneExpired(prefix) {
+      for (const [name, entry] of flags) if (name.startsWith(prefix) && !live(entry)) flags.delete(name);
+    },
   };
 }
 
@@ -169,6 +172,10 @@ export function createNeonStore(databaseUrl, { sql = neon(databaseUrl), scope } 
         [keyOf(name), ttlMs / 1000],
       );
       return rows.length > 0;
+    },
+    /** Delete this scope's expired flags whose name starts with `prefix` (riders' cooldowns). */
+    async pruneExpired(prefix) {
+      await sql.query("DELETE FROM routes_cache WHERE key LIKE $1 AND expires_at <= now()", [`${keyOf(prefix).replace(/[%_\\]/g, '\\$&')}%`]);
     },
   };
 }
