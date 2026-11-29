@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { MOUNTAINS } from '@/data/mountains';
 import { ORIGIN_STATE_LABELS } from '@/data/origins';
 import { PASS_LABELS, type PassAffiliation } from '@/domain/mountain';
-import { BrowseBar } from '@/ui/components/BrowseBar';
 import { MountainList, type ListOrder, type ListScores, type ListSnow } from '@/ui/components/MountainList';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
 import { SourcesSheet } from '@/ui/components/SourcesSheet';
@@ -21,12 +20,8 @@ export interface ListScreenProps {
   scores?: ListScores;
   /** Every mountain's next five days of snow, shown on each card and sortable. */
   snow?: ListSnow;
-  /** Today's single pick from the rider's starting point, for anyone heading out now. */
-  onToday?: () => void;
   /** A mountain's own profile — its facts, conditions and logistics, no ranking. */
   onOpenMountain: (mountainId: string) => void;
-  onShowMap: () => void;
-  onRank: () => void;
 }
 
 /** Only the passes some mountain in the dataset actually carries. */
@@ -59,8 +54,6 @@ export const dayName = (date: DateKey, today: DateKey): string => {
   return formatDateLabel(date);
 };
 
-/** "today's", "Saturday's"; a date reads "the Sat, Nov 22" instead of a possessive. */
-const possessive = (day: string): string => (/\d/.test(day) ? `the ${day}` : `${day}'s`);
 
 /** "Colorado, Utah, New Mexico and California" — whatever the dataset covers. */
 const STATES_SENTENCE = ((names: string[]) =>
@@ -75,7 +68,7 @@ const STATES_SENTENCE = ((names: string[]) =>
  * point, but the list stays alphabetical. A search box, state chips and pass chips narrow it; a row opens that
  * mountain's profile, separate from any ranking.
  */
-export function ListScreen({ date, today, onDateChange, usingDemoData = false, scores, snow, onToday, onOpenMountain, onShowMap, onRank }: ListScreenProps) {
+export function ListScreen({ date, today, onDateChange, usingDemoData = false, scores, snow, onOpenMountain }: ListScreenProps) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const days = useMemo(() => {
     const options = Array.from({ length: DAY_PICKER_DAYS }, (_, i) => addDays(today, i));
@@ -111,8 +104,6 @@ export function ListScreen({ date, today, onDateChange, usingDemoData = false, s
         }
       />
       <div role="main" className="screen-body shell">
-        <BrowseBar view="list" onShowMap={onShowMap} onShowList={() => {}} onRank={onRank} />
-
         <div className="listscreen-head">
           <h1 className="listscreen-title">
             <span className="numeral">{MOUNTAINS.length}</span> mountains
@@ -122,14 +113,6 @@ export function ListScreen({ date, today, onDateChange, usingDemoData = false, s
             {scores?.status === 'ready' ? ` from ${scores.originName}` : ''} and the snow forecast for the next five days. A to Z unless you
             sort by snow. Open any one for its full profile: the terrain, today's snow, the drive, parking and where to eat.
           </p>
-          {onToday && (
-            <p className="listscreen-today">
-              Going {day}?{' '}
-              <button type="button" className="linkbutton" onClick={onToday}>
-                See {possessive(day)} pick
-              </button>
-            </p>
-          )}
         </div>
 
         <div className="listscreen-filters">

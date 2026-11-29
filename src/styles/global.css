@@ -72,6 +72,8 @@
   --radius-lg: 14px;
 
   --gutter: 20px;
+  /* The bottom nav's height, safe area included; content and pinned sheets clear it. */
+  --nav-h: calc(60px + env(safe-area-inset-bottom, 0px));
   --shell: 620px;
 
   --font: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -104,6 +106,11 @@ body {
 body {
   min-height: 100dvh;
   font-variant-numeric: tabular-nums;
+}
+
+/* Everything scrolls clear of the bottom nav. */
+#root {
+  padding-bottom: var(--nav-h);
 }
 
 button,

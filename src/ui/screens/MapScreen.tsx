@@ -15,7 +15,6 @@ import type { ProviderRegistry } from '@/providers/types';
 import type { ClockState } from '@/ui/hooks/useClock';
 import { useAsync } from '@/ui/hooks/useRecommendation';
 import { tierFor } from '@/ui/scoreTier';
-import { BrowseBar } from '@/ui/components/BrowseBar';
 import { MountainMap, type MapRoutePreview, type MountainMarkerInfo } from '@/ui/components/MountainMap';
 import { MountainProfile } from '@/ui/components/MountainProfile';
 import type { ListSnow } from '@/ui/components/MountainList';
@@ -35,15 +34,10 @@ export interface MapScreenProps {
   origin: Origin;
   onOriginChange: (origin: Origin) => void;
   preferences?: RiderPreferences;
-  onBack: () => void;
   /** Leave the map for the mountain's whole day on its own screen. */
   onOpenMountain: (mountainId: string) => void;
   /** Leave the map for the mountain's own profile — facts and logistics, no ranking. */
   onOpenProfile?: (mountainId: string) => void;
-  /** The map's other tab: every mountain by name. */
-  onShowList?: () => void;
-  /** Into the Your ride step, then every mountain ranked for your day. */
-  onRank?: () => void;
 }
 
 /**
@@ -69,11 +63,8 @@ export function MapScreen({
   origin,
   onOriginChange,
   preferences,
-  onBack,
   onOpenMountain,
   onOpenProfile,
-  onShowList,
-  onRank,
 }: MapScreenProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // On a phone the sheet opens as a short peek card over the map; the rider
@@ -217,9 +208,8 @@ export function MapScreen({
 
   return (
     <div className="screen mapscreen">
-      <ScreenHeader onBack={onBack} title="MAP" />
+      <ScreenHeader title="SNOW" />
       <div className="mapscreen-top shell" role="region" aria-label="Map options">
-        {onShowList && onRank && <BrowseBar view="map" onShowMap={() => {}} onShowList={onShowList} onRank={onRank} />}
         <p className="mapscreen-intro">
           Every mountain, relative to {origin.id === 'gps' ? 'your location' : origin.shortName}. Tap one for the drive,
           today's snow and its profile.
