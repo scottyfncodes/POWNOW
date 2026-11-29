@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { resolveEnvironment } from '@/config/env';
 import { DEFAULT_PREFERENCES, type RiderPreferences } from '@/config/weights';
 import { MOUNTAINS, findMountain } from '@/data/mountains';
@@ -15,7 +15,7 @@ import type { ProviderRegistry } from '@/providers/types';
 import type { ClockState } from '@/ui/hooks/useClock';
 import { useAsync } from '@/ui/hooks/useRecommendation';
 import { tierFor } from '@/ui/scoreTier';
-import { MountainMap, type MapRoutePreview, type MountainMarkerInfo } from '@/ui/components/MountainMap';
+import { MountainMap, type MapRoutePreview, type MountainMarkerInfo, type SnowPin } from '@/ui/components/MountainMap';
 import { MountainProfile } from '@/ui/components/MountainProfile';
 import type { ListSnow } from '@/ui/components/MountainList';
 import { NavigateLinks } from '@/ui/components/NavigateLinks';
@@ -38,6 +38,12 @@ export interface MapScreenProps {
   onOpenMountain: (mountainId: string) => void;
   /** Leave the map for the mountain's own profile — facts and logistics, no ranking. */
   onOpenProfile?: (mountainId: string) => void;
+  /**
+   * Inside the Snow screen: no header, intro or origin picker of its own
+   * (Snow has them), and the pins show snow instead of the score tier.
+   */
+  embedded?: boolean;
+  snowPins?: Record<string, SnowPin | undefined>;
 }
 
 /**
@@ -65,6 +71,8 @@ export function MapScreen({
   preferences,
   onOpenMountain,
   onOpenProfile,
+  embedded = false,
+  snowPins,
 }: MapScreenProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // On a phone the sheet opens as a short peek card over the map; the rider
@@ -206,9 +214,11 @@ export function MapScreen({
         ? { message: "Couldn't reach the route service.", likelySlowWake: false }
         : null;
 
+  const Wrapper = embedded ? EmbeddedMap : FullScreenMap;
   return (
-    <div className="screen mapscreen">
-      <ScreenHeader title="SNOW" />
+    <Wrapper>
+      {!embedded && <ScreenHeader title="MAP" />}
+      {!embedded && (
       <div className="mapscreen-top shell" role="region" aria-label="Map options">
         <p className="mapscreen-intro">
           Every mountain, relative to {origin.id === 'gps' ? 'your location' : origin.shortName}. Tap one for the drive,
@@ -228,8 +238,9 @@ export function MapScreen({
           </p>
         ) : null}
       </div>
+      )}
 
-      <div role="main" className="mapscreen-body mapscreen-split">
+      <div role={embedded ? undefined : 'main'} className="mapscreen-body mapscreen-split">
         <MountainMap
           mountains={MOUNTAINS}
           origin={origin}
@@ -239,8 +250,10 @@ export function MapScreen({
             setSheetExpanded(false);
           }}
           route={mapRoute}
-          markerInfo={markerInfo}
-          bestMountainId={bestMountainId}
+          // In snow mode the pins say how much snow; the score tier and BEST NOW would compete with it.
+          markerInfo={snowPins ? undefined : markerInfo}
+          bestMountainId={snowPins ? null : bestMountainId}
+          snowPins={snowPins}
         />
 
         {selectedMountain && (
@@ -367,9 +380,12 @@ export function MapScreen({
           </div>
         )}
       </div>
-    </div>
+    </Wrapper>
   );
 }
+
+const FullScreenMap = ({ children }: { children: ReactNode }) => <div className="screen mapscreen">{children}</div>;
+const EmbeddedMap = ({ children }: { children: ReactNode }) => <div className="mapscreen is-embedded">{children}</div>;
 
 /** The selected mountain's five-day snow total for the sheet: a number, "…" while loading, "–" when unavailable. */
 function nextFiveDays(snow: ListSnow, mountainId: string): string {

@@ -3,6 +3,7 @@ import type {
   ElevationConditions,
   HourlyWeather,
   MountainWeather,
+  RecentSnow,
   SnowHistory,
 } from '@/domain/conditions';
 import { addDays, type DateKey } from '@/domain/dates';
@@ -270,7 +271,7 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
         summary: summarize(targetHours, daysSinceStorm),
         base,
         peak,
-        snowHistory: buildSnowHistory(payload.daily, context.today),
+        snowHistory: withRecent(buildSnowHistory(payload.daily, context.today), payload.hourly, context),
         modelSnowDepthIn,
       },
       {
@@ -309,6 +310,8 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
           longitude: chunk.map((m) => m.weatherLocation.point.lon.toFixed(4)).join(','),
           elevation: chunk.map((m) => String(Math.round(m.weatherLocation.forecastElevationFt / 3.28084))).join(','),
           daily: DAILY_FIELDS.join(','),
+          // Hourly snowfall only: enough for the last 24 hours and the next six.
+          hourly: 'snowfall',
           forecast_days: String(MIN_FORWARD_DAYS),
           past_days: String(PAST_DAYS),
           timezone: 'auto',
@@ -322,7 +325,8 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
           const payloads = Array.isArray(result.value) ? result.value : [result.value];
           const fetchedAt = new Date(result.fetchedAt);
           chunk.forEach((mountain, index) => {
-            const history = payloads.length === chunk.length ? buildSnowHistory(payloads[index]?.daily, context.today) : null;
+            const payload = payloads.length === chunk.length ? payloads[index] : undefined;
+            const history = withRecent(buildSnowHistory(payload?.daily, context.today), payload?.hourly, context);
             out[mountain.id] = history
               ? ok(history, {
                   source: 'live',
@@ -481,6 +485,60 @@ function buildSnowHistory(daily: OpenMeteoResponse['daily'], today: DateKey): Sn
     future,
     futureTotalIn: round1(future.reduce((sum, day) => sum + day.snowfallIn, 0)),
   };
+}
+
+function withRecent(
+  history: SnowHistory | null,
+  hourly: OpenMeteoResponse['hourly'],
+  context: ProviderContext,
+): SnowHistory | null {
+  return history ? { ...history, recent: buildRecentSnow(hourly, context.today, context.now) } : null;
+}
+
+/**
+ * The last 24 hours and the next six, from the model's hourly snowfall.
+ * Open-Meteo stamps each hour's snowfall at the *end* of that hour, so the
+ * hour in progress is the one stamped at the next whole hour, and "the last
+ * 24 hours" is every stamp after (now - 24h) up to the current hour.
+ * `null` when the series doesn't cover both, rather than a partial sum
+ * presented as the whole.
+ */
+export function buildRecentSnow(
+  hourly: OpenMeteoResponse['hourly'],
+  today: DateKey,
+  now: MinuteOfDay,
+): RecentSnow | null {
+  if (!hourly?.time || !hourly.snowfall) return null;
+  const current = roundDownToHour(now);
+  const from = isoHoursFrom(today, current, -24);
+  const ref = isoHoursFrom(today, current, 0);
+  const inProgress = isoHoursFrom(today, current, 1);
+  const until = isoHoursFrom(today, current, 6);
+
+  let last24hIn = 0;
+  let next6hIn = 0;
+  let hoursBack = 0;
+  let nowInPerHour: number | null = null;
+  hourly.time.forEach((iso, index) => {
+    const cm = hourly.snowfall?.[index];
+    if (cm == null) return;
+    const inches = cm / 2.54;
+    if (iso > from && iso <= ref) {
+      last24hIn += inches;
+      hoursBack += 1;
+    }
+    if (iso > ref && iso <= until) next6hIn += inches;
+    if (iso === inProgress) nowInPerHour = inches;
+  });
+  if (hoursBack < 24 || nowInPerHour === null) return null;
+  return { last24hIn: round1(last24hIn), nowInPerHour: round2(nowInPerHour), next6hIn: round1(next6hIn) };
+}
+
+/** The local timestamp `hours` from `minute` on `date`, across midnight either way. */
+function isoHoursFrom(date: DateKey, minute: MinuteOfDay, hours: number): string {
+  const total = minute + hours * HOUR;
+  const dayShift = Math.floor(total / (24 * HOUR));
+  return localIsoFor(addDays(date, dayShift), total - dayShift * 24 * HOUR);
 }
 
 function roundDownToHour(minute: MinuteOfDay): MinuteOfDay {

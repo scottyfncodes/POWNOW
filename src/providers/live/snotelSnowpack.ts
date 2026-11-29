@@ -1,4 +1,4 @@
-import { snotelReportUrl, snotelStationFor, stationNameMatches } from '@/data/snotelStations';
+import { type SnotelStation, snotelReportUrl, snotelStationFor, stationNameMatches } from '@/data/snotelStations';
 import type { Mountain } from '@/domain/mountain';
 import { type Availability, ok, unavailable } from '@/domain/provenance';
 import type { SnowpackObservation } from '@/domain/snowpack';
@@ -62,6 +62,59 @@ export class SnotelSnowpackProvider implements SnowpackProvider {
       return unavailable(this.id, error instanceof Error ? error.message : 'SNOTEL request failed.');
     }
 
+    return this.fromPayload(mountain, station, payload, fetchedAt, context);
+  }
+
+  /**
+   * Every mapped mountain's station in one proxy call (`/api/snotel?stations=`),
+   * each reading held to the same checks as a single one: the station must be
+   * the one this project expects, and its latest reading must be recent.
+   * Mountains with no station are left out; a failed batch makes every one
+   * of them unavailable, never zero.
+   */
+  async getSnowpacks(
+    mountains: Mountain[],
+    context: ProviderContext,
+  ): Promise<Record<string, Availability<SnowpackObservation>>> {
+    const mapped = mountains.flatMap((mountain) => {
+      const station = snotelStationFor(mountain.id);
+      return station ? [{ mountain, station }] : [];
+    });
+    if (mapped.length === 0) return {};
+    const triplets = [...new Set(mapped.map(({ station }) => station.triplet))].sort();
+    const out: Record<string, Availability<SnowpackObservation>> = {};
+
+    await Promise.all(
+      chunk(triplets, SNOTEL_BATCH_MAX).map(async (batch) => {
+        const url = `${this.options.apiBaseUrl}/api/snotel?stations=${batch.map(encodeURIComponent).join(',')}&days=8`;
+        const inBatch = mapped.filter(({ station }) => batch.includes(station.triplet));
+        try {
+          const { value, fetchedAt } = await cachedJson<{ readings?: Record<string, SnotelProxyResponse | null> }>(url, {
+            timeoutMs: 15000,
+            ttlMs: 30 * 60 * 1000,
+          });
+          for (const { mountain, station } of inBatch) {
+            const payload = value.readings?.[station.triplet];
+            out[mountain.id] = payload
+              ? this.fromPayload(mountain, station, payload, fetchedAt, context)
+              : unavailable(this.id, `SNOTEL sent no reading for ${station.expectedName}.`);
+          }
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : 'SNOTEL request failed.';
+          for (const { mountain } of inBatch) out[mountain.id] = unavailable(this.id, reason);
+        }
+      }),
+    );
+    return out;
+  }
+
+  private fromPayload(
+    mountain: Mountain,
+    station: SnotelStation,
+    payload: SnotelProxyResponse,
+    fetchedAt: number,
+    context: ProviderContext,
+  ): Availability<SnowpackObservation> {
     if (payload.stationName && !stationNameMatches(station.expectedName, payload.stationName)) {
       return unavailable(
         this.id,
@@ -145,6 +198,15 @@ function daysBetweenKeys(from: string, to: string): number {
   const b = Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5, 7)) - 1, Number(to.slice(8, 10)));
   return Math.round((b - a) / 86_400_000);
 }
+
+/** Matches the proxy's own cap (`SNOTEL_BATCH_MAX` in server/index.mjs). */
+const SNOTEL_BATCH_MAX = 60;
+
+const chunk = <T,>(items: T[], size: number): T[][] => {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+};
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
 const round2 = (value: number): number => Math.round(value * 100) / 100;

@@ -30,6 +30,16 @@ export interface MountainMarkerInfo {
   driveMinutes: number | null;
 }
 
+/** Snow mode: what a pin shows instead of the score tier. */
+export interface SnowPin {
+  /** Already formatted: `6.2"`, `0.4"/hr`. Absent when there is no number. */
+  label: string | null;
+  /** 0 nothing, 1 a dusting, 2 a real refresh, 3 deep: the pin's brightness. */
+  level: 0 | 1 | 2 | 3;
+  /** For finding a cluster's biggest; `null` ranks below zero. */
+  value: number | null;
+}
+
 export interface MountainMapProps {
   mountains: Mountain[];
   origin: Origin;
@@ -48,6 +58,12 @@ export interface MountainMapProps {
   markerInfo?: Record<string, MountainMarkerInfo | undefined>;
   /** The mountain the ranking engine currently favours most, if the ranking has resolved at all. */
   bestMountainId?: string | null;
+  /**
+   * Snow mode: every pin carries its snow number and glows with how much,
+   * and a cluster shows the most snow inside it instead of a count, so the
+   * map answers "where is the snow" before anything is tapped.
+   */
+  snowPins?: Record<string, SnowPin | undefined>;
 }
 
 const toLatLng = (point: GeoPoint): L.LatLngTuple => [point.lat, point.lon];
@@ -80,10 +96,16 @@ const APPROXIMATE_ROUTE_STYLE: L.PathOptions = {
  * color. Plain SVG shapes rather than an emoji glyph: an emoji's colors are
  * fixed by the font and can't be recolored for the selected state.
  */
-function mountainDivIcon(selected: boolean, best: boolean, tier: MountainMarkerInfo['tier'] | undefined): L.DivIcon {
+function mountainDivIcon(
+  selected: boolean,
+  best: boolean,
+  tier: MountainMarkerInfo['tier'] | undefined,
+  snow?: SnowPin,
+): L.DivIcon {
+  const amount = snow?.label ? `<span class="mm-pin-amount">${snow.label}</span>` : '';
   return L.divIcon({
-    className: `mm-pin${selected ? ' is-selected' : ''}${best ? ' is-best' : ''}${tier ? ` is-tier-${tier}` : ''}`,
-    html: `
+    className: `mm-pin${selected ? ' is-selected' : ''}${best ? ' is-best' : ''}${tier ? ` is-tier-${tier}` : ''}${snow ? ` is-snow is-snow-${snow.level}` : ''}`,
+    html: `${amount}
       <svg class="mm-pin-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path class="mm-pin-back" d="M7 7 L16 20 H0.5 Z" />
         <path class="mm-pin-back-cap" d="M7 7 L9.5 11.8 7.3 10.4 4.9 12 Z" />
@@ -105,7 +127,25 @@ function originDivIcon(isGps: boolean): L.DivIcon {
   });
 }
 
+/** What a snow-mode marker carries, so its cluster can show the biggest number inside it. */
+interface SnowMarkerOptions extends L.MarkerOptions {
+  snowPin?: SnowPin;
+}
+
 function clusterDivIcon(cluster: L.MarkerCluster): L.DivIcon {
+  const pins = cluster
+    .getAllChildMarkers()
+    .map((marker) => (marker.options as SnowMarkerOptions).snowPin)
+    .filter((pin): pin is SnowPin => pin !== undefined);
+  if (pins.length > 0) {
+    const most = pins.reduce((top, pin) => ((pin.value ?? -1) > (top.value ?? -1) ? pin : top));
+    // A pill like the pins' own amounts: the most snow here, then how many mountains share it.
+    return L.divIcon({
+      className: `mm-cluster is-snow is-snow-${most.level}`,
+      html: `<span class="mm-cluster-count">${most.label ?? '–'}<span class="mm-cluster-of">${cluster.getChildCount()}</span><span class="visually-hidden"> most of ${cluster.getChildCount()} mountains here, zoom in</span></span>`,
+      iconSize: [64, 26],
+    });
+  }
   return L.divIcon({
     className: 'mm-cluster',
     // The count is the bubble's name: Leaflet makes a cluster a button, and a button needs one.
@@ -134,19 +174,23 @@ function MountainClusterLayer({
   onSelectMountain,
   markerInfo,
   bestMountainId,
+  snowPins,
 }: {
   mountains: Mountain[];
   selectedMountainId: string | null;
   onSelectMountain: (mountainId: string) => void;
   markerInfo?: Record<string, MountainMarkerInfo | undefined>;
   bestMountainId?: string | null;
+  snowPins?: Record<string, SnowPin | undefined>;
 }) {
   const map = useMap();
   const groupRef = useRef<L.MarkerClusterGroup | null>(null);
+  // Labelled pins need more room than bare peaks, so snow mode merges from further apart.
+  const snowMode = snowPins !== undefined;
 
   useEffect(() => {
     const group = L.markerClusterGroup({
-      maxClusterRadius: 28,
+      maxClusterRadius: snowMode ? 52 : 28,
       showCoverageOnHover: false,
       spiderfyOnMaxZoom: true,
       iconCreateFunction: clusterDivIcon,
@@ -157,7 +201,7 @@ function MountainClusterLayer({
       group.remove();
       groupRef.current = null;
     };
-  }, [map]);
+  }, [map, snowMode]);
 
   useEffect(() => {
     const group = groupRef.current;
@@ -166,10 +210,12 @@ function MountainClusterLayer({
     for (const mountain of mountains) {
       const isSelected = mountain.id === selectedMountainId;
       const isBest = bestMountainId != null && mountain.id === bestMountainId;
+      const snowPin = snowPins ? (snowPins[mountain.id] ?? { label: null, level: 0, value: null }) : undefined;
       const marker = L.marker(toLatLng(mountain.coordinates), {
-        icon: mountainDivIcon(isSelected, isBest, markerInfo?.[mountain.id]?.tier),
+        icon: mountainDivIcon(isSelected, isBest, markerInfo?.[mountain.id]?.tier, snowPin),
         keyboard: false,
-      });
+        snowPin,
+      } as SnowMarkerOptions);
       marker.on('click', () => onSelectMountain(mountain.id));
       // The engine's favourite keeps a permanent "BEST NOW" tooltip so it
       // reads at a glance from the whole-state view, before any tap.
@@ -187,7 +233,7 @@ function MountainClusterLayer({
       marker.on('add', () => marker.getElement()?.setAttribute('aria-hidden', 'true'));
       group.addLayer(marker);
     }
-  }, [mountains, selectedMountainId, onSelectMountain, markerInfo, bestMountainId]);
+  }, [mountains, selectedMountainId, onSelectMountain, markerInfo, bestMountainId, snowPins]);
 
   return null;
 }
@@ -297,6 +343,7 @@ export function MountainMap({
   variant = 'home',
   markerInfo,
   bestMountainId,
+  snowPins,
 }: MountainMapProps) {
   const selected = mountains.find((m) => m.id === selectedMountainId) ?? null;
   const isGps = origin.id === 'gps';
@@ -358,6 +405,7 @@ export function MountainMap({
           onSelectMountain={onSelectMountain}
           markerInfo={markerInfo}
           bestMountainId={bestMountainId}
+          snowPins={snowPins}
         />
 
         <Marker
@@ -395,6 +443,7 @@ export function MountainMap({
               onClick={() => onSelectMountain(mountain.id)}
             >
               {mountain.name}
+              {snowPins?.[mountain.id]?.label ? ` ${snowPins[mountain.id]!.label}` : ''}
               {isSelected ? ' (selected)' : ''}. Tap to view mountain conditions and route.
               {isBest ? ' Best mountain right now.' : ''}
             </button>

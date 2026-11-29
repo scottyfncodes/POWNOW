@@ -2182,6 +2182,288 @@
   color: var(--ink);
 }
 
+/* ============================================================ snow */
+
+/* Where the snow is, across every mountain. The answer leads in big type;
+   the list ranks the rest with the number on the right, its evidence under
+   the name. Brightness means more snow: nothing is ghosted, deep is ice. */
+.snowscreen-controls {
+  padding-top: 18px;
+}
+
+.segmented {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.segmented-option {
+  min-height: 44px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+
+.segmented-option.is-active {
+  background: var(--ice);
+  color: var(--bg);
+}
+
+.segmented-option:focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: 2px;
+}
+
+.segmented-small {
+  flex: none;
+}
+
+.segmented-small .segmented-option {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.snowscreen-lead {
+  margin-top: 22px;
+  font-size: clamp(22px, 6.2vw, 30px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.snowscreen-explain {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-faint);
+}
+
+.snowscreen-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 14px;
+}
+
+.snowscreen-states {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.snowscreen-states::-webkit-scrollbar {
+  display: none;
+}
+
+.snowscreen-states .filterchip {
+  min-height: 36px;
+}
+
+.snowlist {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.snowrow {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.snowrow:active {
+  opacity: var(--press);
+}
+
+.snowrow-rank {
+  padding-top: 3px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink-ghost);
+}
+
+.snowrow-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.snowrow-name {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.snowrow-sub {
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+.snowrow-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+
+.snowrow-chip {
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+.snowrow-amount {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.snowrow-amount.is-level-0 {
+  color: var(--ink-ghost);
+}
+
+.snowrow-amount.is-level-1 {
+  color: var(--ink-dim);
+}
+
+.snowrow-amount.is-level-2 {
+  color: var(--ink);
+}
+
+.snowrow-amount.is-level-3 {
+  color: var(--ice);
+}
+
+.snowrow.is-missing .snowrow-name {
+  color: var(--ink-dim);
+}
+
+.snowscreen-note {
+  margin: 20px auto 24px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-faint);
+}
+
+/* The map inside Snow: the same map, pins carrying the numbers. */
+.mapscreen.is-embedded {
+  display: block;
+}
+
+.mm-pin.is-snow {
+  position: relative;
+}
+
+.mm-pin-amount {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translate(-50%, 2px);
+  padding: 1px 5px;
+  border-radius: var(--radius-tag);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mm-pin.is-snow-0 {
+  opacity: 0.45;
+}
+
+.mm-pin.is-snow-0 .mm-pin-amount {
+  color: var(--ink-faint);
+}
+
+.mm-pin.is-snow-3 .mm-pin-amount {
+  background: var(--ice);
+  border-color: var(--ice);
+  color: var(--bg);
+}
+
+.mm-cluster.is-snow {
+  width: auto;
+  height: 26px;
+  padding: 0 4px 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ice);
+  background: var(--bg);
+  box-shadow: none;
+}
+
+.mm-cluster.is-snow .mm-cluster-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* How many mountains the pill stands for, quieter than the amount. */
+.mm-cluster-of {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 10px;
+  color: var(--ink-faint);
+}
+
+.mm-cluster.is-snow-3 {
+  background: var(--ice);
+}
+
+.mm-cluster.is-snow-3 .mm-cluster-count {
+  color: var(--bg);
+}
+
+.mm-cluster.is-snow-3 .mm-cluster-of {
+  background: rgba(4, 6, 10, 0.18);
+  color: var(--bg);
+}
+
+.mm-cluster.is-snow-0 {
+  opacity: 0.55;
+}
+
 /* ============================================================ bottom nav */
 
 /* The four destinations. Flat, the board's own background, a hairline above:
@@ -5315,4 +5597,8 @@
 .mountainprofile-verdict,
 .mapscreen-peek-verdict {
   word-spacing: 0.16em;
+}
+
+.snowscreen-demo {
+  margin-top: 12px;
 }

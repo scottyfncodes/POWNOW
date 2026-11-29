@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildSnotelReadings,
   classifyRoutesFailure,
   dominantFailure,
   localToUtcIso,
@@ -278,5 +279,44 @@ describe('the traffic routes, end to end with Google stubbed', () => {
     expect(status).toBe(502);
     expect(json.upstream.kind).toBe('no_route');
     expect(json.samples).toBeUndefined();
+  });
+});
+
+describe('buildSnotelReadings — many stations in one request, never mixed up', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const depthSeries = (triplet: string, depths: number[]) => ({
+    stationTriplet: triplet,
+    data: [
+      {
+        stationElement: { elementCode: 'SNWD' },
+        values: depths.map((value, i) => ({ date: `2026-01-${String(14 + i).padStart(2, '0')}`, value })),
+      },
+    ],
+  });
+
+  it('asks AWDB once for every station and gives each its own readings', async () => {
+    const fetchSpy = vi.fn(async (url: string) => {
+      if (url.includes('/data?')) {
+        // Out of order on purpose: matching is by triplet, not position.
+        return new Response(JSON.stringify([depthSeries('2:UT:SNTL', [60, 66]), depthSeries('1:CO:SNTL', [40, 41])]), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify([
+          { stationTriplet: '1:CO:SNTL', name: 'Alpha', elevation: 10000 },
+          { stationTriplet: '2:UT:SNTL', name: 'Bravo', elevation: 9000 },
+        ]),
+        { status: 200 },
+      );
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const readings = await buildSnotelReadings(['1:CO:SNTL', '2:UT:SNTL', '3:NM:SNTL'], 8);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(String(fetchSpy.mock.calls[0]![0])).toContain('stationTriplets=1%3ACO%3ASNTL,2%3AUT%3ASNTL,3%3ANM%3ASNTL');
+    expect(readings.get('1:CO:SNTL')).toMatchObject({ stationName: 'Alpha', series: [{ snowDepthIn: 40 }, { snowDepthIn: 41 }] });
+    expect(readings.get('2:UT:SNTL')).toMatchObject({ stationName: 'Bravo', series: [{ snowDepthIn: 60 }, { snowDepthIn: 66 }] });
+    // AWDB sent nothing for the third: null, never another station's numbers.
+    expect(readings.get('3:NM:SNTL')).toBeNull();
   });
 });

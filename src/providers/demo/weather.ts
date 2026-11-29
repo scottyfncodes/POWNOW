@@ -1,4 +1,4 @@
-import type { DailySnowfall, ElevationConditions, HourlyWeather, MountainWeather, SnowHistory } from '@/domain/conditions';
+import type { DailySnowfall, ElevationConditions, HourlyWeather, MountainWeather, RecentSnow, SnowHistory } from '@/domain/conditions';
 import { addDays } from '@/domain/dates';
 import type { Mountain } from '@/domain/mountain';
 import {
@@ -106,7 +106,11 @@ export class DemoWeatherProvider implements WeatherProvider {
         summary: pattern.summary,
         base,
         peak,
-        snowHistory: buildSnowHistory(context, pattern.daysSinceStorm, snowMultiplier, rng),
+        snowHistory: {
+          ...buildSnowHistory(context, pattern.daysSinceStorm, snowMultiplier, rng),
+          // The hours around now only exist for today's series.
+          recent: context.date === context.today ? demoRecent(hourly, overnightIn, context.now) : null,
+        },
         // The demo "model" depth: a plausible mid-season pack scaled by the
         // mountain's snow character. Labeled demo like everything else here.
         modelSnowDepthIn: Math.round(42 * profile.snow * oro),
@@ -114,6 +118,19 @@ export class DemoWeatherProvider implements WeatherProvider {
       provenance,
     );
   }
+}
+
+/** The last 24 hours and the next six, read off the same simulated day: last night plus today so far. */
+function demoRecent(hourly: HourlyWeather[], overnightIn: number, now: MinuteOfDay): RecentSnow {
+  const current = Math.floor(now / HOUR) * HOUR;
+  const sum = (from: MinuteOfDay, to: MinuteOfDay) =>
+    hourly.filter((hour) => hour.minute > from && hour.minute <= to).reduce((total, hour) => total + hour.snowfallIn, 0);
+  return {
+    // "Overnight" already runs to 6 AM, so today's hours count from there.
+    last24hIn: round1(overnightIn + sum(at(6) - HOUR, current - HOUR)),
+    nowInPerHour: Math.round((hourly.find((hour) => hour.minute === current)?.snowfallIn ?? 0) * 100) / 100,
+    next6hIn: round1(sum(current, current + 6 * HOUR)),
+  };
 }
 
 /** Synthetic 5-day-back / 5-day-forward snowfall, matching the same storm pattern used for the hourly model. */

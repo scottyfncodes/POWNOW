@@ -88,6 +88,26 @@ export interface SnowHistory {
   /** Nearest first, up to five entries starting tomorrow. Always 'forecast'. */
   future: DailySnowfall[];
   futureTotalIn: number;
+  /**
+   * The last day and the next few hours, from the model's hourly series:
+   * where it fell and where it is falling right now. `null` (or absent)
+   * when the provider has no hourly series for this point.
+   */
+  recent?: RecentSnow | null;
+}
+
+/**
+ * Hour-scale snowfall around now. All three are the weather model's numbers
+ * (modeled, not measured); a measured 24-hour figure comes from a SNOTEL
+ * station's depth change instead (`SnowpackObservation.depthChange24hIn`).
+ */
+export interface RecentSnow {
+  /** Snow the model says fell over the last 24 hours, inches. */
+  last24hIn: number;
+  /** The model's snowfall for the hour in progress, inches per hour. */
+  nowInPerHour: number;
+  /** The model's snowfall over the next six hours, inches. */
+  next6hIn: number;
 }
 
 export interface MountainWeather {

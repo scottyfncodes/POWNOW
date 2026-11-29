@@ -65,3 +65,14 @@ export function parseLovelandPage(html: string): ResortStatusPayload | null;
 export const VAIL_PAGES: Record<string, string>;
 export function parseMarkupPage(id: string, html: string): ResortStatusPayload | null;
 export const MARKUP_PAGES: Record<string, { url: string }>;
+export interface SnotelReading {
+  stationId: string;
+  stationName: string | null;
+  elevationFt: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  series: { date: string; snowDepthIn: number | null; sweIn: number | null }[];
+  sourceTimestamp: string;
+}
+export const SNOTEL_BATCH_MAX: number;
+export function buildSnotelReadings(triplets: string[], days: number): Promise<Map<string, SnotelReading | null>>;

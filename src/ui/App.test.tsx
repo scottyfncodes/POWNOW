@@ -157,9 +157,7 @@ describe('the home screen', () => {
     await openTab('Snow');
     expect(window.location.hash).toBe('#/snow');
     expect(tabButton('Snow')).toHaveAttribute('aria-current', 'page');
-    for (const mountain of MOUNTAINS) {
-      expect(screen.getByRole('button', { name: new RegExp(`^${mountain.name.replace(/[()]/g, '\\$&')}\\. Tap to view`, 'i') })).toBeInTheDocument();
-    }
+    expect(screen.getByRole('list', { name: /fallen snow, most first/i })).toBeInTheDocument();
 
     await openTab('Mountains');
     expect(window.location.hash).toBe('#/list');
@@ -301,7 +299,11 @@ describe('the home screen', () => {
   it('the map\'s "full day plan" lands on the same mountain screen', async () => {
     render(<App />);
     await openTab('Snow');
-    await user().click(screen.getByRole('button', { name: /^Keystone\. Tap to view/i }));
+    await user().click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Map' }));
+    for (const mountain of MOUNTAINS) {
+      expect(screen.getByRole('button', { name: new RegExp(`^${mountain.name.replace(/[()]/g, '\\$&')}[ .].*Tap to view`, 'i') })).toBeInTheDocument();
+    }
+    await user().click(screen.getByRole('button', { name: /^Keystone[ .].*Tap to view/i }));
     await user().click(screen.getByRole('button', { name: /full day plan for keystone/i }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('KEYSTONE'), {
       timeout: 12_000,
@@ -348,6 +350,34 @@ describe('the home screen', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(name));
     expect(window.location.hash).toMatch(/^#\/mountain\//);
   });
+});
+
+describe('Snow', () => {
+  it('names where the most snow fell, ranks every mountain in your state, and says what each number is', async () => {
+    render(<App />);
+    await openTab('Snow');
+    await waitFor(() => expect(screen.getByText(/^Most in the last 24 hours: .+, \d/)).toBeInTheDocument(), { timeout: 12_000 });
+    // Denver starts in Colorado; every state is one tap away.
+    expect(screen.getByRole('button', { name: 'Colorado' })).toHaveAttribute('aria-pressed', 'true');
+    const list = screen.getByRole('list', { name: /^Colorado: fallen snow, most first/i });
+    const rows = within(list).getAllByRole('button');
+    expect(rows).toHaveLength(MOUNTAINS.filter((mountain) => mountain.state === 'CO').length);
+    expect(within(rows[0]!).getByText(/^(Measured|Modeled)$/)).toBeInTheDocument();
+    // Demo numbers say so, and nothing claims to be a resort's own report.
+    expect(screen.getAllByText('DEMO DATA').length).toBeGreaterThan(0);
+    expect(screen.getByText(/resort-reported snow totals aren't connected/i)).toBeInTheDocument();
+
+    await user().click(screen.getByRole('button', { name: 'Coming' }));
+    expect(screen.getByRole('list', { name: /coming snow, most first/i })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: /coming snow/i })).getAllByText('Forecast').length).toBeGreaterThan(0);
+
+    await user().click(screen.getByRole('button', { name: 'All' }));
+    expect(within(screen.getByRole('list', { name: /coming snow/i })).getAllByRole('button')).toHaveLength(MOUNTAINS.length);
+
+    await user().click(within(screen.getByRole('list', { name: /coming snow/i })).getAllByRole('button')[0]!);
+    expect(window.location.hash).toMatch(/^#\/profile\//);
+    expect(tabButton('Snow')).toHaveAttribute('aria-current', 'page');
+  }, 20_000);
 });
 
 describe('GPS location flow', () => {

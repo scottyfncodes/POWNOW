@@ -108,6 +108,12 @@ export interface RoadConditionProvider {
 export interface SnowpackProvider {
   readonly id: string;
   getSnowpack(mountain: Mountain, context: ProviderContext): Promise<Availability<SnowpackObservation>>;
+  /**
+   * Many mountains at once, for the cross-mountain Snow view. Optional: the
+   * Snow view falls back to `getSnowpack` per mountain. Mountains with no
+   * station may be left out of the result.
+   */
+  getSnowpacks?(mountains: Mountain[], context: ProviderContext): Promise<Record<string, Availability<SnowpackObservation>>>;
 }
 
 /**

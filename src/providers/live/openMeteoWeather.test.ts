@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { at, HOUR, minuteRange } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
 import { testMountain } from '@/test/fixtures';
-import { OpenMeteoWeatherProvider } from './openMeteoWeather';
+import { buildRecentSnow, OpenMeteoWeatherProvider } from './openMeteoWeather';
 
 const TODAY = '2026-01-17';
 const mountain = testMountain();
@@ -456,7 +456,9 @@ describe('OpenMeteoWeatherProvider — snow outlooks for many mountains at once'
     const fetchSpy = vi.fn(async (rawUrl: string) => {
       const url = new URL(rawUrl);
       if (url.searchParams.get('latitude')?.includes(',')) {
-        return new Response(JSON.stringify([dailyOnly(cmA), dailyOnly(cmB)]), { status: 200 });
+        // The same point the page asks about answers with the same daily and hourly snow.
+        const pointA = buildResponseWithDaily(cmA);
+        return new Response(JSON.stringify([{ daily: pointA.daily, hourly: pointA.hourly }, dailyOnly(cmB)]), { status: 200 });
       }
       if (isMainRequest(url)) return new Response(JSON.stringify(buildResponseWithDaily(cmA)), { status: 200 });
       return new Response(JSON.stringify(buildElevationResponse()), { status: 200 });
@@ -470,6 +472,7 @@ describe('OpenMeteoWeatherProvider — snow outlooks for many mountains at once'
     expect(batchCalls).toHaveLength(1);
     const batchUrl = new URL(batchCalls[0]![0]);
     expect(batchUrl.searchParams.get('daily')).toBe('snowfall_sum');
+    expect(batchUrl.searchParams.get('hourly')).toBe('snowfall');
     expect(batchUrl.searchParams.get('elevation')?.split(',')).toHaveLength(2);
 
     const a = outlooks[mountain.id];
@@ -480,6 +483,9 @@ describe('OpenMeteoWeatherProvider — snow outlooks for many mountains at once'
     expect(a.data.futureTotalIn).toBeCloseTo(4.7, 1);
     expect(b.data.futureTotalIn).toBe(9.8);
     expect(a.provenance.observation).toBe('forecast');
+    // A point with an hourly series gets the last 24 hours; one without says nothing rather than zero.
+    expect(a.data.recent).not.toBeNull();
+    expect(b.data.recent).toBeNull();
 
     // The mountain's own page reads the same numbers.
     const page = await provider.getMountainWeather(mountain, context);
@@ -491,5 +497,44 @@ describe('OpenMeteoWeatherProvider — snow outlooks for many mountains at once'
     const outlooks = await new OpenMeteoWeatherProvider().getSnowOutlooks([mountain, second], makeContext(TODAY, TODAY, at(5)));
     expect(outlooks[mountain.id]?.status).toBe('unavailable');
     expect(outlooks[second.id]?.status).toBe('unavailable');
+  });
+});
+
+describe('buildRecentSnow — the last 24 hours and the next six, from the hourly series', () => {
+  /** Hourly stamps from Jan 15 00:00 through Jan 18 23:00, 0.1" (0.254 cm) every hour unless overridden. */
+  const series = (overrides: Record<string, number> = {}) => {
+    const time: string[] = [];
+    const snowfall: number[] = [];
+    for (const day of ['2026-01-15', '2026-01-16', '2026-01-17', '2026-01-18']) {
+      for (let hour = 0; hour < 24; hour += 1) {
+        const iso = `${day}T${String(hour).padStart(2, '0')}:00`;
+        time.push(iso);
+        snowfall.push(overrides[iso] ?? 0.254);
+      }
+    }
+    return { time, snowfall };
+  };
+
+  it('sums the 24 hourly stamps up to now, and reads the hour in progress from the next stamp', () => {
+    // 9:30 AM: the hour in progress (9-10) is stamped 10:00.
+    const recent = buildRecentSnow(series({ '2026-01-17T10:00': 2.54 }), '2026-01-17', at(9, 30));
+    expect(recent).toEqual({ last24hIn: 2.4, nowInPerHour: 1, next6hIn: 1.5 });
+  });
+
+  it('crosses midnight in both directions', () => {
+    const recent = buildRecentSnow(series({ '2026-01-17T01:00': 1.27 }), '2026-01-17', at(0, 10));
+    expect(recent?.last24hIn).toBe(2.4);
+    expect(recent?.nowInPerHour).toBe(0.5);
+  });
+
+  it('says nothing rather than a partial sum when the series does not reach back 24 hours', () => {
+    const short = series();
+    const from = short.time.indexOf('2026-01-16T12:00');
+    expect(buildRecentSnow({ time: short.time.slice(from), snowfall: short.snowfall.slice(from) }, '2026-01-17', at(9))).toBeNull();
+  });
+
+  it('says nothing without an hourly snowfall series', () => {
+    expect(buildRecentSnow(undefined, '2026-01-17', at(9))).toBeNull();
+    expect(buildRecentSnow({ time: ['2026-01-17T09:00'] }, '2026-01-17', at(9))).toBeNull();
   });
 });
