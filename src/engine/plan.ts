@@ -325,12 +325,15 @@ export async function recommend(
   const plans = inputs
     .map((dayInputs) => buildPlan(dayInputs, options))
     // A closed or preseason mountain is never recommended, whatever its
-    // weather would score; and a day we can't call never outranks one we
-    // can, since its score is built on neutral stand-ins.
+    // weather would score; a day we can't call never outranks one we can,
+    // since its score is built on neutral stand-ins; and a day that can't be
+    // driven (past the rider's drive limit, too late to ski, no route) never
+    // outranks one that can.
     .sort(
       (a, b) =>
         Number(isNotSkiable(a)) - Number(isNotSkiable(b)) ||
         Number(a.noCall !== null) - Number(b.noCall !== null) ||
+        Number(a.departure === null) - Number(b.departure === null) ||
         b.score.raw - a.score.raw ||
         b.score.uncappedRaw - a.score.uncappedRaw,
     );
