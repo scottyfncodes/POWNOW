@@ -4,6 +4,7 @@ import type { SkiDayPlan } from '@/domain/plan';
 import { formatPrice } from '@/domain/pricing';
 import { formatClock, formatDuration } from '@/domain/time';
 import { shortTimingLabel } from './timingLabel';
+import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 
 export interface AlternativeListProps {
   alternatives: SkiDayPlan[];
@@ -78,6 +79,7 @@ export const AlternativeList = forwardRef<HTMLElement, AlternativeListProps>(
             </li>
           ))}
         </ul>
+        {alternatives.some(usesGoogleRouting) && <GoogleMapsAttribution />}
       </section>
     );
   },

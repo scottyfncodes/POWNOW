@@ -3,6 +3,7 @@ import { formatClock, formatDelta, type MinuteOfDay } from '@/domain/time';
 import { stayOrGo, stayOrGoLadder } from '@/engine/plan';
 import { TRAFFIC_GLYPH, TRAFFIC_WORD } from './chart';
 import { TravelCurveChart } from './TravelCurveChart';
+import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 
 export interface ReturnPlannerProps {
   plan: SkiDayPlan;
@@ -102,6 +103,7 @@ export function ReturnPlanner({ plan, now }: ReturnPlannerProps) {
       </div>
 
       <p className="ladder-verdict">{returnVerdict(recommended, ladder)}</p>
+      {usesGoogleRouting(plan) && <GoogleMapsAttribution />}
     </section>
   );
 }

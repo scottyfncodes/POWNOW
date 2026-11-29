@@ -10,6 +10,7 @@ import { RiskNotice } from './RiskNotice';
 import { ScoreDial } from './ScoreDial';
 import { SnowpackPanel } from './SnowpackPanel';
 import { SnowTimeline } from './SnowTimeline';
+import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 
 export interface RecommendationCardProps {
   plan: SkiDayPlan;
@@ -142,41 +143,44 @@ export function RecommendationCard({
       </div>
 
       {offSeason ? null : departure && ret ? (
-        <dl className="reccard-times">
-          <div className="reccard-time">
-            <dt>Leave {plan.origin.shortName}</dt>
-            <dd className="numeral">{formatClock(departure.departure)}</dd>
-            <p className="faint">{formatDuration(departure.driveMinutes)} drive</p>
-          </div>
-          <div className="reccard-time">
-            <dt>Arrive</dt>
-            <dd className="numeral">{formatClock(departure.arrival)}</dd>
-            <p className="faint">First turn {formatClock(departure.firstTurn)}</p>
-          </div>
-          <div className={`reccard-time is-wide${plan.snowState === 'prime' ? ' is-prime' : ''}`}>
-            <dt>{SNOW_STATE_LABEL[plan.snowState]}</dt>
-            <dd className="numeral">
-              {snowClock.prime ? formatWindowLabel(snowClock.prime.start, snowClock.prime.end) : '–'}
-            </dd>
-            <p className="faint">
-              {plan.snowState === 'unavailable'
-                ? 'No weather feed to time the snow'
-                : departure.primeCaptured > 0
-                  ? `${formatDuration(departure.primeCaptured)} of the best window is yours`
-                  : 'You miss the best window at this departure'}
-            </p>
-          </div>
-          <div className="reccard-time">
-            <dt>Head home</dt>
-            <dd className="numeral">{formatClock(ret.departure)}</dd>
-            <p className="faint">{formatDuration(ret.mountainMinutes)} on the hill</p>
-          </div>
-          <div className="reccard-time">
-            <dt>Home by</dt>
-            <dd className="numeral">{formatClock(ret.homeArrival)}</dd>
-            <p className="faint">{formatDuration(ret.driveMinutes)} back</p>
-          </div>
-        </dl>
+        <>
+          <dl className="reccard-times">
+            <div className="reccard-time">
+              <dt>Leave {plan.origin.shortName}</dt>
+              <dd className="numeral">{formatClock(departure.departure)}</dd>
+              <p className="faint">{formatDuration(departure.driveMinutes)} drive</p>
+            </div>
+            <div className="reccard-time">
+              <dt>Arrive</dt>
+              <dd className="numeral">{formatClock(departure.arrival)}</dd>
+              <p className="faint">First turn {formatClock(departure.firstTurn)}</p>
+            </div>
+            <div className={`reccard-time is-wide${plan.snowState === 'prime' ? ' is-prime' : ''}`}>
+              <dt>{SNOW_STATE_LABEL[plan.snowState]}</dt>
+              <dd className="numeral">
+                {snowClock.prime ? formatWindowLabel(snowClock.prime.start, snowClock.prime.end) : '–'}
+              </dd>
+              <p className="faint">
+                {plan.snowState === 'unavailable'
+                  ? 'No weather feed to time the snow'
+                  : departure.primeCaptured > 0
+                    ? `${formatDuration(departure.primeCaptured)} of the best window is yours`
+                    : 'You miss the best window at this departure'}
+              </p>
+            </div>
+            <div className="reccard-time">
+              <dt>Head home</dt>
+              <dd className="numeral">{formatClock(ret.departure)}</dd>
+              <p className="faint">{formatDuration(ret.mountainMinutes)} on the hill</p>
+            </div>
+            <div className="reccard-time">
+              <dt>Home by</dt>
+              <dd className="numeral">{formatClock(ret.homeArrival)}</dd>
+              <p className="faint">{formatDuration(ret.driveMinutes)} back</p>
+            </div>
+          </dl>
+          {usesGoogleRouting(plan) && <GoogleMapsAttribution />}
+        </>
       ) : (
         <p className="reccard-notiming">
           {plan.timingIssue === 'too-late' || plan.timingIssue === 'too-far'

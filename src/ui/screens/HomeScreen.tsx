@@ -12,6 +12,7 @@ import { shortTimingLabel } from '@/ui/components/timingLabel';
 import { Wordmark } from '@/ui/components/Wordmark';
 import type { ClockState } from '@/ui/hooks/useClock';
 import type { AsyncState } from '@/ui/hooks/useRecommendation';
+import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 
 export interface HomeScreenProps {
   /** The one `recommend()` call the app owns — the home reads its winner. */
@@ -190,6 +191,7 @@ function Pick({ plan }: { plan: SkiDayPlan }) {
           </li>
         </ul>
       )}
+      {!offSeason && usesGoogleRouting(plan) && <GoogleMapsAttribution className="home-gmaps" />}
     </>
   );
 }

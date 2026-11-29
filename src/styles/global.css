@@ -331,3 +331,33 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Google Maps attribution (developers.google.com/maps/documentation/routes/policies):
+ * the official logo, unmodified, 18px tall, with at least 10px clear space left, right
+ * and top and 5px below (on the left, the container's own padding), set at the bottom
+ * of the container whose drive times it credits.
+ */
+.gmaps-attribution {
+  width: fit-content;
+  display: flex;
+  margin: 0;
+  padding: 10px 10px 5px 0;
+  line-height: 0;
+}
+.gmaps-attribution img {
+  display: block;
+  height: 18px;
+  width: auto;
+}
+/* In a one-line source row the logo sits inline, clear of the text beside it. */
+.gmaps-attribution.is-inline {
+  display: inline-flex;
+  vertical-align: middle;
+  padding: 10px 10px 5px;
+}
+/* Above the ranked list, crediting the drive times on every card below it. */
+.gmaps-attribution.picks-gmaps {
+  margin-left: auto;
+  padding: 10px 0 5px 10px;
+}

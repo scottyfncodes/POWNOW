@@ -9,6 +9,7 @@ import type { RiderSettings } from '@/ui/hooks/usePreferences';
 import type { AsyncState } from '@/ui/hooks/useRecommendation';
 import { ErrorScreen } from './ErrorScreen';
 import { LoadingScreen } from './LoadingScreen';
+import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 
 export interface PicksScreenProps {
   state: AsyncState<Recommendation> & { reload: () => void };
@@ -87,6 +88,7 @@ export function PicksScreen({ state, clock, date, settings, onBack, onEdit, onOp
           </p>
         )}
 
+        {recommendation.all.some(usesGoogleRouting) && <GoogleMapsAttribution className="picks-gmaps" />}
         <ol className="picks" aria-label="Mountains, best first">
           {recommendation.all.map((plan, index) => (
             <MountainCard

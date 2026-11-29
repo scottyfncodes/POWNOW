@@ -9,6 +9,7 @@ import {
   type MinuteOfDay,
 } from '@/domain/time';
 import { SnowClockChart } from './SnowClockChart';
+import { GoogleMapsAttribution } from './GoogleMapsAttribution';
 
 export interface SnowClockPanelProps {
   clock: SnowClock;
@@ -17,6 +18,8 @@ export interface SnowClockPanelProps {
   firstTurn?: MinuteOfDay | null;
   leaveAt?: MinuteOfDay | null;
   now?: MinuteOfDay | null;
+  /** The first-turn and leave times came from Google traffic: credit it (see GoogleMapsAttribution). */
+  googleRouted?: boolean;
 }
 
 /**
@@ -24,7 +27,7 @@ export interface SnowClockPanelProps {
  * A chart that needs to be studied has failed at 5am, so the headline finding
  * is written out in words and the picture backs it up.
  */
-export function SnowClockPanel({ clock, snowState, firstTurn, leaveAt, now }: SnowClockPanelProps) {
+export function SnowClockPanel({ clock, snowState, firstTurn, leaveAt, now, googleRouted = false }: SnowClockPanelProps) {
   // Skip the dead hours before the lifts turn; one is enough for context.
   const hours = clock.points.filter(
     (point) => point.minute % 60 === 0 && point.minute >= clock.open - 60,
@@ -85,6 +88,7 @@ export function SnowClockPanel({ clock, snowState, firstTurn, leaveAt, now }: Sn
           </li>
         ))}
       </ol>
+      {googleRouted && (firstTurn != null || leaveAt != null) && <GoogleMapsAttribution />}
     </section>
   );
 }

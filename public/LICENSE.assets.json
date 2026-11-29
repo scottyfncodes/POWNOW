@@ -6,5 +6,9 @@
  "src/assets/fonts/archivo-latin.woff2": {
   "license": "OFL-1.1",
   "attribution": "Archivo, Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo). Licence text beside the file: src/assets/fonts/OFL.txt."
+ },
+ "src/assets/google-maps-logo-white.svg": {
+  "license": "LicenseRef-Google-Maps-Attribution",
+  "attribution": "Google Maps logo, unmodified, from Google's attribution assets (developers.google.com/maps/documentation/routes/policies). Shown only as the attribution Google requires beside Routes API content."
  }
 }

@@ -3,6 +3,7 @@ import { formatClock, formatDuration } from '@/domain/time';
 import { trafficLightFor } from '@/engine/travel';
 import { RIDER_TRAFFIC_NOTES } from '@/providers/live/unavailable';
 import { TRAFFIC_GLYPH, TRAFFIC_WORD } from './chart';
+import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 
 export interface GetTherePanelProps {
   plan: SkiDayPlan;
@@ -55,6 +56,7 @@ export function GetTherePanel({ plan }: GetTherePanelProps) {
             </div>
           </dl>
           <TrafficLine congestion={departure.congestion} />
+          {usesGoogleRouting(plan) && <GoogleMapsAttribution />}
         </>
       ) : (
         <p className="gettherepanel-unavailable">
