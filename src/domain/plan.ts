@@ -1,6 +1,6 @@
 import type { DayRisk } from './risk';
 import type { WeatherAlert } from './alerts';
-import type { ElevationConditions, OperationsReport, SnowHistory } from './conditions';
+import type { ElevationConditions, OperationsReport, RoadCondition, SnowHistory } from './conditions';
 import type { DateKey } from './dates';
 import type { Mountain, Origin, PassAffiliation } from './mountain';
 import type { MountainOperationalState, OffSeasonMessage } from './mountainStatus';
@@ -215,6 +215,16 @@ export type TimingIssue = 'no-route' | 'too-late' | 'too-far' | 'no-timing';
 
 /** ---- The plan ---------------------------------------------------------- */
 
+/** A road condition as an agency reported it. */
+export interface RoadReport {
+  agency: string;
+  /** The report in plain words (`describeRoadReport`), never stronger than the agency's own. */
+  text: string;
+  condition: RoadCondition;
+  /** When the agency last updated it, ISO 8601. */
+  updatedAt: string;
+}
+
 /** The provider id of the app's own route estimate: every ranking's default drive times. */
 export const ROUTE_ESTIMATE_PROVIDER = 'route-estimate';
 
@@ -296,6 +306,13 @@ export interface SkiDayPlan {
   provenance: Provenance;
   /** What the drive times rest on. A mountain never outranks another on a weaker basis. */
   travelBasis: TravelBasis;
+  /**
+   * The primary route's road report, attributed to the agency that made it: a reported road
+   * condition, kept apart from the drive estimate and from live traffic. Null with `roadReportNote`
+   * saying why when there is none; both null when the route has no corridor to ask about.
+   */
+  roadReport: RoadReport | null;
+  roadReportNote: string | null;
   /** Human-readable notes about missing data that limited the call. */
   caveats: string[];
 }

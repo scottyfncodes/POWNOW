@@ -186,6 +186,8 @@ export class CotripRoadProvider implements RoadConditionProvider {
         tractionLawInEffect: status.tractionLaw,
         sourceTimestamp,
         source: `CDOT / COtrip (${corridor.name})`,
+        agency: 'CDOT',
+        reported: relevant.length > 0,
       },
       {
         source: 'live',

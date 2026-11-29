@@ -162,7 +162,7 @@ Day 0 is deliberately shaped into a storm day — the product story starts at
 | **Alerts** | NWS | browser → API | Nothing — US mountains only; elsewhere reports unavailable |
 | **Snowpack** (measured) | NRCS SNOTEL | browser → proxy → API | `server/` deployed + `VITE_API_BASE_URL`. No key. |
 | **Drive times** | The app's own route estimate, adjusted by CDOT road reports | in the browser, no network call | always on |
-| **Road conditions** | CDOT / COtrip | browser → proxy → API | `server/` + `COTRIP_API_KEY` (free) + `VITE_API_BASE_URL`; `VITE_ENABLE_ROAD_CONDITIONS=false` disables |
+| **Road conditions** | One state agency per corridor (`providers/live/roadReports.ts`): CDOT / COtrip for Colorado, Caltrans chain controls (CWWP2) for California. Utah and New Mexico are not connected. | browser → proxy → API | `server/` + `COTRIP_API_KEY` (free) for CDOT; Caltrans needs no key; `VITE_API_BASE_URL`; `VITE_ENABLE_ROAD_CONDITIONS=false` disables all |
 | **Lift ops** | The resort's own feed (MtnPowder, POWDR), else Liftie | proxy → resort; browser → Liftie | Nothing. 37 mountains read the resort's own feed or page; most others a Liftie id |
 | **Crowds** | — | — | Unavailable, always. No trustworthy live source exists |
 | **Pricing** | — | — | Unavailable, always. Investigated, unverifiable — official purchase link shown instead |

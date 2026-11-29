@@ -1015,6 +1015,78 @@ async function fetchCotripFeed(name) {
   return response.json();
 }
 
+/* ------------------------------------------------- Caltrans chain controls */
+
+/*
+ * Caltrans publishes the status of every chain-control point on the State
+ * Highway Network through its Commercial Wholesale Web Portal (CWWP2), one
+ * file per district, refreshed about once a minute. Its documentation says
+ * the files "are available for integration into your application" and "There
+ * is no charge for the use of this data", under the Caltrans Conditions of
+ * Use (public domain unless otherwise indicated). Only the districts with ski
+ * approaches are fetched: 2 (Shasta), 3 (Tahoe, I-80, US-50), 6 (Fresno,
+ * Madera), 7 (Angeles), 8 (San Bernardino), 9 (Eastern Sierra), 10 (Sierra
+ * passes). A district that fails is reported as such and the rest still serve.
+ */
+const CALTRANS_ENDPOINT = process.env.CALTRANS_BASE_URL ?? 'https://cwwp2.dot.ca.gov/data';
+export const CALTRANS_DISTRICTS = [2, 3, 6, 7, 8, 9, 10];
+/** The status codes Caltrans documents (cwwp2.dot.ca.gov/documentation/cc/cc-chart.htm), plus ROAD CLOSED. */
+const CHAIN_CONTROL_CODES = new Set(['R-0', 'R-1', 'R-1 MODIFIED', 'R-2', 'R-3', 'ESC', 'TH', 'TS', 'TTA', 'TTS', 'TTSD', 'VM', 'HT', 'ROAD CLOSED']);
+
+/** One chain-control point, or null for a record this code does not understand. */
+export function normalizeChainControl(record) {
+  const cc = record?.cc;
+  const location = cc?.location;
+  const status = cc?.statusData;
+  if (!location || !status || cc.inService !== 'true') return null;
+  const lat = Number(location.latitude);
+  const lon = Number(location.longitude);
+  const code = typeof status.status === 'string' ? status.status.trim() : '';
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !CHAIN_CONTROL_CODES.has(code) || typeof location.route !== 'string') return null;
+  const stamp = status.statusTimestamp;
+  const [hour, minute] = String(stamp?.statusTime ?? '').split(':').map(Number);
+  const updated =
+    /^\d{4}-\d{2}-\d{2}$/.test(String(stamp?.statusDate ?? '')) && Number.isFinite(hour) && Number.isFinite(minute)
+      ? localToUtcIso(stamp.statusDate, hour * 60 + minute, 'America/Los_Angeles')
+      : null;
+  return {
+    route: location.route.trim(),
+    name: typeof location.locationName === 'string' ? location.locationName.replace(/[_\s]+$/g, '').replace(/(\s_)+/g, '').trim() : null,
+    district: Number(location.district) || null,
+    lat,
+    lon,
+    status: code,
+    description: typeof status.statusDescription === 'string' ? status.statusDescription.trim() : null,
+    updated,
+  };
+}
+
+async function fetchChainControlDistrict(district) {
+  const padded = String(district).padStart(2, '0');
+  const response = await fetchWithTimeout(`${CALTRANS_ENDPOINT}/d${district}/cc/ccStatusD${padded}.json`, { headers: { Accept: 'application/json' } }, REQUEST_TIMEOUT_MS);
+  if (!response.ok) throw new Error(`Caltrans district ${district} returned ${response.status}`);
+  const payload = await response.json();
+  if (!Array.isArray(payload?.data)) throw new Error(`Caltrans district ${district} returned an unrecognized shape`);
+  return payload.data.map(normalizeChainControl).filter(Boolean);
+}
+
+export async function buildChainControls(districts = CALTRANS_DISTRICTS) {
+  const settled = await Promise.allSettled(districts.map(fetchChainControlDistrict));
+  const ok = [];
+  const failed = [];
+  const points = [];
+  settled.forEach((result, i) => {
+    if (result.status === 'fulfilled') {
+      ok.push(districts[i]);
+      points.push(...result.value);
+    } else {
+      failed.push(districts[i]);
+    }
+  });
+  if (ok.length === 0) return null;
+  return { points, districts: { ok, failed }, sourceTimestamp: new Date().toISOString() };
+}
+
 async function buildRoadEvents() {
   const [conditionsPayload, incidentsPayload] = await Promise.all([
     fetchCotripFeed('roadConditions'),
@@ -1722,6 +1794,23 @@ async function handle(req, res) {
       return;
     }
     sendJson(req, res, 200, events, cdnCache(Math.round(ROAD_CACHE_TTL_MS / 1000)));
+    return;
+  }
+
+  // Caltrans chain controls (public, no key): see "Caltrans chain controls" above.
+  if (req.method === 'GET' && url.pathname === '/api/chain-controls') {
+    let controls;
+    try {
+      controls = await cachedOrCompute('caltrans:chain-controls', ROAD_CACHE_TTL_MS, () => buildChainControls());
+    } catch (error) {
+      sendJson(req, res, 502, { error: error instanceof Error ? error.message : 'Caltrans request failed.' });
+      return;
+    }
+    if (!controls) {
+      sendJson(req, res, 502, { error: 'No Caltrans district answered.' });
+      return;
+    }
+    sendJson(req, res, 200, controls, cdnCache(Math.round(ROAD_CACHE_TTL_MS / 1000)));
     return;
   }
 

@@ -26,6 +26,7 @@ import {
   observationForHorizon,
   type Provenance,
 } from '@/domain/provenance';
+import { describeRoadReport } from '@/domain/road';
 import { formatClock, formatDuration, type MinuteOfDay } from '@/domain/time';
 import type { ProviderContext, ProviderRegistry } from '@/providers/types';
 import { comparisonFor, headlineFor, NO_CALL_VERDICT, reasonsFor, tradeoffsAgainst, verdictFor } from './explain';
@@ -132,6 +133,7 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     tradeoffs: [],
     provenance: planProvenance(inputs),
     travelBasis,
+    ...roadReportOf(inputs),
     caveats,
   };
 }
@@ -141,6 +143,27 @@ const BASIS_RANK: Record<TravelBasis, number> = { traffic: 0, estimate: 1, none:
 
 /** Said on every plan timed on the route estimate, so no drive time reads as verified. */
 export const ESTIMATE_CAVEAT = 'Drive times are estimated from the route, typical ski traffic and any road report, not live traffic.';
+
+/** Reasons for a missing road report that the app wrote for riders; any other reason reads as a generic outage. */
+const RIDER_ROAD_NOTES = /not connected yet|switched off|does not report|no state road report|right-now fact|did not answer/i;
+
+/** The primary route's road report, attributed, or why there is none (see `SkiDayPlan.roadReport`). */
+function roadReportOf(inputs: DayInputs): Pick<SkiDayPlan, 'roadReport' | 'roadReportNote'> {
+  const status = inputs.primaryRoadStatus;
+  if (!status) return { roadReport: null, roadReportNote: null };
+  if (status.status === 'ok') {
+    return {
+      roadReport: {
+        agency: status.data.agency ?? 'Road report',
+        text: describeRoadReport(status.data),
+        condition: status.data.condition,
+        updatedAt: status.data.sourceTimestamp,
+      },
+      roadReportNote: null,
+    };
+  }
+  return { roadReport: null, roadReportNote: RIDER_ROAD_NOTES.test(status.reason) ? status.reason : 'No road report for this route right now.' };
+}
 
 /** What a plan's drive times rest on (see `TravelBasis`). */
 export function travelBasisOf(inputs: DayInputs): TravelBasis {

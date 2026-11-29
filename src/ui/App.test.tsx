@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '@/App';
@@ -14,6 +14,19 @@ import { PREFERENCES_STORAGE_KEY } from '@/ui/hooks/usePreferences';
  * act on — and, from the same step, pick a date and get a projection that is
  * honest about being one.
  */
+
+/*
+ * The app plans around the wall clock, so these tests fix it: 6:30 AM on a
+ * December Saturday. On the real clock they passed in the morning and failed
+ * every afternoon, when today has no departure left to time.
+ */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 12, 6, 30));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const user = () => userEvent.setup();
 
@@ -741,7 +754,6 @@ describe('honest empty states', () => {
       window.location.hash = '#/mountain/breckenridge';
     });
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('BRECK'), { timeout: 12_000 });
-    vi.useRealTimers();
     expect(screen.queryByText(/^\$\d/)).not.toBeInTheDocument();
     expect(screen.queryByText(/price unavailable/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Ticket pricing isn't loading/i)).not.toBeInTheDocument();

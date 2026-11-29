@@ -121,3 +121,16 @@ export function isSupportedDestination(point: unknown): boolean;
 export function isPlausibleOrigin(point: unknown): boolean;
 export function roundOrigin(point: { lat: number; lon: number }): { lat: number; lon: number };
 export function hasOpsAccess(req: { headers?: Record<string, unknown> }, token?: string): boolean;
+export interface ChainControlPoint {
+  route: string;
+  name: string | null;
+  district: number | null;
+  lat: number;
+  lon: number;
+  status: string;
+  description: string | null;
+  updated: string | null;
+}
+export const CALTRANS_DISTRICTS: number[];
+export function normalizeChainControl(record: unknown): ChainControlPoint | null;
+export function buildChainControls(districts?: number[]): Promise<{ points: ChainControlPoint[]; districts: { ok: number[]; failed: number[] }; sourceTimestamp: string } | null>;

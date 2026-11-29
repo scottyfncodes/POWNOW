@@ -1,0 +1,138 @@
+{
+ "bearValley": {
+  "cc": {
+   "index": "10-ALP-4-0.65-W-14W",
+   "recordTimestamp": {
+    "recordDate": "2026-11-29",
+    "recordTime": "07:32:02"
+   },
+   "location": {
+    "district": "10",
+    "locationName": "BEAR VALLEY",
+    "nearbyPlace": "Arnold",
+    "longitude": "-120.044800",
+    "latitude": "38.460500",
+    "elevation": "7116",
+    "direction": "West",
+    "county": "Alpine",
+    "route": "SR-4",
+    "routeSuffix": "",
+    "postmilePrefix": "",
+    "postmile": "0.65",
+    "alignment": "",
+    "milepost": "157.37"
+   },
+   "inService": "true",
+   "statusData": {
+    "statusTimestamp": {
+     "statusDate": "2026-11-23",
+     "statusTime": "11:15:12"
+    },
+    "status": "R-0",
+    "statusDescription": "No chain controls are in effect at this time."
+   }
+  }
+ },
+ "ebbettsClosed": {
+  "cc": {
+   "index": "10-ALP-4-3.2-E-1",
+   "recordTimestamp": {
+    "recordDate": "2026-11-29",
+    "recordTime": "07:32:02"
+   },
+   "location": {
+    "district": "10",
+    "locationName": "MOUNT REBA ROAD - EBBETTS PASS",
+    "nearbyPlace": "Arnold",
+    "longitude": "-120.014960",
+    "latitude": "38.480420",
+    "elevation": "7591",
+    "direction": "East",
+    "county": "Alpine",
+    "route": "SR-4",
+    "routeSuffix": "",
+    "postmilePrefix": "",
+    "postmile": "3.20",
+    "alignment": "",
+    "milepost": "159.92"
+   },
+   "inService": "true",
+   "statusData": {
+    "statusTimestamp": {
+     "statusDate": "2026-11-17",
+     "statusTime": "22:41:28"
+    },
+    "status": "ROAD CLOSED",
+    "statusDescription": "Closed to traffic."
+   }
+  }
+ },
+ "mammoth": {
+  "cc": {
+   "index": "9-MNO-203-4.8-E-M06",
+   "recordTimestamp": {
+    "recordDate": "2026-11-29",
+    "recordTime": "07:32:02"
+   },
+   "location": {
+    "district": "9",
+    "locationName": "Lake Mary Rd. / 4 Mi. W of Jct. 395",
+    "nearbyPlace": "Mammoth Lakes",
+    "longitude": "-118.982413",
+    "latitude": "37.648723",
+    "elevation": "8024",
+    "direction": "East",
+    "county": "Mono",
+    "route": "SR-203",
+    "routeSuffix": "",
+    "postmilePrefix": "",
+    "postmile": "4.80",
+    "alignment": "",
+    "milepost": "5.40"
+   },
+   "inService": "true",
+   "statusData": {
+    "statusTimestamp": {
+     "statusDate": "2026-11-22",
+     "statusTime": "11:18:16"
+    },
+    "status": "R-0",
+    "statusDescription": "No chain controls are in effect at this time."
+   }
+  }
+ },
+ "malformed": {
+  "cc": {
+   "index": "7-LA-2-35.3-E-",
+   "recordTimestamp": {
+    "recordDate": "2026-11-29",
+    "recordTime": "07:32:02"
+   },
+   "location": {
+    "district": "7",
+    "locationName": "Ladybug curve",
+    "nearbyPlace": "Not Reported",
+    "longitude": "Not Reported",
+    "latitude": "Not Reported",
+    "elevation": "Not Reported",
+    "direction": "East",
+    "county": "Los Angeles",
+    "route": "SR-2",
+    "routeSuffix": "",
+    "postmilePrefix": "",
+    "postmile": "35.30",
+    "alignment": "",
+    "milepost": "25.03"
+   },
+   "inService": "true",
+   "statusData": {
+    "statusTimestamp": {
+     "statusDate": "2026-03-11",
+     "statusTime": "10:22:15"
+    },
+    "status": "-118.1307759",
+    "statusDescription": ""
+   }
+  }
+ }
+}
