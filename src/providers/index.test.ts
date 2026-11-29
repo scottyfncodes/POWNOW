@@ -154,12 +154,12 @@ describe('createLiveRegistry — a same-origin proxy', () => {
     // Estimate-first: the default traffic slot is the route estimate, which calls nothing.
     expect(registry.traffic.id).toBe('route-estimate');
     expect(registry.snowpack.id).toBe('snotel');
-    expect(registry.roads.id).toBe('cotrip');
+    expect(registry.roads.id).toBe('road-reports');
   });
 
   it('the dispatcher passes same-origin through and still treats unset as unavailable', () => {
     const sameOrigin = createProviderRegistry({ dataMode: 'live', trafficApiBaseUrl: '', proxyConfigured: true, enableRoadConditions: true });
-    expect(sameOrigin.roads.id).toBe('cotrip');
+    expect(sameOrigin.roads.id).toBe('road-reports');
     expect(sameOrigin.traffic.id).toBe('route-estimate');
     const none = createProviderRegistry({ dataMode: 'live', trafficApiBaseUrl: '', proxyConfigured: false, enableRoadConditions: true });
     expect(none.roads.id).toBe('roads-disabled');

@@ -121,8 +121,10 @@ function roadRisk(inputs: DayInputs): DayRisk | null {
       key: 'roads',
       severity: 'caution',
       title: road.condition === 'chains-required' ? 'Chain law on the drive' : 'Traction law on the drive',
-      detail:
-        road.condition === 'chains-required'
+      // The agency's own words where it publishes them (Caltrans states the exact requirement).
+      detail: road.summary
+        ? `${road.agency ?? 'Road report'}: ${road.summary.replace(/\.$/, '')}.`
+        : road.condition === 'chains-required'
           ? 'Chains required on the way up. Expect slow going.'
           : 'Snow tires, 4WD or chains required on the way up.',
       source: 'road report',

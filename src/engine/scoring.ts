@@ -18,6 +18,7 @@ import { sampleCurve, saturate, scoreBetween } from '@/lib/curve';
 import type { DayInputs } from './inputs';
 import { assessRisks } from './risks';
 import { resolveCrowds, resolveOperations, resolveWeather, weatherAt } from './snowClock';
+import { describeRoadReport } from '@/domain/road';
 
 /**
  * The scoring layer turns a fully-specified plan into one number plus the
@@ -497,11 +498,7 @@ function roadsFactor(inputs: DayInputs): RawFactor {
     const closures = authoritative.closures.length;
     return {
       value: clamp(value - closures * 5, 0, 100),
-      note: authoritative.tractionLawInEffect
-        ? 'Traction law in effect: snow tires or chains required.'
-        : authoritative.condition === 'clear'
-          ? 'Roads reported clear.'
-          : `Roads: ${authoritative.condition.replace('-', ' ')}.`,
+      note: `${authoritative.agency ?? 'Road report'}: ${describeRoadReport(authoritative)}.`,
     };
   }
 

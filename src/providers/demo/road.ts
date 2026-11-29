@@ -34,6 +34,8 @@ export class DemoRoadConditionProvider implements RoadConditionProvider {
         tractionLawInEffect: condition === 'chains-required',
         sourceTimestamp: new Date().toISOString(),
         source: `demo scenario for ${corridor.name}`,
+        agency: 'Demo road model',
+        reported: true,
       },
       {
         source: 'demo',

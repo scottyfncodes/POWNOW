@@ -9,6 +9,9 @@ import { ROUTE_ESTIMATE_PROVIDER } from '@/domain/plan';
  * live while another is demo, someone is going to ask "wait, which parts of
  * this are real?" — this is the answer, expandable, never hidden.
  */
+/** Agencies by name rather than by internal id. */
+const PROVIDER_NAMES: Record<string, string> = { cotrip: 'CDOT / COtrip', caltrans: 'Caltrans', 'road-reports': 'State road reports' };
+
 export function DataSources({ sources }: { sources: DataSourceStatus[] }) {
   return (
     <ul className="datasources">
@@ -21,6 +24,8 @@ export function DataSources({ sources }: { sources: DataSourceStatus[] }) {
               <GoogleMapsAttribution className="is-inline" />
             ) : source.provider === ROUTE_ESTIMATE_PROVIDER ? (
               'pownow route estimate'
+            ) : PROVIDER_NAMES[source.provider] ? (
+              PROVIDER_NAMES[source.provider]
             ) : (
               source.provider
             )}

@@ -4,6 +4,7 @@ import { at } from '@/domain/time';
 import { buildPlan } from '@/engine/plan';
 import { testInputs, testTravel } from '@/test/fixtures';
 import { TRAFFIC_PAUSED_REASON } from '@/providers/live/googleRoutesTraffic';
+import { describeRoadReport } from '@/domain/road';
 import { GetTherePanel } from './GetTherePanel';
 
 describe('GetTherePanel — when there is no departure, it says why', () => {
@@ -30,4 +31,33 @@ describe('GetTherePanel — when there is no departure, it says why', () => {
     expect(screen.queryByText(/502/)).not.toBeInTheDocument();
     expect(screen.getByText(/route service unavailable/i)).toBeInTheDocument();
   });
+
+  it('shows the road report as the agency\'s, apart from the drive times, and never calls a road clear or safe', () => {
+    const plan = { ...buildPlan(testInputs({})), roadReport: { agency: 'Caltrans', text: 'No chain controls are in effect at this time', condition: 'clear' as const, updatedAt: '2026-12-12T13:00:00Z' }, roadReportNote: null };
+    render(<GetTherePanel plan={plan} />);
+    expect(screen.getByText('Road report')).toBeInTheDocument();
+    expect(screen.getByText('Caltrans:')).toBeInTheDocument();
+    expect(screen.getByText(/no chain controls are in effect/i)).toBeInTheDocument();
+    expect(screen.queryByText(/\b(clear|safe)\b/i)).not.toBeInTheDocument();
+  });
+
+  it('says why there is no road report, in the app\'s own words', () => {
+    const plan = { ...buildPlan(testInputs({})), roadReport: null, roadReportNote: 'Utah road reports (UDOT) are not connected yet.' };
+    render(<GetTherePanel plan={plan} />);
+    expect(screen.getByText('Utah road reports (UDOT) are not connected yet.')).toBeInTheDocument();
+  });
 });
+
+describe('describeRoadReport: never stronger than the report', () => {
+  const base = { corridorId: 'x', closures: [], tractionLawInEffect: false, sourceTimestamp: '2026-12-12T13:00:00Z', source: 'CDOT', agency: 'CDOT' };
+  it('words each condition as reported, and nothing reported as nothing reported', () => {
+    expect(describeRoadReport({ ...base, condition: 'clear', reported: true })).toBe('No chain law or closure reported');
+    expect(describeRoadReport({ ...base, condition: 'clear', reported: false })).toBe('Nothing reported on this route right now');
+    expect(describeRoadReport({ ...base, condition: 'snow-packed' })).toBe('Snow-packed roads reported');
+    expect(describeRoadReport({ ...base, condition: 'chains-required', tractionLawInEffect: true })).toBe('Chain or traction law in effect');
+    for (const condition of ['clear', 'wet', 'snow-packed'] as const) {
+      expect(describeRoadReport({ ...base, condition, reported: true })).not.toMatch(/\b(clear|safe)\b/i);
+    }
+  });
+});
+

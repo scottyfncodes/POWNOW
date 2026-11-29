@@ -34,6 +34,8 @@ export function GetTherePanel({ plan }: GetTherePanelProps) {
         {plan.routeLabel && <span className="faint"> · {plan.routeLabel}</span>}
       </p>
 
+      <RoadReportLine plan={plan} />
+
       {departure ? (
         <>
           <dl className="gettherepanel-stats">
@@ -85,3 +87,24 @@ function TrafficLine({ congestion }: { congestion: number }) {
     </p>
   );
 }
+
+/**
+ * What the state agency reports about the road, named as theirs: kept apart from the drive estimate
+ * above and from live traffic. A missing chain law is "no chain law reported", never "clear" or "safe".
+ */
+function RoadReportLine({ plan }: { plan: SkiDayPlan }) {
+  if (!plan.roadReport && !plan.roadReportNote) return null;
+  return (
+    <p className={`gettherepanel-road${plan.roadReport ? '' : ' is-none'}`}>
+      <span className="gettherepanel-road-key">Road report</span>
+      {plan.roadReport ? (
+        <span>
+          <strong>{plan.roadReport.agency}:</strong> {plan.roadReport.text}.
+        </span>
+      ) : (
+        <span>{plan.roadReportNote}</span>
+      )}
+    </p>
+  );
+}
+

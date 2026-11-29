@@ -27,6 +27,31 @@ export interface RoadStatus {
   /** When the source last updated this record, ISO 8601. */
   sourceTimestamp: string;
   source: string;
+  /** The agency that reported it, named wherever the report is shown: "CDOT", "Caltrans". */
+  agency?: string;
+  /**
+   * Whether the agency reported anything on this corridor. False means the feed answered and named
+   * nothing here: "nothing reported", which is weaker than a report of good roads, and never "clear".
+   */
+  reported?: boolean;
+  /** The agency's own words for the governing report, when it publishes some (Caltrans does). */
+  summary?: string | null;
+}
+
+/**
+ * A road report in plain words, attributed and never stronger than the report: a missing chain law is
+ * "no chain law reported", never "clear" or "safe". The agency is named by the caller.
+ */
+export function describeRoadReport(status: RoadStatus): string {
+  if (status.closures.length > 0 || status.condition === 'closed') {
+    return status.closures.length > 1 ? `${status.closures.length} closures reported` : 'Closure reported';
+  }
+  if (status.summary) return status.summary.replace(/\.$/, '');
+  if (status.condition === 'chains-required') return status.tractionLawInEffect ? 'Chain or traction law in effect' : 'Chains required';
+  if (status.tractionLawInEffect) return 'Traction law in effect';
+  if (status.condition === 'snow-packed') return 'Snow-packed roads reported';
+  if (status.condition === 'wet') return 'Wet roads reported';
+  return status.reported === false ? 'Nothing reported on this route right now' : 'No chain law or closure reported';
 }
 
 /**
