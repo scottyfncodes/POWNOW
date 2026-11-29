@@ -61,6 +61,8 @@ export async function projectRange(
         today: options.today,
         now: options.now,
         preferences: options.preferences,
+        // A whole range ranks on estimates only: seven days of live curves would spend Today's budget.
+        liveContenders: 0,
         weights: options.weights,
       });
       const confidence = recommendation.best.score.confidence;

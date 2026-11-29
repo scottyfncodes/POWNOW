@@ -1,14 +1,6 @@
 import type { GeoPoint } from '@/domain/mountain';
-import { ProviderTimeoutError } from '@/lib/http';
+import { fetchJson, ProviderTimeoutError } from '@/lib/http';
 import { decodePolyline } from '@/lib/polyline';
-import { cachedJson } from './fetchCache';
-
-/**
- * How long one preview is reused client-side. Shorter than the proxy's own
- * traffic window: this only has to cover a rider tapping between a few
- * mountains and back, so re-selecting one never costs a second request.
- */
-const PREVIEW_TTL_MS = 5 * 60 * 1000;
 
 /**
  * A single "right now" reading from the traffic proxy's `/api/route-preview`
@@ -16,9 +8,9 @@ const PREVIEW_TTL_MS = 5 * 60 * 1000;
  * by the mountain map, which only ever needs one point-in-time duration and
  * distance for whichever mountain the user tapped, never a full curve.
  *
- * Deliberately separate from `LiveTrafficProvider` (which the optimiser's
- * whole-day pipeline uses): reusing that would cost up to 9 extra Google
- * calls per map tap for samples the map throws away.
+ * Deliberately separate from the contender curves (which the optimiser's
+ * whole-day pipeline uses): reusing those would cost up to 8 Google calls
+ * per map tap for samples the map throws away.
  */
 export interface RoutePreview {
   durationMinutes: number;
@@ -36,7 +28,8 @@ export async function fetchRoutePreview(
   destination: GeoPoint,
   apiBaseUrl: string,
 ): Promise<RoutePreview> {
-  const { value: payload } = await cachedJson<{
+  // Not cached: a drive time is Google Maps Content, which Google's terms do not let us keep.
+  const payload = await fetchJson<{
     durationMinutes?: number;
     distanceMiles?: number | null;
     polyline?: string | null;
@@ -45,7 +38,6 @@ export async function fetchRoutePreview(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ origin, destination }),
     timeoutMs: 10000,
-    ttlMs: PREVIEW_TTL_MS,
   });
   if (typeof payload.durationMinutes !== 'number') {
     throw new Error('Route preview service returned no duration.');
