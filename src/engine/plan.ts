@@ -158,6 +158,7 @@ function roadReportOf(inputs: DayInputs): Pick<SkiDayPlan, 'roadReport' | 'roadR
         text: describeRoadReport(status.data),
         condition: status.data.condition,
         updatedAt: status.data.sourceTimestamp,
+        scope: status.data.scope ?? null,
       },
       roadReportNote: null,
     };

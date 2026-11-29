@@ -654,12 +654,14 @@ no network call and uses no Google content. Every estimated drive is labelled
 Estimate, with "Not live traffic", and its data source reads ESTIMATE, never
 LIVE. Live Google traffic is not part of the default path.
 
-Measured against full-curve rankings of the demo traffic model, over 1,296
-scenarios (`src/engine/estimateEval.test.ts`, `POWNOW_EVAL=out.json`), the
+**Simulated, not validated.** Measured against full-curve rankings of the demo
+traffic model (a simulation, not real traffic), over 1,296 scenarios
+(`src/engine/estimateEval.test.ts`, `POWNOW_EVAL=out.json`), the
 estimate's pick is within 0.2 points of the best 99% of the time with no added
 error and 93% with 15% unknowable error (worst 0.6 and 1.5). Ranking with no
 drive data at all, as production did while live traffic was paused, managed
-57% (worst 3.0). Every miss is on a storm day.
+57% (worst 3.0). Every miss is on a storm day. No real-world validation has
+been run; see `docs/data-sources-and-permissions.md`.
 
 **Google Routes budget.** The proxy keeps a budgeted endpoint for a later,
 rider-initiated live check; nothing calls it by default. Every Google call is
@@ -676,6 +678,13 @@ shared by every instance and reset at midnight Pacific:
 - It fails closed: with no database, or one that can't be reached, no Google
   call is made. Preview deployments have no budget at all.
 - Google drive times, wherever shown, carry the Google Maps logo.
+
+## Data sources and permissions
+
+Which agency reports which roads, the published terms behind each feed, how
+long each is cached, rate limits, and what is still unconfirmed:
+[`docs/data-sources-and-permissions.md`](docs/data-sources-and-permissions.md).
+Draft inquiries to the agencies: [`docs/agency-inquiries.md`](docs/agency-inquiries.md).
 
 ## Known limitations
 

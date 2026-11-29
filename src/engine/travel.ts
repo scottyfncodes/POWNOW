@@ -70,11 +70,3 @@ export function bestCurve(curves: TravelCurve[]): TravelCurve | null {
 
 export const trafficLightFor = (congestion: number): 'green' | 'yellow' | 'red' =>
   congestion < 0.3 ? 'green' : congestion < 0.62 ? 'yellow' : 'red';
-
-export const ROAD_LABEL: Record<string, string> = {
-  clear: 'Clear and dry',
-  wet: 'Wet',
-  'snow-packed': 'Snow-packed in spots',
-  'chains-required': 'Traction law: chains or 4WD',
-  closed: 'Closed',
-};

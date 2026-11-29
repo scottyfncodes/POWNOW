@@ -5634,3 +5634,6 @@
   text-transform: uppercase;
   color: var(--ink-ghost);
 }
+.gettherepanel-road-scope {
+  color: var(--ink-faint);
+}

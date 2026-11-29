@@ -121,14 +121,14 @@ const MOUNTAIN_LINES: Record<string, MountainLineBank> = {
   'winter-park': {
     OFF_SEASON: [
       () => "Mary Jane's bumps are dirt moguls right now. A genuinely different sport.",
-      (month) => `${month}: the pass road is clear. The mountain's a different story.`,
+      (month) => `${month}: Mary Jane is still waiting on winter like everyone else.`,
     ],
     NO_SNOW: [
       () => 'No bumps, no snow, no Mary Jane magic. Just Jane.',
-      () => 'The access road behaved perfectly today. Shame there was nothing to drive it for.',
+      () => 'Nothing on Mary Jane worth the drive yet.',
     ],
     INSUFFICIENT_COVERAGE: [() => 'A start on the bumps. Not enough to call it Mary Jane season yet.'],
-    CLOSED: [() => 'Closed. Even the pass road agrees there was no rush today.'],
+    CLOSED: [() => 'Closed today. Mary Jane will keep.'],
   },
   purgatory: {
     OFF_SEASON: [

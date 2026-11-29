@@ -223,6 +223,8 @@ export interface RoadReport {
   condition: RoadCondition;
   /** When the agency last updated it, ISO 8601. */
   updatedAt: string;
+  /** What the report does not cover, shown beside it. */
+  scope: string | null;
 }
 
 /** The provider id of the app's own route estimate: every ranking's default drive times. */

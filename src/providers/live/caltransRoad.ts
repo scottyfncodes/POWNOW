@@ -139,6 +139,8 @@ export class CaltransRoadProvider implements RoadConditionProvider {
         agency: 'Caltrans',
         reported: true,
         summary,
+        // ROAD CLOSED points are not read (see above), so this report can never say a road is open.
+        scope: 'Chain controls only. Closures are not included.',
       },
       {
         source: 'live',
