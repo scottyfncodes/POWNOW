@@ -168,8 +168,7 @@ export function classifyOperationalState(inputs: DayInputs): OperationalStateRes
 function limitedReason(ops: OperationsReport, early: boolean): string {
   const lifts = `${ops.liftsOpen ?? ops.liftsExpectedOpen} of ${ops.liftsTotal} lifts`;
   const runs = ops.trailsOpen != null && ops.trailsTotal ? ` and ${ops.trailsOpen} of ${ops.trailsTotal} runs` : '';
-  const share = ops.trailsOpen != null && ops.trailsTotal ? '' : ` (about ${Math.round(ops.terrainOpenShare * 100)}% of the mountain)`;
-  return `${early ? 'Early season: ' : 'Limited terrain: '}${lifts}${runs} open${share}.`;
+  return `${early ? 'Early season: ' : 'Limited terrain: '}${lifts}${runs} open.`;
 }
 
 export function noCallReason(inputs: DayInputs, state: MountainOperationalState): string | null {

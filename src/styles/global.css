@@ -260,6 +260,12 @@ a {
   border-color: rgba(255, 194, 74, 0.35);
 }
 
+/* Modeled: the weather model's own number, real data but not a measurement. Neutral, so green stays for what a gauge measured. */
+.chip-modeled {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
 .chip-projected {
   color: var(--ice);
   border-color: rgba(124, 231, 255, 0.3);
@@ -275,6 +281,18 @@ a {
   color: var(--ink-faint);
   border-color: var(--line);
   border-style: dashed;
+}
+
+/* Where a number came from (Model, NWS, Lift report), set quietly after it. */
+.srctag {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  font-stretch: var(--wide);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--ink-ghost);
+  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------ scrollables */

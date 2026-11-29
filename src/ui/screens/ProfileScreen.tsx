@@ -298,11 +298,9 @@ function GroundToday({ facts }: { facts: MountainFacts }) {
             </dd>
           </div>
           <div>
-            <dt>Terrain open</dt>
+            <dt>Runs open</dt>
             <dd className="numeral">
-              {ops.trailsOpen != null && ops.trailsTotal
-                ? `${ops.trailsOpen} / ${ops.trailsTotal} trails`
-                : `${Math.round(ops.terrainOpenShare * 100)}%`}
+              {ops.trailsOpen != null && ops.trailsTotal ? `${ops.trailsOpen} / ${ops.trailsTotal}` : 'Not reported'}
             </dd>
           </div>
           <div>

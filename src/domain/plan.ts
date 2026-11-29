@@ -1,3 +1,4 @@
+import type { DayRisk } from './risk';
 import type { WeatherAlert } from './alerts';
 import type { ElevationConditions, OperationsReport, SnowHistory } from './conditions';
 import type { DateKey } from './dates';
@@ -131,6 +132,13 @@ export interface DayScore {
   score: number;
   /** 0..100 internal resolution. */
   raw: number;
+  /**
+   * `raw` before the ceilings (limited terrain, serious risk). A ceiling is
+   * flat, so every departure time under it would tie; the optimiser compares
+   * timings on this, and the ranking breaks ties between capped days with it.
+   * Never shown.
+   */
+  uncappedRaw: number;
   factors: ScoreFactor[];
   /** Deductions applied after weighting, kept visible rather than buried. */
   penalties: ScorePenalty[];
@@ -138,6 +146,11 @@ export interface DayScore {
   /** Factors that most helped / hurt, strongest first. */
   strengths: ScoreFactor[];
   weaknesses: ScoreFactor[];
+  /**
+   * What could ruin the day, serious first (`engine/risks.ts`). A serious
+   * risk also caps the score, and the cap is listed in `penalties`.
+   */
+  risks: DayRisk[];
 }
 
 /** ---- Departure / return optimisation ----------------------------------- */

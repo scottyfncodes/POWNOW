@@ -93,6 +93,9 @@ export class DemoMountainProvider implements MountainProvider {
         liftsExpectedOpen,
         liftsTotal: mountain.lifts.total,
         terrainOpenShare: Math.round(terrainOpenShare * 100) / 100,
+        // Simulated like everything here, but counted the way a real resort feed counts.
+        trailsOpen: Math.round(terrainOpenShare * mountain.terrain.trails),
+        trailsTotal: mountain.terrain.trails,
         groomedShare: Math.round(groomedShare * 100) / 100,
         windHoldRisk: Math.round(windHoldRisk * 100) / 100,
         upperMountainDelayMinutes: controlDelay + mountain.operations.upperMountainOpenOffset,

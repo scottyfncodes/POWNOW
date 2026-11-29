@@ -185,7 +185,7 @@ function buildFixtureSnowHistory(pastTotalIn: number, futureTotalIn: number): Sn
     }));
 
   return {
-    past: spread(pastTotalIn, 0, 'observed'),
+    past: spread(pastTotalIn, 0, 'modeled'),
     pastTotalIn: round1(pastTotalIn),
     future: spread(futureTotalIn, 6, 'forecast'),
     futureTotalIn: round1(futureTotalIn),

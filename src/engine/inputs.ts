@@ -33,7 +33,7 @@ export interface DayInputs {
   operations: Availability<OperationsReport>;
   crowds: Availability<CrowdCurve>;
   ticket: Availability<TicketPrice>;
-  /** Official alerts (NWS in the US). Supplements the forecast; scoring never reads this. */
+  /** Official alerts (NWS in the US). Not a score factor; `engine/risks.ts` turns warnings into named risks. */
   alerts: Availability<WeatherAlert[]>;
   /** Parking rules/status. Supplements the plan; scoring never reads this — see `domain/parking.ts`. */
   parking: Availability<ParkingInfo>;

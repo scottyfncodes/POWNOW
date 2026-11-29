@@ -365,7 +365,7 @@ describe('peak wind', () => {
     const severe = scoreFor(testInputs({ weather: testWeather({ windMph: 8, peakWindMph: 60 }) })).score;
     expect(factor(normal, 'wind').value).toBeGreaterThan(factor(concerning, 'wind').value);
     expect(factor(concerning, 'wind').value).toBeGreaterThan(factor(severe, 'wind').value);
-    expect(factor(severe, 'wind').note).toMatch(/peak wind/i);
+    expect(factor(severe, 'wind').note).toMatch(/summit wind/i);
   });
 
   it('never copies a penalty from base wind onto a mountain with no reliable peak reading', () => {

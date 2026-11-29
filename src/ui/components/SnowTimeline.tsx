@@ -6,9 +6,10 @@ export interface SnowTimelineProps {
 }
 
 /**
- * The snow cycle as a decision-support strip, not a decoration: five real
- * days back, five projected days forward, split visibly into OBSERVED vs
- * FORECAST so nobody mistakes a projection for a measurement.
+ * The snow cycle as a decision-support strip, not a decoration: five days
+ * back and five forward, both from the weather model, split visibly into
+ * MODELED vs FORECAST. Neither is a measurement: the past bars are the
+ * model's hindcast, not a snow stake, and the label says so.
  */
 export function SnowTimeline({ history }: SnowTimelineProps) {
   if (!history || (history.past.length === 0 && history.future.length === 0)) return null;
@@ -42,7 +43,7 @@ export function SnowTimeline({ history }: SnowTimelineProps) {
       </ol>
 
       <p className="snowtimeline-legend">
-        <span className="chip chip-live snowtimeline-chip">OBSERVED</span>
+        <span className="chip chip-modeled snowtimeline-chip">MODELED</span>
         <span className="chip chip-projected snowtimeline-chip">FORECAST</span>
       </p>
     </div>
@@ -52,7 +53,7 @@ export function SnowTimeline({ history }: SnowTimelineProps) {
 function Bar({ day, max }: { day: DailySnowfall; max: number }) {
   const heightPct = Math.max(6, Math.round((day.snowfallIn / max) * 100));
   return (
-    <li className={`snowtimeline-bar${day.kind === 'forecast' ? ' is-forecast' : ' is-observed'}`}>
+    <li className={`snowtimeline-bar${day.kind === 'forecast' ? ' is-forecast' : ' is-modeled'}`}>
       <span className="snowtimeline-bar-track">
         <span className="snowtimeline-bar-fill" style={{ height: `${heightPct}%` }} />
       </span>

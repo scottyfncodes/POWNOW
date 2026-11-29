@@ -1,5 +1,5 @@
 import { DEFAULT_WEIGHTS, type RiderPreferences, type ScoringWeights } from '@/config/weights';
-import type { RoadCondition } from '@/domain/conditions';
+import { type RoadCondition, runsOpenLabel } from '@/domain/conditions';
 import type {
   DayScore,
   DepartureOption,
@@ -9,12 +9,14 @@ import type {
   ScorePenalty,
   SnowClock,
 } from '@/domain/plan';
+import type { DayRisk } from '@/domain/risk';
 import { type ConfidenceLevel, weakestConfidence } from '@/domain/provenance';
 import { PASS_LABELS, passCovering } from '@/domain/mountain';
 import { formatPrice, savingsVsWindow } from '@/domain/pricing';
 import { clamp, formatDuration, type MinuteOfDay } from '@/domain/time';
 import { sampleCurve, saturate, scoreBetween } from '@/lib/curve';
 import type { DayInputs } from './inputs';
+import { assessRisks } from './risks';
 import { resolveCrowds, resolveOperations, resolveWeather, weatherAt } from './snowClock';
 
 /**
@@ -132,8 +134,13 @@ export function scoreDay(input: ScoreInput): DayScore {
       });
     }
   }
+  // Before any ceiling: ceilings are flat, so comparing plans on them alone would tie.
+  const uncapped = clamp(weighted - penalties.reduce((sum, p) => sum + p.points, 0), 0, 100);
   const limited = limitedTerrainPenalty(inputs, weighted - penalties.reduce((sum, p) => sum + p.points, 0));
   if (limited) penalties.push(limited);
+  const risks = assessRisks(inputs, skiWindow);
+  const capped = seriousRiskPenalty(risks, weighted - penalties.reduce((sum, p) => sum + p.points, 0));
+  if (capped) penalties.push(capped);
   const rawScore = clamp(weighted - penalties.reduce((sum, p) => sum + p.points, 0), 0, 100);
 
   const ranked = [...factors].sort(
@@ -143,12 +150,31 @@ export function scoreDay(input: ScoreInput): DayScore {
   return {
     score: Math.round(rawScore) / 10,
     raw: Math.round(rawScore * 10) / 10,
+    uncappedRaw: Math.round(uncapped * 10) / 10,
     factors,
     penalties,
     confidence: confidenceFor(inputs, factors),
     strengths: ranked.filter((f) => f.value >= 70).slice(0, 3),
     weaknesses: ranked.reverse().filter((f) => f.value < 62).slice(0, 3),
+    risks,
   };
+}
+
+/**
+ * A serious risk (severe wind, a blizzard or high-wind warning, lifts on
+ * hold) caps the score at 6.4, so the verdict can be at best "IT'S A DAY."
+ * Wind is one factor of thirteen in the weighted average, which let a day
+ * with 87 mph summit gusts still read "WORTH IT." The cap is named, like the
+ * limited-terrain one, so the number can still be taken apart.
+ */
+export const SERIOUS_RISK_CEILING = 64;
+
+function seriousRiskPenalty(risks: DayRisk[], current: number): ScorePenalty | null {
+  const serious = risks.find((risk) => risk.severity === 'serious');
+  if (!serious) return null;
+  const points = Math.round(Math.max(0, current - SERIOUS_RISK_CEILING) * 10) / 10;
+  if (points <= 0) return null;
+  return { label: `Serious risk: ${serious.title.toLowerCase()}`, points };
 }
 
 /**
@@ -331,7 +357,7 @@ function peakWindPenalty(peak: ReturnType<typeof resolveWeather>['peak']): {
   }
   return {
     penalty: (PEAK_WIND_SEVERE_MPH - PEAK_WIND_NORMAL_MPH) * 0.6 + (mph - PEAK_WIND_SEVERE_MPH) * 0.9,
-    note: `Severe peak wind, gusting to ${Math.round(mph)} mph. Expect upper-mountain holds.`,
+    note: `Severe summit wind, ${Math.round(mph)} mph gusting to ${Math.round(peak.windGustMph)}. Expect upper-mountain holds.`,
   };
 }
 
@@ -366,11 +392,15 @@ function windFactor(
 function terrainFactor(inputs: DayInputs, ops: ReturnType<typeof resolveOperations>): RawFactor {
   const imputed = inputs.operations.status !== 'ok';
   const share = ops.terrainOpenShare;
+  // A lift-only report's share is its lift share; say so rather than calling it terrain.
+  const runs = inputs.operations.status === 'ok' ? runsOpenLabel(inputs.operations.data) : null;
   return {
     value: clamp(share * 105, 0, 100),
     note: imputed
       ? 'Terrain status unknown, assuming a normal day.'
-      : `${Math.round(share * 100)}% of terrain expected open.`,
+      : runs
+        ? `${runs} open.`
+        : 'No run count reported, so judged from the lifts open.',
     imputed,
   };
 }

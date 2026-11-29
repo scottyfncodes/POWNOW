@@ -130,7 +130,7 @@ function buildSnowHistory(
     const isStormDay = i === Math.max(1, Math.round(daysSinceStorm));
     const snowfallIn = isStormDay ? round1(6 * snowMultiplier * rng.range(0.7, 1.3)) : round1(rng.range(0, 0.6));
     pastTotalIn += snowfallIn;
-    past.push({ date, snowfallIn, kind: 'observed' });
+    past.push({ date, snowfallIn, kind: 'modeled' });
   }
 
   const future: DailySnowfall[] = [];

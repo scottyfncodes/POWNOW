@@ -1,11 +1,9 @@
 import { mostSevere, type WeatherAlert } from '@/domain/alerts';
 
 /**
- * Official warnings, in the skier's own words. This never feeds the score —
- * the engine reasons about the same wind and snow numbers whether or not
- * there's a warning attached to them — it exists purely so a Winter Storm
- * Warning shows up as itself instead of getting silently absorbed into a
- * wind number nobody can see the reason for.
+ * Official alerts, in the skier's own words. Warnings that count as risks are
+ * shown by the risk notice instead (`RiskNotice`), so callers pass only the
+ * rest here: advisories and statements worth knowing about.
  */
 export function AlertBanner({ alerts }: { alerts: WeatherAlert[] }) {
   const alert = mostSevere(alerts);

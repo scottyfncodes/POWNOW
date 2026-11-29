@@ -331,7 +331,8 @@ export async function recommend(
       (a, b) =>
         Number(isNotSkiable(a)) - Number(isNotSkiable(b)) ||
         Number(a.noCall !== null) - Number(b.noCall !== null) ||
-        b.score.raw - a.score.raw,
+        b.score.raw - a.score.raw ||
+        b.score.uncappedRaw - a.score.uncappedRaw,
     );
 
   const best = plans[0];

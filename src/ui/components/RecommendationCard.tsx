@@ -6,6 +6,7 @@ import { formatClock, formatDuration, formatWindowLabel } from '@/domain/time';
 import { BasePeakConditions } from './BasePeakConditions';
 import { ConfidencePill, DataBadge } from './DataBadge';
 import { PlanActions } from './PlanActions';
+import { RiskNotice } from './RiskNotice';
 import { ScoreDial } from './ScoreDial';
 import { SnowpackPanel } from './SnowpackPanel';
 import { SnowTimeline } from './SnowTimeline';
@@ -111,6 +112,8 @@ export function RecommendationCard({
           {projectionNote(plan.provenance.horizonDays, plan.score.confidence)}
         </p>
       )}
+
+      {!offSeason && <RiskNotice risks={plan.score.risks} className="reccard-risks" />}
 
       <BasePeakConditions base={plan.baseConditions} peak={plan.peakConditions} />
       <SnowpackPanel
