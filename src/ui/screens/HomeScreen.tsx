@@ -186,7 +186,10 @@ function Pick({ plan }: { plan: SkiDayPlan }) {
           </li>
           <li>
             <span className="home-reason-key">Drive</span>
-            <span className="home-reason-val numeral">{driveLine(plan)}</span>
+            <span className="home-reason-val numeral">
+              {driveLine(plan)}
+              {plan.departure && plan.travelBasis === 'estimate' && <span className="srctag">Estimate</span>}
+            </span>
           </li>
         </ul>
       )}

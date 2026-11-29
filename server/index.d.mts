@@ -95,6 +95,9 @@ export function nextQuotaResetMs(nowMs?: number): number;
 export function breakerUntilMs(kind: string, nowMs?: number): number;
 export function routesFailureStatus(failure: { kind: string }): number;
 export const MAX_BATCH_ROUTES: number;
+export const CONTENDER_OUTBOUND_MINUTES: number[];
+export const CONTENDER_RETURN_MINUTES: number[];
+export const MAX_CONTENDERS: number;
 export interface TravelCurveRequest {
   origin: { lat: number; lon: number };
   destination: { lat: number; lon: number };
@@ -106,11 +109,11 @@ export interface LiveCurve {
   distanceMiles: number | null;
   truncatedToNow: boolean;
 }
-export function planTravelCurves(date: string, routes: TravelCurveRequest[], nowMs?: number): PlannedDeparture[][];
+export function planTravelCurves(date: string, routes: TravelCurveRequest[], nowMs?: number, grid?: 'full' | 'contender'): PlannedDeparture[][];
 export function buildTravelCurves(
   date: string,
   routes: TravelCurveRequest[],
-  options: { pool: 'today' | 'plan'; nowMs?: number },
+  options: { pool: 'today' | 'plan'; nowMs?: number; grid?: 'full' | 'contender' },
 ): Promise<{ calls: number; pool: 'today' | 'plan'; curves: LiveCurve[] | null; failure: RoutesFailure | null }>;
 export function buyGroups(
   pool: 'today' | 'plan',

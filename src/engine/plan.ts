@@ -9,13 +9,15 @@ import type { DateKey } from '@/domain/dates';
 import { resortSourceFor } from '@/data/resortSources';
 import { type Mountain, type Origin, passCovering } from '@/domain/mountain';
 import { NON_SKIABLE_STATES } from '@/domain/mountainStatus';
-import type {
-  DataSourceStatus,
-  Recommendation,
-  ReturnOption,
-  SkiDayPlan,
-  StayOrGoAdvice,
-  TimelineEvent,
+import {
+  type DataSourceStatus,
+  type Recommendation,
+  type ReturnOption,
+  ROUTE_ESTIMATE_PROVIDER,
+  type SkiDayPlan,
+  type StayOrGoAdvice,
+  type TimelineEvent,
+  type TravelBasis,
 } from '@/domain/plan';
 import {
   confidenceForHorizon,
@@ -72,6 +74,8 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
   const hasSnow = weather.overnightSnowIn >= 1.5;
   const snowState = classifySnowState(inputs, snowClock);
   const caveats = collectCaveats(inputs, optimized.unavailableReason);
+  const travelBasis = travelBasisOf(inputs);
+  if (travelBasis === 'estimate') caveats.push('Drive times are estimated from the route and typical ski traffic, not live traffic.');
 
   const { state: operationalState, reason: operationalReason } = classifyOperationalState(inputs);
   const offSeasonMessage = NON_SKIABLE_STATES.has(operationalState)
@@ -128,7 +132,14 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     tradeoffs: [],
     provenance: planProvenance(inputs),
     caveats,
+    travelBasis,
   };
+}
+
+/** What a plan's drive times rest on: a traffic source's own curve, the app's route estimate, or nothing. */
+export function travelBasisOf(inputs: DayInputs): TravelBasis {
+  if (inputs.outbound.status !== 'ok') return 'none';
+  return inputs.outbound.provenance.provider === ROUTE_ESTIMATE_PROVIDER ? 'estimate' : 'traffic';
 }
 
 /** Google's real reported distance when the traffic feed is live; the pre-authored/estimated route figure otherwise. Never invented. */
@@ -296,7 +307,58 @@ function buildTimeline(
 
 /** ---- Multi-mountain recommendation -------------------------------------- */
 
+/**
+ * How many of a ranking's best mountains may get live drive curves (stage two). The server lowers it
+ * when the day's budget is short. 0 turns stage two off: the map and the range planner rank on
+ * estimates alone, so they never spend Today's budget.
+ */
+export const MAX_LIVE_CONTENDERS = 3;
+
+/**
+ * Which mountains get live curves. Each estimated score carries an uncertainty band (raw points) for what
+ * live traffic could do to it; a mountain is a contender while its band overlaps the leader's. A second
+ * round, when allowed, buys the next mountains whose band still reaches the best live score.
+ */
+export interface ContenderPolicy {
+  /** Most contenders in the first round. */
+  firstRound: number;
+  /** Most contenders in all, both rounds (= firstRound for no second round). */
+  total: number;
+  /** Half-width of a plan's band, in raw points. */
+  band: (plan: SkiDayPlan, inputs: DayInputs) => number;
+}
+
+/** Fixed: the best three within 0.8 of the leader (the first staged design). */
+export const FIXED_POLICY: ContenderPolicy = { firstRound: 3, total: 3, band: () => 4 };
+
+/** How much live traffic may move an estimated drive, by what the road report says. */
+const ROAD_BAND: Record<string, number> = { clear: 0, wet: 2, 'snow-packed': 5, 'chains-required': 8, closed: 8 };
+/**
+ * A plan's band: `base`, plus the road report's share, plus `perHour` for every hour of estimated
+ * driving (an estimate's error grows with the length of the drive).
+ */
+export function uncertaintyBand(base: number, unknownRoad: number, perHour = 0) {
+  return (plan: SkiDayPlan, inputs: DayInputs): number => {
+    const curve = inputs.outbound.status === 'ok' ? inputs.outbound.data : null;
+    const road = curve?.roadCondition ?? null;
+    const hours = plan.departure ? plan.departure.driveMinutes / 60 : 0;
+    return base + (road === null ? unknownRoad : (ROAD_BAND[road] ?? unknownRoad)) + perHour * hours;
+  };
+}
+
+/**
+ * Adaptive (the default): a band that widens with road trouble and with the length of the drive, up to
+ * three contenders first, and a second round (five in all) when the live result leaves an estimate in
+ * reach. Chosen on src/engine/contenderEval.test.ts: inside the regret targets on tuning and held-out
+ * days with estimate errors up to 15%, and the most robust at 30%.
+ */
+export const ADAPTIVE_POLICY: ContenderPolicy = { firstRound: 3, total: 5, band: uncertaintyBand(2, 3, 2) };
+
 export interface RecommendOptions extends PlanOptions {
+  /** Live curves for at most this many contenders (default MAX_LIVE_CONTENDERS; 0 = estimates only). */
+  liveContenders?: number;
+  /** How contenders are chosen (default ADAPTIVE_POLICY). */
+  contenderPolicy?: ContenderPolicy;
   mountains: Mountain[];
   origin: Origin;
   date: DateKey;
@@ -322,18 +384,8 @@ export async function recommend(
     candidates.map((mountain) => loadDayInputs(registry, mountain, options.origin, context)),
   );
 
-  const plans = inputs
-    .map((dayInputs) => buildPlan(dayInputs, options))
-    // A closed or preseason mountain is never recommended, whatever its
-    // weather would score; and a day we can't call never outranks one we
-    // can, since its score is built on neutral stand-ins.
-    .sort(
-      (a, b) =>
-        Number(isNotSkiable(a)) - Number(isNotSkiable(b)) ||
-        Number(a.noCall !== null) - Number(b.noCall !== null) ||
-        b.score.raw - a.score.raw ||
-        b.score.uncappedRaw - a.score.uncappedRaw,
-    );
+  const stageOne = inputs.map((dayInputs) => buildPlan(dayInputs, options));
+  const { plans, routing } = await withLiveContenders(registry, stageOne, inputs, options, context);
 
   const best = plans[0];
   if (!best) {
@@ -372,6 +424,125 @@ export async function recommend(
     noneOpen,
     noneConfirmedOpen,
     nextOpening,
+    routing,
+  };
+}
+
+/**
+ * The order of a ranking. A closed or preseason mountain is never recommended, whatever its weather
+ * would score; a day we can't call never outranks one we can, since its score is built on neutral
+ * stand-ins; a day with no workable departure (past the rider's drive limit, too late to ski, no route)
+ * never outranks one that has one; and a mountain never outranks another on weaker drive data: live (or demo) traffic, then
+ * the route estimate, then nothing. So a missing curve can neither lift a mountain over one that was
+ * timed nor sink one below a mountain timed on a guess.
+ */
+const BASIS_RANK: Record<TravelBasis, number> = { traffic: 0, estimate: 1, none: 2 };
+export function rankPlans(plans: SkiDayPlan[]): SkiDayPlan[] {
+  return [...plans].sort(
+    (a, b) =>
+      Number(isNotSkiable(a)) - Number(isNotSkiable(b)) ||
+      Number(a.noCall !== null) - Number(b.noCall !== null) ||
+      // A day that can't be driven (past the rider's drive limit, too late, no route) never outranks one that can.
+      Number(a.departure === null) - Number(b.departure === null) ||
+      BASIS_RANK[a.travelBasis] - BASIS_RANK[b.travelBasis] ||
+      b.score.raw - a.score.raw ||
+      b.score.uncappedRaw - a.score.uncappedRaw,
+  );
+}
+
+/**
+ * Stage two. Every mountain has been ranked on the app's route estimates; the best few (within
+ * CONTENDER_MARGIN of the leader, at most `liveContenders`) are asked for live Google curves from the
+ * rider's actual starting point, a GPS fix included. The server grants as many as the day's budget
+ * allows, best first. Only if every granted contender came back live are they re-scored on those
+ * curves and ranked ahead of the rest; if any came back without one, the whole field stays on
+ * estimates, so the winner is always chosen among mountains timed the same way.
+ */
+async function withLiveContenders(
+  registry: ProviderRegistry,
+  stageOne: SkiDayPlan[],
+  inputs: DayInputs[],
+  options: RecommendOptions,
+  context: ProviderContext,
+): Promise<{ plans: SkiDayPlan[]; routing: Recommendation['routing'] }> {
+  const ranked = rankPlans(stageOne);
+  const policy = options.contenderPolicy ?? ADAPTIVE_POLICY;
+  const cap = options.liveContenders ?? policy.total;
+  const live = registry.contenders;
+  const off = { plans: ranked, routing: { requested: 0, live: 0, reason: null } };
+  if (!live || cap <= 0) return off;
+
+  const inputsFor = new Map(inputs.map((dayInputs) => [dayInputs.mountain.id, dayInputs]));
+  const eligible = ranked.flatMap((plan) => {
+    if (isNotSkiable(plan) || plan.noCall !== null || plan.travelBasis !== 'estimate' || !plan.departure) return [];
+    const dayInputs = inputsFor.get(plan.mountain.id);
+    const routeId = dayInputs?.outbound.status === 'ok' ? dayInputs.outbound.data.routeId : null;
+    const route = dayInputs?.routes.find((candidate) => candidate.id === routeId);
+    return dayInputs && route ? [{ plan, dayInputs, route, band: policy.band(plan, dayInputs) }] : [];
+  });
+  const leader = eligible[0];
+  if (!leader) return off;
+  type Candidate = (typeof eligible)[number];
+
+  const bought: { candidate: Candidate; plan: SkiDayPlan }[] = [];
+  let requested = 0;
+  const buy = async (batch: Candidate[]): Promise<string | null> => {
+    requested += batch.length;
+    const answer = await live.getContenderCurves(
+      batch[0]!.route.originPoint,
+      batch.map(({ dayInputs, route }) => ({ mountain: dayInputs.mountain, route })),
+      context,
+    );
+    const granted = batch.slice(0, answer.granted);
+    if (granted.length === 0 || !granted.every((_, i) => answer.curves[i])) {
+      return answer.reason ?? 'Live traffic is unavailable right now.';
+    }
+    granted.forEach((candidate, i) => {
+      const { outbound, inbound } = answer.curves[i]!;
+      const plan = buildPlan(
+        {
+          ...candidate.dayInputs,
+          outbound,
+          inbound,
+          outboundOptions: outbound.status === 'ok' ? [outbound.data] : [],
+          inboundOptions: inbound.status === 'ok' ? [inbound.data] : [],
+        },
+        options,
+      );
+      bought.push({ candidate, plan });
+    });
+    return granted.length < batch.length ? (answer.reason ?? null) : null;
+  };
+
+  // Round one: every mountain whose band overlaps the leader's, best first.
+  const floor = leader.plan.score.raw - leader.band;
+  const first = eligible.filter((c) => c.plan.score.raw + c.band >= floor).slice(0, Math.min(policy.firstRound, cap));
+  let reason = await buy(first);
+  if (bought.length === 0) {
+    // A ranking never mixes live and estimated contenders: no live answer, the field stays on estimates.
+    return { plans: ranked, routing: { requested, live: 0, reason } };
+  }
+
+  // Round two: mountains not yet bought whose band still reaches the best live score.
+  const remaining = Math.min(policy.total, cap) - bought.length;
+  if (reason === null && remaining > 0) {
+    const bestLive = Math.max(...bought.map(({ plan }) => plan.score.raw));
+    const taken = new Set(bought.map(({ candidate }) => candidate.plan.mountain.id));
+    const second = eligible
+      .filter((c) => !taken.has(c.plan.mountain.id) && c.plan.score.raw + c.band >= bestLive)
+      .slice(0, remaining);
+    if (second.length > 0) {
+      const before = bought.length;
+      reason = await buy(second);
+      // Half a second round would rank part of it live and part on estimates: keep round one only.
+      if (bought.length - before < second.length) bought.splice(before);
+    }
+  }
+
+  const liveIds = new Set(bought.map(({ plan }) => plan.mountain.id));
+  return {
+    plans: rankPlans([...bought.map(({ plan }) => plan), ...ranked.filter((plan) => !liveIds.has(plan.mountain.id))]),
+    routing: { requested, live: bought.length, reason },
   };
 }
 

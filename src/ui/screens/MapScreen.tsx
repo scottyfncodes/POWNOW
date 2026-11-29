@@ -325,7 +325,7 @@ export function MapScreen({
                         </div>
                         <div>
                           <dt>Traffic</dt>
-                          <dd>{mapRoute.trafficAware ? 'Traffic-aware' : 'Demo estimate'}</dd>
+                          <dd>{mapRoute.trafficAware ? 'Traffic-aware' : registry.usingDemoData ? 'Demo estimate' : 'Estimate'}</dd>
                         </div>
                       </dl>
                     )}

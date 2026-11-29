@@ -215,6 +215,11 @@ export type TimingIssue = 'no-route' | 'too-late' | 'too-far' | 'no-timing';
 
 /** ---- The plan ---------------------------------------------------------- */
 
+/** The provider id of the app's own route estimates (stage one of a live ranking). */
+export const ROUTE_ESTIMATE_PROVIDER = 'route-estimate';
+
+export type TravelBasis = 'traffic' | 'estimate' | 'none';
+
 export interface SkiDayPlan {
   mountain: Mountain;
   origin: Origin;
@@ -286,6 +291,13 @@ export interface SkiDayPlan {
   tradeoffs: Tradeoff[];
   provenance: Provenance;
   /** Human-readable notes about missing data that limited the call. */
+  /**
+   * What the drive times rest on: `traffic` (a traffic source's own curve: live
+   * Google, or the demo model), `estimate` (the app's own route estimate, used to
+   * rank every mountain before the best few get live curves), or `none` (no
+   * drive data at all). A mountain never outranks another on a weaker basis.
+   */
+  travelBasis: TravelBasis;
   caveats: string[];
 }
 
@@ -313,6 +325,12 @@ export interface Recommendation {
    * Always true when `noneOpen` is.
    */
   noneConfirmedOpen: boolean;
+  /**
+   * How the live drive times went: how many contenders were asked for live curves, how many got
+   * them, and why the rest did not. `requested` is 0 when no live routing ran (demo mode, the map,
+   * the range planner).
+   */
+  routing: { requested: number; live: number; reason: string | null };
   /** When `noneConfirmedOpen`: the soonest announced opening day in the field, if any resort has announced one. */
   nextOpening: { mountainId: string; shortName: string; date: DateKey; status: 'confirmed' | 'projected' } | null;
 }

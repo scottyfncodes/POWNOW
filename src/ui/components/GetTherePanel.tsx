@@ -54,7 +54,13 @@ export function GetTherePanel({ plan }: GetTherePanelProps) {
               </dd>
             </div>
           </dl>
-          <TrafficLine congestion={departure.congestion} />
+          {plan.travelBasis === 'estimate' ? (
+            <p className="gettherepanel-traffic">
+              <span className="srctag">Estimate</span> From the route and typical ski traffic, not live traffic.
+            </p>
+          ) : (
+            <TrafficLine congestion={departure.congestion} />
+          )}
         </>
       ) : (
         <p className="gettherepanel-unavailable">

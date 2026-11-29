@@ -30,4 +30,12 @@ describe('GetTherePanel — when there is no departure, it says why', () => {
     expect(screen.queryByText(/502/)).not.toBeInTheDocument();
     expect(screen.getByText(/route service unavailable/i)).toBeInTheDocument();
   });
+
+  it('says a drive time is an estimate, and shows no live congestion for it', () => {
+    const plan = { ...buildPlan(testInputs({})), travelBasis: 'estimate' as const };
+    render(<GetTherePanel plan={plan} />);
+    expect(screen.getByText('Estimate')).toBeInTheDocument();
+    expect(screen.getByText(/not live traffic/i)).toBeInTheDocument();
+    expect(screen.queryByText(/at this departure time/i)).not.toBeInTheDocument();
+  });
 });

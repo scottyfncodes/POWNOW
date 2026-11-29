@@ -158,6 +158,48 @@ describe('a ranking buys live curves for every mountain at once, and keeps none 
   });
 });
 
+describe('contender curves: the best few of a ranking, on the short grid, whole or not at all', () => {
+  const contenders = (count: number, date = TODAY, origin = DENVER) => ({
+    origin,
+    date,
+    contenders: DESTINATIONS.slice(0, count).map((destination) => ({ destination, timeZone: 'America/Denver' })),
+  });
+
+  it('a future day costs 8 calls a contender, 4 out and 4 back, and nothing is kept', async () => {
+    at(AT_0530);
+    const server = await coldInstance({ ROUTES_PLAN_BUDGET: '100' });
+    const google = stubGoogle();
+    const first = await call(server, 'POST', '/api/contender-curves', contenders(3, TOMORROW));
+    expect(first.status).toBe(200);
+    expect(first.json.curves).toHaveLength(3);
+    expect(first.json.curves[0].outbound.samples.map((s: { departure: number }) => s.departure)).toEqual([300, 360, 420, 480]);
+    expect(first.json.curves[0].return.samples.map((s: { departure: number }) => s.departure)).toEqual([780, 900, 960, 1020]);
+    expect(google.calls).toBe(24);
+    await call(server, 'POST', '/api/contender-curves', contenders(3, TOMORROW));
+    expect(google.calls).toBe(48);
+  });
+
+  it('refuses a set the pool cannot cover whole, without a call, and anything the app would never ask', async () => {
+    at(AT_0530);
+    const server = await coldInstance({ ROUTES_DAILY_BUDGET: '60', ROUTES_PLAN_BUDGET: '20' });
+    const google = stubGoogle();
+    const tooBig = await call(server, 'POST', '/api/contender-curves', contenders(3, TOMORROW));
+    expect(tooBig.status).toBe(503);
+    expect(tooBig.json.upstream).toMatchObject({ kind: 'daily_budget_reached', pool: 'plan' });
+    expect(google.calls).toBe(0);
+    const one = contenders(1);
+    for (const body of [
+      { ...one, contenders: [{ destination: { lat: 40.1234, lon: -105.5678 } }] },
+      { ...one, contenders: [one.contenders[0], one.contenders[0]] },
+      { ...one, contenders: SUPPORTED_CITIES.denver!.destinations.slice(0, server.MAX_CONTENDERS + 1).map((key) => ({ destination: toPoint(key) })) },
+      { ...one, origin: { lat: 51.5, lon: -0.12 } },
+    ]) {
+      expect((await call(server, 'POST', '/api/contender-curves', body)).status).toBe(400);
+    }
+    expect(google.calls).toBe(0);
+  });
+});
+
 describe('the daily budget is spent whole rankings at a time, and Plan can never starve Today', () => {
   // A small day: 60 calls, 10 of them Plan's, 50 Today's.
   const SMALL = { ROUTES_DAILY_BUDGET: '60', ROUTES_PLAN_BUDGET: '10' };
@@ -260,7 +302,6 @@ describe('GPS starts and what calls may be for', () => {
     const old = { origin: DENVER, destination: DESTINATIONS[0], direction: 'outbound', date: TODAY };
     expect((await call(production, 'POST', '/api/travel-curve', old)).status).toBe(404);
     expect((await call(production, 'POST', '/api/route-preview', old)).status).toBe(404);
-    expect((await call(production, 'POST', '/api/contender-curves', old)).status).toBe(404);
     expect((await call(production, 'GET', '/api/test-drive')).status).toBe(404);
     expect(google.calls).toBe(0);
   });

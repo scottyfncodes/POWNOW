@@ -774,6 +774,18 @@ const OUTBOUND_MINUTES = [240, 270, 300, 330, 360, 390, 420, 450, 480]; // 4:00â
 const RETURN_MINUTES = [630, 660, 690, 780, 810, 840, 870, 900, 960, 1020, 1080]; // 10:30â€“18:00
 /** At most this many route-directions in one ranking's request. */
 export const MAX_BATCH_ROUTES = 160;
+/**
+ * A contender's live curve: four departures out and four back, on the hours a ski day turns on. The
+ * client ranks every mountain on its own route estimate first and buys these for the best few only.
+ */
+export const CONTENDER_OUTBOUND_MINUTES = [300, 360, 420, 480]; // 5:00, 6:00, 7:00, 8:00
+export const CONTENDER_RETURN_MINUTES = [780, 900, 960, 1020]; // 13:00, 15:00, 16:00, 17:00
+/** At most this many contenders in one request. */
+export const MAX_CONTENDERS = 8;
+const GRIDS = {
+  full: { outbound: OUTBOUND_MINUTES, return: RETURN_MINUTES },
+  contender: { outbound: CONTENDER_OUTBOUND_MINUTES, return: CONTENDER_RETURN_MINUTES },
+};
 
 /** A Google sample list for one direction, as the curve the client reads. */
 function curveFromSamples(plan, results) {
@@ -795,10 +807,8 @@ function curveFromSamples(plan, results) {
 }
 
 /** The Google calls one ranking needs: every departure of every route-direction. */
-export function planTravelCurves(date, routes, nowMs = Date.now()) {
-  return routes.map((route) =>
-    planDepartureMinutes(route.direction === 'outbound' ? OUTBOUND_MINUTES : RETURN_MINUTES, date, nowMs, resolveTimeZone(route.timeZone)),
-  );
+export function planTravelCurves(date, routes, nowMs = Date.now(), grid = 'full') {
+  return routes.map((route) => planDepartureMinutes(GRIDS[grid][route.direction], date, nowMs, resolveTimeZone(route.timeZone)));
 }
 
 /**
@@ -809,8 +819,8 @@ export function planTravelCurves(date, routes, nowMs = Date.now()) {
  * never compares a mountain with live drive times against one without. If any
  * call fails, no curve is returned, for the same reason.
  */
-export async function buildTravelCurves(date, routes, { pool, nowMs = Date.now() } = {}) {
-  const plans = planTravelCurves(date, routes, nowMs);
+export async function buildTravelCurves(date, routes, { pool, nowMs = Date.now(), grid = 'full' } = {}) {
+  const plans = planTravelCurves(date, routes, nowMs, grid);
   const items = routes.flatMap((route, r) =>
     plans[r].map((p) => ({ origin: roundOrigin(route.origin), destination: route.destination, departureIso: p.departureIso })),
   );
@@ -1702,6 +1712,58 @@ async function handle(req, res) {
       return;
     }
     sendJson(req, res, 200, { curves: answer.curves });
+    return;
+  }
+
+  /*
+   * Live curves for a ranking's contenders: the client ranks every mountain on its own route estimate,
+   * then sends its best few here. Bought whole or not at all, like a full ranking, on the shorter
+   * contender grid. Nothing here is cached.
+   */
+  if (req.method === 'POST' && url.pathname === '/api/contender-curves') {
+    if (!API_KEY) {
+      sendJson(req, res, 503, { error: 'GOOGLE_ROUTES_API_KEY is not configured on this server. Set it and restart.' });
+      return;
+    }
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      sendJson(req, res, 400, { error: 'Malformed JSON body.' });
+      return;
+    }
+    const { origin, date, contenders } = body ?? {};
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !isPlausibleOrigin(origin)) {
+      sendJson(req, res, 400, { error: 'date must be "YYYY-MM-DD" and origin { lat, lon } in the mountain West.' });
+      return;
+    }
+    if (
+      !Array.isArray(contenders) ||
+      contenders.length === 0 ||
+      contenders.length > MAX_CONTENDERS ||
+      !contenders.every((contender) => isSupportedDestination(contender?.destination)) ||
+      new Set(contenders.map((contender) => pointKey(contender.destination))).size !== contenders.length
+    ) {
+      sendJson(req, res, 400, { error: `contenders must be 1 to ${MAX_CONTENDERS} distinct mountains POW NOW covers, each { destination, timeZone? }.` });
+      return;
+    }
+    const zone = resolveTimeZone(contenders[0].timeZone);
+    const localToday = localParts(Date.now(), zone).dateKey;
+    if (date < localToday) {
+      sendJson(req, res, 400, { error: 'date must be today or later.' });
+      return;
+    }
+    const routes = contenders.flatMap((contender) =>
+      ['outbound', 'return'].map((direction) => ({ origin, destination: contender.destination, direction, timeZone: contender.timeZone })),
+    );
+    const answer = await buildTravelCurves(date, routes, { pool: date === localToday ? 'today' : 'plan', grid: 'contender' });
+    if (answer.failure) {
+      sendJson(req, res, routesFailureStatus(answer.failure), { ...publicRoutesFailure(answer.failure), calls: answer.calls });
+      return;
+    }
+    sendJson(req, res, 200, {
+      curves: contenders.map((_, c) => ({ outbound: answer.curves[c * 2], return: answer.curves[c * 2 + 1] })),
+    });
     return;
   }
 

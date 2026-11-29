@@ -110,7 +110,12 @@ export class NoLiveTrafficProvider implements TrafficProvider {
   }
 }
 
-/** The same registry with Google's traffic taken out; a demo or unconfigured registry is returned as it is. */
+/**
+ * The same registry with Google's traffic taken out: no live contenders, and a Google traffic slot
+ * replaced. The app's own route estimate stays (it is not Google content). A demo registry is returned
+ * as it is.
+ */
 export function withoutLiveTraffic(registry: ProviderRegistry, reason: string): ProviderRegistry {
-  return registry.traffic.id === 'google-routes' ? { ...registry, traffic: new NoLiveTrafficProvider(reason) } : registry;
+  const { contenders: _live, ...rest } = registry;
+  return registry.traffic.id === 'google-routes' ? { ...rest, traffic: new NoLiveTrafficProvider(reason) } : rest;
 }

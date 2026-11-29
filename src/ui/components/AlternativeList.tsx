@@ -53,7 +53,8 @@ export const AlternativeList = forwardRef<HTMLElement, AlternativeListProps>(
                   {plan.departure && plan.return ? (
                     <>
                       Leave {formatClock(plan.departure.departure)} ·{' '}
-                      {formatDuration(plan.departure.driveMinutes)} up ·{' '}
+                      {formatDuration(plan.departure.driveMinutes)}
+                      {plan.travelBasis === 'estimate' ? ' up (estimate) · ' : ' up · '}
                       {formatDuration(plan.return.mountainMinutes)} on snow
                       {openSummary(plan.operations, 'short') && ` · ${openSummary(plan.operations, 'short')} open`}
                       {plan.passCoverage

@@ -76,6 +76,7 @@ export function MountainCard({ plan, rank, why, projected = false, onOpen }: Mou
                 {plan.departure
                   ? `${formatClock(plan.departure.departure)} · ${formatDuration(plan.departure.driveMinutes)}`
                   : shortTimingLabel(plan)}
+                {plan.departure && plan.travelBasis === 'estimate' && <span className="srctag">Estimate</span>}
               </dd>
             </div>
             <div>
