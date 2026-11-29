@@ -61,7 +61,12 @@ export interface ElevationConditions {
   source: string;
 }
 
-export type SnowfallObservationKind = 'observed' | 'forecast';
+/**
+ * `modeled`: what the weather model says fell (a several-kilometre grid cell,
+ * not a gauge). `forecast`: what it expects. Neither is a measurement; a
+ * measured number comes from a SNOTEL station (`SnowpackObservation`).
+ */
+export type SnowfallObservationKind = 'modeled' | 'forecast';
 
 export interface DailySnowfall {
   date: DateKey;
@@ -77,7 +82,7 @@ export interface DailySnowfall {
  * day is being planned.
  */
 export interface SnowHistory {
-  /** Oldest first, up to five entries ending with yesterday. Always 'observed'. */
+  /** Oldest first, up to five entries ending with yesterday. Always 'modeled'. */
   past: DailySnowfall[];
   pastTotalIn: number;
   /** Nearest first, up to five entries starting tomorrow. Always 'forecast'. */
@@ -151,6 +156,20 @@ export interface OperationsReport {
   trailsTotal?: number;
   /** Where a human can check this themselves — never fabricated if absent. */
   sourceUrl?: string;
+}
+
+/** "12 of 24 lifts", from the report's own open count when it has one. */
+export function liftsOpenLabel(ops: OperationsReport): string {
+  return `${ops.liftsOpen ?? ops.liftsExpectedOpen} of ${ops.liftsTotal} lifts`;
+}
+
+/**
+ * "40 of 147 runs", or `null` when the source does not count runs. A
+ * lift-only source's `terrainOpenShare` is its lift share, so it is never
+ * presented as terrain.
+ */
+export function runsOpenLabel(ops: OperationsReport): string | null {
+  return ops.trailsOpen != null && ops.trailsTotal ? `${ops.trailsOpen} of ${ops.trailsTotal} runs` : null;
 }
 
 /** ---- Travel ------------------------------------------------------------ */

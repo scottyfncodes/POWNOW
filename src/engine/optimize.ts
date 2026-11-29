@@ -205,8 +205,18 @@ export function optimizeDay(
     extraSleep: Math.round(candidate.departure - gridStart),
   });
 
-  const rate = (departure: DepartureOption, ret: ReturnOption): number =>
-    scoreDay({ inputs, clock, departure, ret, preferences, weights }).raw;
+  /*
+   * `shown` is the published score (ceilings applied); `choose` is the same
+   * score before them. A ceiling is flat, so under one every timing would tie
+   * and the earliest would win by default. Timings are chosen on `choose` and
+   * displayed with `shown`, so the table can never show a number the
+   * headline doesn't.
+   */
+  const rate = (departure: DepartureOption, ret: ReturnOption): { shown: number; choose: number } => {
+    const score = scoreDay({ inputs, clock, departure, ret, preferences, weights });
+    return { shown: score.raw, choose: score.uncappedRaw };
+  };
+  const chooseScore = new Map<DepartureOption, number>();
 
   /*
    * Two-stage selection. The utility function ranks whole days on a continuous
@@ -219,12 +229,14 @@ export function optimizeDay(
     .sort((a, b) => a.departure - b.departure)
     .map((candidate) => {
       const option = toDeparture(candidate);
-      option.score = rate(option, toReturn(candidate, bestByUtility));
+      const { shown, choose } = rate(option, toReturn(candidate, bestByUtility));
+      option.score = shown;
+      chooseScore.set(option, choose);
       return option;
     });
 
   const bestDepartureOption = departureOptions.reduce((top, option) =>
-    option.score > top.score ? option : top,
+    (chooseScore.get(option) ?? option.score) > (chooseScore.get(top) ?? top.score) ? option : top,
   );
   bestDepartureOption.recommended = true;
 
@@ -234,7 +246,7 @@ export function optimizeDay(
 
   const bestReturnCandidate =
     returnCandidates.reduce<{ candidate: Candidate; score: number } | null>((top, candidate) => {
-      const score = rate(bestDepartureOption, toReturn(candidate, candidate));
+      const score = rate(bestDepartureOption, toReturn(candidate, candidate)).choose;
       return top === null || score > top.score ? { candidate, score } : top;
     }, null)?.candidate ?? (returnCandidates[0] as Candidate | undefined);
 
@@ -242,7 +254,7 @@ export function optimizeDay(
 
   const returnOptions = returnCandidates.map((candidate) => {
     const option = toReturn(candidate, bestReturnCandidate);
-    option.score = rate(bestDepartureOption, option);
+    option.score = rate(bestDepartureOption, option).shown;
     option.recommended = candidate.leaveMountain === bestReturnCandidate.leaveMountain;
     return option;
   });

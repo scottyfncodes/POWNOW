@@ -1350,9 +1350,9 @@
   background: var(--ink-ghost);
 }
 
-.snowtimeline-bar.is-observed .snowtimeline-bar-fill {
-  background: var(--go);
-  opacity: 0.85;
+.snowtimeline-bar.is-modeled .snowtimeline-bar-fill {
+  background: var(--ink);
+  opacity: 0.62;
 }
 
 .snowtimeline-bar.is-forecast .snowtimeline-bar-fill {
@@ -2202,6 +2202,58 @@
   line-height: 1.45;
   color: var(--ink);
 }
+
+/* ============================================================ risk notice */
+
+/* What could ruin the day. A severity rule down the left and type that
+   matches the reasons list below it: part of the board, not a pasted-on
+   banner. Absent on a day with nothing to warn about. */
+.risknotice {
+  --risk: var(--wait);
+  margin-top: 18px;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--risk);
+}
+
+.risknotice.is-serious {
+  --risk: var(--stop);
+}
+
+.risknotice-eyebrow {
+  font-size: 12px;
+  font-weight: 800;
+  font-stretch: var(--wide);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--risk);
+}
+
+.risknotice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.risknotice-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.risknotice-title {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.risknotice-detail {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+
 
 /* ============================================================ data sources */
 

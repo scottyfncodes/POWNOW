@@ -5,6 +5,7 @@ import type { Origin } from '@/domain/mountain';
 import type { Recommendation, SkiDayPlan } from '@/domain/plan';
 import { formatClock, formatDuration } from '@/domain/time';
 import { SNOW_STATE_LABEL } from '@/engine/snowState';
+import { RiskNotice } from '@/ui/components/RiskNotice';
 import { ScoreDial } from '@/ui/components/ScoreDial';
 import { Snowfall } from '@/ui/components/Snowfall';
 import { shortTimingLabel } from '@/ui/components/timingLabel';
@@ -170,13 +171,17 @@ function Pick({ plan }: { plan: SkiDayPlan }) {
         <p className={`home-verdict${offSeason ? ' is-offseason' : ''}`}>{offSeason ? offSeason.line : plan.verdict}</p>
         {!offSeason && !plan.noCall && <ScoreDial score={plan.score.score} size="lg" label={`${plan.mountain.name} day score`} />}
       </div>
+      {!offSeason && <RiskNotice risks={plan.score.risks} className="home-risks" />}
       {offSeason ? (
         <p className="home-offseason">{offSeason.detail}</p>
       ) : (
         <ul className="home-reasons" aria-label="Why">
           <li>
             <span className="home-reason-key">Snow</span>
-            <span className="home-reason-val">{snowLine(plan)}</span>
+            <span className="home-reason-val">
+              {snowLine(plan)}
+              {plan.freshSnowIn != null && plan.freshSnowIn > 0 && <span className="srctag">Model</span>}
+            </span>
           </li>
           <li>
             <span className="home-reason-key">Lifts</span>
@@ -219,7 +224,8 @@ function liftsLine(plan: SkiDayPlan): string {
   if (ops.trailsOpen != null && ops.trailsTotal) {
     return `${ops.liftsExpectedOpen} of ${ops.liftsTotal} lifts · ${ops.trailsOpen} of ${ops.trailsTotal} runs open`;
   }
-  return `${ops.liftsExpectedOpen} of ${ops.liftsTotal} spinning · ${Math.round(ops.terrainOpenShare * 100)}% terrain open`;
+  // Without a run count the source only knows lifts; its "terrain" share is the lift share, so don't call it terrain.
+  return `${ops.liftsExpectedOpen} of ${ops.liftsTotal} lifts spinning`;
 }
 
 function driveLine(plan: SkiDayPlan): string {

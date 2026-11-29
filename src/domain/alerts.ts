@@ -1,8 +1,9 @@
 /**
  * Official weather alerts (NWS in the US). These *supplement* the normalized
- * forecast — the engine's scoring never reads this type, it exists purely so
- * the product can say "Winter Storm Warning until 6 PM" in the skier's own
- * words instead of silently baking it into a snow number they can't see.
+ * forecast so the product can say "Winter Storm Warning until 6 PM" in the
+ * skier's own words. The weighted score never reads them; `engine/risks.ts`
+ * does, and a warning that compromises the mountain itself (blizzard, high
+ * wind, extreme cold) caps the score as a serious risk.
  */
 export type AlertSeverity = 'extreme' | 'severe' | 'moderate' | 'minor' | 'unknown';
 

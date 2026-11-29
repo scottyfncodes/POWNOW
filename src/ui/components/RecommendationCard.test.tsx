@@ -50,7 +50,7 @@ describe('RecommendationCard — base/peak and snow timeline', () => {
     expect(screen.queryByRole('group', { name: /modeled snow depth/i })).not.toBeInTheDocument();
   });
 
-  it('renders the 5-day snow timeline with distinct observed and forecast totals', () => {
+  it('renders the 5-day snow timeline with distinct modeled and forecast totals', () => {
     const plan = buildPlan(
       testInputs({ weather: testWeather({ past5TotalIn: 14, future5TotalIn: 8 }) }),
     );
@@ -58,7 +58,8 @@ describe('RecommendationCard — base/peak and snow timeline', () => {
 
     expect(screen.getByText('14.0″')).toBeInTheDocument();
     expect(screen.getByText('8.0″')).toBeInTheDocument();
-    expect(screen.getByText('OBSERVED')).toBeInTheDocument();
+    expect(screen.getByText('MODELED')).toBeInTheDocument();
+    expect(screen.queryByText('OBSERVED')).not.toBeInTheDocument();
     expect(screen.getAllByText('FORECAST').length).toBeGreaterThan(0);
   });
 
@@ -75,5 +76,26 @@ describe('RecommendationCard — base/peak and snow timeline', () => {
     // Base/peak and the snow cycle are still shown — the point is an honest
     // "not today", not a blank screen.
     expect(screen.getByText('Base')).toBeInTheDocument();
+  });
+});
+
+describe('RecommendationCard — what could ruin the day', () => {
+  it('says WATCH OUT with the numbers and the source when the summit is blowing, and the verdict does not oversell it', () => {
+    const plan = buildPlan(
+      testInputs({ weather: testWeather({ overnightSnowIn: 9, past5TotalIn: 18, windMph: 6, peakWindMph: 58 }) }),
+    );
+    render(<RecommendationCard plan={plan} />);
+
+    expect(screen.getByRole('region', { name: /watch out/i })).toBeInTheDocument();
+    expect(screen.getByText('Severe wind up top')).toBeInTheDocument();
+    expect(screen.getByText(/Summit wind 58 mph, gusts to/)).toBeInTheDocument();
+    expect(screen.getByText('Forecast')).toBeInTheDocument();
+    expect(["LET'S RIDE.", 'SEND IT.', 'GO.', 'WORTH IT.', 'PRETTY CHILL.']).not.toContain(plan.verdict);
+  });
+
+  it('shows no notice at all on a quiet day', () => {
+    const plan = buildPlan(testInputs({ weather: testWeather({ peakWindMph: 12 }) }));
+    render(<RecommendationCard plan={plan} />);
+    expect(screen.queryByText(/watch out|heads up/i)).not.toBeInTheDocument();
   });
 });

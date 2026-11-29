@@ -91,7 +91,10 @@ export function PlanView({
         {planSummary(plan)}
       </p>
 
-      <AlertBanner alerts={plan.alerts} />
+      {/* Warnings already named in the risk notice aren't repeated here. */}
+      <AlertBanner
+        alerts={plan.alerts.filter((alert) => !plan.score.risks.some((risk) => risk.key === 'alert' && risk.title === alert.event))}
+      />
 
       <RecommendationCard
         plan={plan}

@@ -467,7 +467,7 @@ function buildSnowHistory(daily: OpenMeteoResponse['daily'], today: DateKey): Sn
   };
 
   const past = [-5, -4, -3, -2, -1]
-    .map((offset) => dayAt(offset, 'observed'))
+    .map((offset) => dayAt(offset, 'modeled'))
     .filter((day): day is DailySnowfall => day !== null);
   const future = [1, 2, 3, 4, 5]
     .map((offset) => dayAt(offset, 'forecast'))

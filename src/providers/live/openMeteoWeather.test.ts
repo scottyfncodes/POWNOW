@@ -428,7 +428,7 @@ describe('OpenMeteoWeatherProvider — 5-day snow history', () => {
     if (!history) return;
     expect(history.past.length).toBe(5);
     expect(history.future.length).toBe(5);
-    expect(history.past.every((day) => day.kind === 'observed')).toBe(true);
+    expect(history.past.every((day) => day.kind === 'modeled')).toBe(true);
     expect(history.future.every((day) => day.kind === 'forecast')).toBe(true);
     // Each day is converted and rounded to a tenth before summing, so the
     // total always matches what the five daily figures actually add up to.

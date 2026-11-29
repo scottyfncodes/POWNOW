@@ -6,6 +6,7 @@ import type {
   SnowClock,
   Tradeoff,
 } from '@/domain/plan';
+import { runsOpenLabel } from '@/domain/conditions';
 import { fromDateKey } from '@/domain/dates';
 import { at, formatClock, formatDuration, formatWindowLabel } from '@/domain/time';
 import type { DayInputs } from './inputs';
@@ -120,8 +121,11 @@ export function reasonsFor(inputs: DayInputs, clock: SnowClock, score: DayScore)
   }
 
   if (inputs.operations.status === 'ok' && !spoken.has('operations')) {
+    const runs = runsOpenLabel(ops);
     reasons.push(
-      `${Math.round(ops.terrainOpenShare * 100)}% terrain open, ${ops.liftsExpectedOpen} of ${ops.liftsTotal} lifts spinning.`,
+      runs
+        ? `${runs} open, ${ops.liftsExpectedOpen} of ${ops.liftsTotal} lifts spinning.`
+        : `${ops.liftsExpectedOpen} of ${ops.liftsTotal} lifts spinning.`,
     );
   }
   speak('wind');
