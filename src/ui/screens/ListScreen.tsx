@@ -2,24 +2,20 @@ import { useMemo, useState } from 'react';
 import { MOUNTAINS } from '@/data/mountains';
 import { ORIGIN_STATE_LABELS } from '@/data/origins';
 import { PASS_LABELS, type PassAffiliation } from '@/domain/mountain';
-import { MountainList, type ListOrder, type ListScores, type ListSnow } from '@/ui/components/MountainList';
+import { MountainList, type ListScores, type ListSnow } from '@/ui/components/MountainList';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
 import { SourcesSheet } from '@/ui/components/SourcesSheet';
-import { addDays, daysBetween, type DateKey, formatDateLabel, weekdayLong } from '@/domain/dates';
 import { Byline } from '@/ui/components/Byline';
 
 export interface ListScreenProps {
-  /** The day the scores are for, and today, so the picker can say Today and Tomorrow. */
-  date: DateKey;
-  today: DateKey;
-  /** Picking a day re-scores every mountain for it; POW PLANNER starts from the same day. */
-  onDateChange: (date: DateKey) => void;
   /** Whether every number is simulated, for the Sources sheet. */
   usingDemoData?: boolean;
   /** Today's score per mountain, from the same ranking the home screen shows. */
   scores?: ListScores;
-  /** Every mountain's next five days of snow, shown on each card and sortable. */
+  /** Every mountain's last day and next five days of snow, shown on each card. */
   snow?: ListSnow;
+  /** The passes the rider holds, marked on each card. */
+  myPasses?: PassAffiliation[];
   /** A mountain's own profile — its facts, conditions and logistics, no ranking. */
   onOpenMountain: (mountainId: string) => void;
 }
@@ -34,27 +30,6 @@ const STATE_FILTERS: string[] = Object.keys(ORIGIN_STATE_LABELS).filter((state) 
   MOUNTAINS.some((mountain) => mountain.state === state),
 );
 
-/** How far ahead the list's day picker reaches: two weeks, past which a forecast is mostly guesswork. */
-const DAY_PICKER_DAYS = 14;
-
-/** "Today", "Tomorrow", "Sat, Nov 8": the picker's option text. */
-const dayOption = (date: DateKey, today: DateKey): string => {
-  const delta = daysBetween(today, date);
-  if (delta === 0) return 'Today';
-  if (delta === 1) return 'Tomorrow';
-  return formatDateLabel(date);
-};
-
-/** "today", "tomorrow", "Saturday", "Sat, Nov 22": the day in a sentence. */
-export const dayName = (date: DateKey, today: DateKey): string => {
-  const delta = daysBetween(today, date);
-  if (delta === 0) return 'today';
-  if (delta === 1) return 'tomorrow';
-  if (delta > 1 && delta < 7) return weekdayLong(date);
-  return formatDateLabel(date);
-};
-
-
 /** "Colorado, Utah, New Mexico and California" — whatever the dataset covers. */
 const STATES_SENTENCE = ((names: string[]) =>
   names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)(
@@ -62,23 +37,15 @@ const STATES_SENTENCE = ((names: string[]) =>
 );
 
 /**
- * Where POW NOW opens. Most people come to plan ahead, so the first screen
- * after the intro is every supported mountain by name with its next five
- * days of snow, the map one tab over and today's single pick one link away. Each card carries today's score from the rider's starting
- * point, but the list stays alphabetical. A search box, state chips and pass chips narrow it; a row opens that
- * mountain's profile, separate from any ranking.
+ * The Mountains tab: every supported mountain by name. Each card carries
+ * today's score from the rider's starting point, the last day's snow and the
+ * next five, what's open where a lift report says so, and the passes. A
+ * search box, state chips and pass chips narrow it; a row opens that
+ * mountain's profile.
  */
-export function ListScreen({ date, today, onDateChange, usingDemoData = false, scores, snow, onOpenMountain }: ListScreenProps) {
+export function ListScreen({ usingDemoData = false, scores, snow, myPasses = [], onOpenMountain }: ListScreenProps) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const days = useMemo(() => {
-    const options = Array.from({ length: DAY_PICKER_DAYS }, (_, i) => addDays(today, i));
-    // A day picked further out in POW PLANNER stays selectable here.
-    return options.includes(date) ? options : [...options, date];
-  }, [date, today]);
-  const day = dayName(date, today);
-  const isToday = date === today;
   const [query, setQuery] = useState('');
-  const [order, setOrder] = useState<ListOrder>('name');
   const [pass, setPass] = useState<PassAffiliation | null>(null);
   const [state, setState] = useState<string | null>(null);
 
@@ -109,45 +76,12 @@ export function ListScreen({ date, today, onDateChange, usingDemoData = false, s
             <span className="numeral">{MOUNTAINS.length}</span> mountains
           </h1>
           <p className="listscreen-intro">
-            Across {STATES_SENTENCE}. Each card shows the score out of 10 for {day}
-            {scores?.status === 'ready' ? ` from ${scores.originName}` : ''} and the snow forecast for the next five days. A to Z unless you
-            sort by snow. Open any one for its full profile: the terrain, today's snow, the drive, parking and where to eat.
+            Across {STATES_SENTENCE}, A to Z. Today's score{scores?.status === 'ready' ? ` from ${scores.originName}` : ''}, the last
+            day's snow and the next five. Open one for its profile.
           </p>
         </div>
 
         <div className="listscreen-filters">
-          {snow && (
-            <div className="listscreen-sort" role="group" aria-label="Sort">
-              <button type="button" className={`filterchip${order === 'name' ? ' is-active' : ''}`} aria-pressed={order === 'name'} onClick={() => setOrder('name')}>
-                A to Z
-              </button>
-              <button
-                type="button"
-                className={`filterchip${order === 'snow' ? ' is-active' : ''}`}
-                aria-pressed={order === 'snow'}
-                disabled={snow.status !== 'ready'}
-                onClick={() => setOrder('snow')}
-              >
-                Most snow coming
-              </button>
-              <label className={`filterchip listscreen-date${isToday ? '' : ' is-active'}`}>
-                <span className="visually-hidden">Day to score</span>
-                <span className="listscreen-date-value" aria-hidden="true">
-                  {dayOption(date, today)}
-                </span>
-                <select value={date} onChange={(event) => onDateChange(event.target.value)}>
-                  {days.map((option) => (
-                    <option key={option} value={option}>
-                      {dayOption(option, today)}
-                    </option>
-                  ))}
-                </select>
-                <svg aria-hidden="true" viewBox="0 0 12 12" width="10" height="10">
-                  <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </label>
-            </div>
-          )}
           <label className="listscreen-search">
             <span className="visually-hidden">Search mountains</span>
             <span aria-hidden="true" className="listscreen-search-icon">
@@ -195,12 +129,8 @@ export function ListScreen({ date, today, onDateChange, usingDemoData = false, s
             onSelectMountain={onOpenMountain}
             scores={scores}
             snow={snow}
-            order={order}
-            label={
-              filtered
-                ? `${shown.length} of ${MOUNTAINS.length} mountains, ${order === 'snow' && snow?.status === 'ready' ? 'most snow coming first' : 'alphabetical'}`
-                : undefined
-            }
+            myPasses={myPasses}
+            label={filtered ? `${shown.length} of ${MOUNTAINS.length} mountains, alphabetical` : undefined}
           />
         ) : (
           <p className="listscreen-empty">

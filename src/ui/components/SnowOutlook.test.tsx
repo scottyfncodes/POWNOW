@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MOUNTAINS } from '@/data/mountains';
 import type { SnowHistory } from '@/domain/conditions';
 import { ok, unavailable } from '@/domain/provenance';
@@ -45,11 +45,32 @@ describe('MountainList with snow', () => {
     eldora: unavailable<SnowHistory>('open-meteo', 'down'),
   };
 
-  it('sorts by most snow coming, with no forecast last', () => {
-    render(<MountainList mountains={three} onSelectMountain={() => {}} snow={{ status: 'ready', byId }} order="snow" />);
-    const list = screen.getByRole('list', { name: /most snow coming first/ });
-    const names = within(list).getAllByRole('button').map((row) => row.querySelector('.mountainlist-name')?.textContent);
-    expect(names).toEqual(['Copper Mountain', 'Vail', 'Eldora Mountain Resort'].map((n) => three.find((m) => m.name.startsWith(n.split(' ')[0]!))!.name));
+  it('shows the last 24 hours as the model\'s number, and a dash rather than zero when there is none', () => {
+    const withRecent = { ...byId, vail: ok({ ...history([1, 1, 0, 0, 0]), recent: { last24hIn: 6.4, nowInPerHour: 0.2, next6hIn: 1 } }, PROVENANCE) };
+    render(<MountainList mountains={three} onSelectMountain={() => {}} snow={{ status: 'ready', byId: withRecent }} />);
+    expect(screen.getByRole('img', { name: 'Last 24 hours, by the weather model: 6.4 inches' })).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: 'Last 24 hours: no reading' })).toHaveLength(2);
+  });
+
+  it('keeps what never changes off the card: no vertical, acres or summit', () => {
+    render(<MountainList mountains={three} onSelectMountain={() => {}} snow={{ status: 'ready', byId }} />);
+    // The removed figures were feet (′) and acres; region names like "Summit County" stay.
+    expect(document.body.textContent).not.toMatch(/′|acres/);
+    expect(document.querySelector('.mountainlist-character')).toBeNull();
+  });
+
+  it('says what is open only from a real report, and puts the rider\'s own pass first', () => {
+    const vail = three.find((m) => m.id === 'vail')!;
+    render(
+      <MountainList
+        mountains={[vail]}
+        onSelectMountain={() => {}}
+        myPasses={['epic']}
+        scores={{ status: 'ready', originName: 'Denver', byId: { vail: { score: 7.1, offSeason: false, open: '18 of 31 lifts · 120 of 277 runs open' } } }}
+      />,
+    );
+    expect(screen.getByText('18 of 31 lifts · 120 of 277 runs open')).toBeInTheDocument();
+    expect(document.querySelector('.mountainlist-pass')?.textContent).toBe('Your Epic Pass');
   });
 
   it('stays A to Z by default', () => {

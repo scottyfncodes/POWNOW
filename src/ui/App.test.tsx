@@ -168,23 +168,23 @@ describe('the home screen', () => {
     expect(showMe()).toBeInTheDocument();
   }, 15_000);
 
-  it('scores the list for a day you pick, Plan starts from that day, and Today stays today', async () => {
+  it('Plan owns the day: picking tomorrow there leaves Today and the Mountains list on today', async () => {
     render(<App />);
-    await openList();
-    const picker = screen.getByRole('combobox', { name: /day to score/i });
-    const options = within(picker).getAllByRole('option').map((option) => option.textContent);
-    expect(options.slice(0, 2)).toEqual(['Today', 'Tomorrow']);
-    expect(options).toHaveLength(14);
-
-    await user().selectOptions(picker, within(picker).getAllByRole('option')[1]!);
-    expect(screen.getByText(/score out of 10 for tomorrow/i)).toBeInTheDocument();
-    const list = screen.getByRole('list', { name: /\d+ mountains, alphabetical/i });
-    await waitFor(() => expect(within(list).getAllByLabelText(/^Score for tomorrow: \d+\.\d out of 10$/).length).toBeGreaterThan(0), {
-      timeout: 12_000,
-    });
+    await openSetup();
+    await user().click(onScreen().getByRole('button', { name: /^Tomorrow/ }));
+    expect(onScreen().getByRole('button', { name: /^Tomorrow/ })).toHaveAttribute('aria-pressed', 'true');
 
     await openTab('Today');
     expect(screen.getByText(/^TODAY · from Denver$/i)).toBeInTheDocument();
+
+    await openList();
+    // No day picker on the directory any more: its scores are today's.
+    expect(screen.queryByRole('combobox', { name: /day to score/i })).not.toBeInTheDocument();
+    const list = screen.getByRole('list', { name: /\d+ mountains, alphabetical/i });
+    await waitFor(() => expect(within(list).getAllByLabelText(/^Score for today: \d+\.\d out of 10$/).length).toBeGreaterThan(0), {
+      timeout: 12_000,
+    });
+
     await openTab('Plan');
     expect(onScreen().getByRole('button', { name: /^Tomorrow/ })).toHaveAttribute('aria-pressed', 'true');
   }, 20_000);
