@@ -16,6 +16,7 @@ import { useOrigin } from '@/ui/hooks/useOrigin';
 import { usePreferences } from '@/ui/hooks/usePreferences';
 import { useAsync } from '@/ui/hooks/useRecommendation';
 import { type Route, type Screen, useScreen } from '@/ui/hooks/useScreen';
+import { BottomNav, type Tab } from '@/ui/components/BottomNav';
 import { HomeScreen } from '@/ui/screens/HomeScreen';
 import { LaterScreen } from '@/ui/screens/LaterScreen';
 import type { ListScore, ListScores, ListSnow } from '@/ui/components/MountainList';
@@ -34,26 +35,40 @@ import { SetupScreen } from '@/ui/screens/SetupScreen';
  * one. Swapping the demo bundle for live integrations happens on this line and
  * nowhere else.
  *
- * The app opens, after a moment of the name (IntroSplash, in main.tsx), on
- * All mountains: the list with each mountain's five-day snow forecast,
- * because most people come here to plan ahead. On every other screen the
- * POW NOW logo in the header goes back there. Today's answer (the engine's
- * pick, why, and SEE WHY) is one link away at `#/today`. The list (primary) and the map are two
- * tabs of the same browse screen. Browsing opens a mountain's profile — its
- * facts, today's conditions and logistics, with no ranking — and from there
- * or from the browse bar the rider can ask for the engine's call:
- * YOUR RIDE → YOUR MOUNTAINS (ranked for your day), and every ranked path lands on
- * the same mountain screen. One `recommend()` call, owned here, feeds both
- * the ranked picks and every mountain screen, so opening a card costs no
- * second computation and a mountain never has two different days depending
- * on the door you came in. Each screen is a real history entry (`#/setup`,
- * `#/picks`, `#/mountain/vail`, `#/profile/vail`, `#/map`, `#/list`), so the phone's Back
- * gesture retraces the flow instead of leaving the app.
+ * Four destinations, always in the bottom nav:
+ *  - Today (where the app opens): the engine's pick for today, why, and what
+ *    could ruin the day. Always today, whatever day Plan is set to.
+ *  - Snow: where it fell, where it's falling, where it's coming.
+ *  - Plan: Your ride, then every mountain ranked for the day you pick.
+ *  - Mountains: the directory and each mountain's profile.
+ * A mountain's day plan opens inside whichever tab you came from. One
+ * `recommend()` call, owned here, feeds Today, the ranked picks and every
+ * mountain screen, so a mountain never has two different days depending on
+ * the door you came in. Each screen is a real history entry (`#/snow`,
+ * `#/setup`, `#/picks`, `#/mountain/vail`, `#/profile/vail`, `#/list`), so
+ * the phone's Back gesture retraces the flow instead of leaving the app.
  */
 export interface AppProps {
   /** Injectable so tests (and, later, a live bundle) can supply their own providers. */
   registry?: ProviderRegistry;
 }
+
+/** The screens that are a tab's own; a mountain's day and profile belong to whichever tab opened them. */
+const TAB_OF: Partial<Record<Screen, Tab>> = {
+  today: 'today',
+  snow: 'snow',
+  setup: 'plan',
+  picks: 'plan',
+  later: 'plan',
+  list: 'mountains',
+};
+
+const TAB_ROOTS: Record<Tab, Route> = {
+  today: { screen: 'today', mountainId: null },
+  snow: { screen: 'snow', mountainId: null },
+  plan: { screen: 'setup', mountainId: null },
+  mountains: { screen: 'list', mountainId: null },
+};
 
 export default function App({ registry: injected }: AppProps = {}) {
   const registry = useMemo(() => injected ?? createProviderRegistry(), [injected]);
@@ -66,8 +81,18 @@ export default function App({ registry: injected }: AppProps = {}) {
   const returnToRef = useRef<Route>({ screen: 'picks', mountainId: null });
   // Where a profile was opened from, likewise.
   const profileReturnRef = useRef<Route>({ screen: 'list', mountainId: null });
-  // Which browse tab the rider came from, so Your ride's back arrow returns there.
-  const browseRef = useRef<'map' | 'list'>('list');
+  // The tab a screen belongs to. A mountain's day or profile has none of its
+  // own: it stays in the tab that opened it.
+  const [lastTab, setLastTab] = useState<Tab>(() => TAB_OF[route.screen] ?? (route.screen === 'profile' ? 'mountains' : 'today'));
+  const tab = TAB_OF[route.screen] ?? lastTab;
+  // Where each tab was left, so switching back returns there (its own screens only).
+  const lastRouteByTab = useRef<Record<Tab, Route>>({ ...TAB_ROOTS });
+  useEffect(() => {
+    const own = TAB_OF[route.screen];
+    if (!own) return;
+    setLastTab(own);
+    lastRouteByTab.current[own] = route;
+  }, [route]);
 
   // A separately hosted proxy on a free tier can be asleep; give its cold
   // start a head start against the user's dwell time on the home screen. A
@@ -87,7 +112,9 @@ export default function App({ registry: injected }: AppProps = {}) {
 
   // A day chosen yesterday and left in the tab is today's problem now.
   const date = chosenDate < clock.today ? clock.today : chosenDate;
-  const isToday = date === clock.today;
+  // Today is always today; the day picked in Plan or Mountains never leaks into it.
+  const planDate = tab === 'today' ? clock.today : date;
+  const isToday = planDate === clock.today;
 
   // Home leads with the answer, so it runs the same call the picks, the
   // mountain screens and the list's scores read — tapping SEE WHY or All
@@ -99,7 +126,7 @@ export default function App({ registry: injected }: AppProps = {}) {
       recommend(registry, {
         mountains: MOUNTAINS,
         origin,
-        date,
+        date: planDate,
         today: clock.today,
         // A future day is planned from a normal morning, not from whatever
         // minute it happens to be right now.
@@ -108,7 +135,7 @@ export default function App({ registry: injected }: AppProps = {}) {
       }),
     // `clock.now` is read inside but deliberately not a dependency: the
     // ranking must not re-run every minute the tab is open.
-    [origin.id, origin.coordinates.lat, origin.coordinates.lon, date, clock.today, preferences],
+    [origin.id, origin.coordinates.lat, origin.coordinates.lon, planDate, clock.today, preferences],
     // The home skeleton is already the waiting state; the "checking the
     // roads…" sequence only earns its floor on the picks screen.
     { enabled: wantsPlans, minimumMs: route.screen === 'today' || route.screen === 'list' ? 0 : 1900 },
@@ -117,7 +144,7 @@ export default function App({ registry: injected }: AppProps = {}) {
   // Every mountain's next five days of snow, for the list and the map sheet.
   // One batched forecast request in live mode, independent of the starting
   // point, so it covers mountains the ranking leaves out as too far.
-  const wantsSnow = route.screen === 'list' || route.screen === 'map';
+  const wantsSnow = route.screen === 'list' || route.screen === 'snow';
   const outlooks = useAsync(
     () => loadSnowOutlooks(registry, MOUNTAINS, makeContext(clock.today, clock.today, clock.now)),
     [registry, clock.today],
@@ -135,10 +162,10 @@ export default function App({ registry: injected }: AppProps = {}) {
       for (const plan of plans.data.all) {
         byId[plan.mountain.id] = { score: plan.score.score, offSeason: Boolean(plan.offSeasonMessage) };
       }
-      return { status: 'ready', byId, originName: origin.shortName, dayName: dayName(date, clock.today) };
+      return { status: 'ready', byId, originName: origin.shortName, dayName: dayName(planDate, clock.today) };
     }
     return plans.status === 'error' ? { status: 'error' } : { status: 'loading' };
-  }, [plans, origin.shortName, date, clock.today]);
+  }, [plans, origin.shortName, planDate, clock.today]);
 
   const goBackTo = (target: Route) => navigate(target.screen, target.mountainId);
 
@@ -166,12 +193,18 @@ export default function App({ registry: injected }: AppProps = {}) {
     navigate('profile', mountainId);
   };
 
-  const rank = (from: 'map' | 'list') => () => {
-    browseRef.current = from;
-    navigate('setup');
+  // Tapping the tab you're on goes to its first screen; another tab returns to where you left it.
+  const selectTab = (next: Tab) => {
+    const target = next === tab ? TAB_ROOTS[next] : lastRouteByTab.current[next];
+    navigate(target.screen, target.mountainId);
   };
 
-  return <HomeContext.Provider value={() => navigate('list')}>{renderScreen()}</HomeContext.Provider>;
+  return (
+    <HomeContext.Provider value={() => navigate('today')}>
+      {renderScreen()}
+      <BottomNav active={tab} onSelect={selectTab} />
+    </HomeContext.Provider>
+  );
 
   function renderScreen() {
     switch (route.screen) {
@@ -186,7 +219,6 @@ export default function App({ registry: injected }: AppProps = {}) {
             onSettingsReset={resetSettings}
             date={date}
             onDateChange={setChosenDate}
-            onBack={() => navigate(browseRef.current)}
             onShow={() => navigate('picks')}
             onCompareRange={() => navigate('later')}
           />
@@ -196,7 +228,7 @@ export default function App({ registry: injected }: AppProps = {}) {
           <PicksScreen
             state={plans}
             clock={clock}
-            date={date}
+            date={planDate}
             settings={settings}
             onBack={() => navigate('setup')}
             onEdit={() => navigate('setup')}
@@ -209,7 +241,7 @@ export default function App({ registry: injected }: AppProps = {}) {
             mountainId={route.mountainId ?? ''}
             state={plans}
             clock={clock}
-            date={date}
+            date={planDate}
             settings={settings}
             onBack={() => goBackTo(returnToRef.current)}
             onSelectMountain={(mountainId) => navigate('mountain', mountainId)}
@@ -227,7 +259,7 @@ export default function App({ registry: injected }: AppProps = {}) {
             onSeeCall={openMountain('profile')}
           />
         );
-      case 'map':
+      case 'snow':
         return (
           <MapScreen
             registry={registry}
@@ -236,11 +268,8 @@ export default function App({ registry: injected }: AppProps = {}) {
             origin={origin}
             onOriginChange={setOrigin}
             preferences={preferences}
-            onBack={() => navigate('list')}
-            onOpenMountain={openMountain('map')}
-            onOpenProfile={openProfile('map')}
-            onShowList={() => navigate('list')}
-            onRank={rank('map')}
+            onOpenMountain={openMountain('snow')}
+            onOpenProfile={openProfile('snow')}
           />
         );
       case 'later':
@@ -258,14 +287,14 @@ export default function App({ registry: injected }: AppProps = {}) {
           <HomeScreen
             state={plans}
             clock={clock}
-            date={date}
+            date={planDate}
             origin={origin}
             usingDemoData={registry.usingDemoData}
             onOpenMountain={openMountain('today')}
             onBrowse={() => navigate('list')}
           />
         );
-      // 'list': where the app opens.
+      // 'list': the Mountains tab.
       default:
         return (
           <ListScreen
@@ -275,10 +304,7 @@ export default function App({ registry: injected }: AppProps = {}) {
             usingDemoData={registry.usingDemoData}
             scores={listScores}
             snow={snow}
-            onToday={() => navigate('today')}
             onOpenMountain={openProfile('list')}
-            onShowMap={() => navigate('map')}
-            onRank={rank('list')}
           />
         );
     }

@@ -17,7 +17,8 @@ export interface SetupScreenProps {
   /** The day being planned. Today by default; any day up to two months out. */
   date: DateKey;
   onDateChange: (date: DateKey) => void;
-  onBack: () => void;
+  /** Your ride is the first screen of Plan, so usually there is nowhere to go back to. */
+  onBack?: () => void;
   /** Rank the mountains for these settings. */
   onShow: () => void;
   /** Hand off to the range planner for people comparing many days. */

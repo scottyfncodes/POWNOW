@@ -329,22 +329,6 @@
   background: rgba(4, 6, 10, 0.14);
 }
 
-.home-browse {
-  width: 100%;
-  min-height: 50px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--ink);
-}
-
-.home-browse:hover,
-.home-browse:focus-visible {
-  border-color: rgba(124, 231, 255, 0.45);
-}
-
 .home-note {
   margin-top: 4px;
   font-size: 12px;
@@ -408,11 +392,6 @@
 
   .home-cta {
     flex: 2;
-  }
-
-  .home-browse {
-    flex: 1;
-    min-height: 62px;
   }
 
   .home-note {
@@ -2203,6 +2182,65 @@
   color: var(--ink);
 }
 
+/* ============================================================ bottom nav */
+
+/* The four destinations. Flat, the board's own background, a hairline above:
+   it belongs to the page rather than floating over it. Labels lead; the
+   active tab is the only thing in ice. */
+.bottomnav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.bottomnav-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: var(--shell);
+  margin: 0 auto;
+}
+
+.bottomnav-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 60px;
+  border: none;
+  background: none;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+
+.bottomnav-tab:active {
+  opacity: var(--press);
+}
+
+.bottomnav-tab.is-active {
+  color: var(--ice);
+}
+
+.bottomnav-tab:focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: -4px;
+  border-radius: var(--radius-sm);
+}
+
+.bottomnav-label {
+  font-size: 11px;
+  font-weight: 800;
+  /* Normal width: "MOUNTAINS" has to fit a quarter of a 320px phone. */
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 /* ============================================================ risk notice */
 
 /* What could ruin the day. A severity rule down the left and type that
@@ -3190,7 +3228,7 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: 0;
+    bottom: var(--nav-h);
     z-index: 30;
     display: flex;
     flex-direction: column;
@@ -4116,12 +4154,6 @@
   color: var(--ink-dim);
 }
 
-.listscreen-today {
-  margin-top: 4px;
-  font-size: 14px;
-  color: var(--ink-dim);
-}
-
 .listscreen-filters {
   position: sticky;
   top: 64px;
@@ -4441,77 +4473,7 @@
 
 /* ============================================================ browse tabs */
 
-.browsebar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 14px;
-}
-
 /* A segmented control with a sliding thumb: List (the default) on the left. */
-.browsebar-tabs {
-  position: relative;
-  display: inline-grid;
-  grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-}
-
-.browsebar-thumb {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc(50% - 6px);
-  border-radius: 999px;
-  background: var(--ice);
-  transition: transform 260ms var(--ease);
-}
-
-.browsebar-tabs.is-map .browsebar-thumb {
-  transform: translateX(calc(100% + 6px));
-}
-
-.browsebar-tab {
-  position: relative;
-  min-height: 44px;
-  min-width: 76px;
-  padding: 0 18px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--ink-dim);
-  transition: color 200ms var(--ease);
-}
-
-.browsebar-tab:hover:not(.is-active),
-.browsebar-tab:focus-visible:not(.is-active) {
-  color: var(--ink);
-}
-
-.browsebar-tab.is-active {
-  color: var(--bg);
-}
-
-.browsebar-rank {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid rgba(124, 231, 255, 0.45);
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--ice);
-}
-
-.browsebar-rank:hover,
-.browsebar-rank:focus-visible {
-  background: rgba(124, 231, 255, 0.08);
-}
-
 /* ================================================================ credits */
 
 /* Where the data comes from, at the foot of the home screen: small, quiet,

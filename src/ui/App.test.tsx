@@ -17,15 +17,24 @@ import { PREFERENCES_STORAGE_KEY } from '@/ui/hooks/usePreferences';
 
 const user = () => userEvent.setup();
 
-/** Home's secondary action: every mountain, as a list. */
-const allMountains = () => screen.getByRole('button', { name: /^All mountains/ });
 const seeWhy = () => screen.getByRole('button', { name: /^See why/ });
-const rankButton = () => screen.getByRole('button', { name: /^POW PLANNER/ });
 
-/** The list (where the app opens) → POW PLANNER: the Your ride step. */
-async function openSetup() {
-  await user().click(rankButton());
+/** The four destinations, always in the bottom nav. */
+const nav = () => screen.getByRole('navigation', { name: 'Main' });
+const tabButton = (name: 'Today' | 'Snow' | 'Plan' | 'Mountains') => within(nav()).getByRole('button', { name });
+async function openTab(name: 'Today' | 'Snow' | 'Plan' | 'Mountains') {
+  await user().click(tabButton(name));
 }
+/** Plan: the Your ride step. */
+async function openSetup() {
+  await openTab('Plan');
+}
+/** Mountains: the directory. */
+async function openList() {
+  await openTab('Mountains');
+}
+/** A button on the screen itself, not in the bottom nav (which also has a "Today"). */
+const onScreen = () => within(screen.getByRole('main'));
 const showMe = () => screen.getByRole('button', { name: /^SHOW ME/ });
 const picksList = () => screen.getByRole('list', { name: /mountains, best first/i });
 
@@ -62,14 +71,12 @@ describe('the home screen', () => {
     expect(within(why).getByText(/^Leave /)).toBeInTheDocument();
   }, 15_000);
 
-  it('the wordmark is the header, not a button: one primary action and one secondary', async () => {
-    window.history.replaceState(null, '', '/#/today');
+  it('the wordmark is the header, not a button: one action on the screen, the rest in the nav', async () => {
     render(<App />);
     expect(screen.getByRole('banner').textContent).toMatch(/^POWNOW/);
     expect(screen.queryByRole('button', { name: /POWNOW/ })).not.toBeInTheDocument();
     await waitFor(() => expect(seeWhy()).toBeEnabled(), { timeout: 12_000 });
-    expect(allMountains()).toBeInTheDocument();
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['SEE WHY', 'All mountains']);
+    expect(onScreen().getAllByRole('button').map((button) => button.textContent)).toEqual(['SEE WHY']);
   });
 
   it('shows a skeleton of the same layout while the call is being made, and SEE WHY waits for it', () => {
@@ -94,7 +101,7 @@ describe('the home screen', () => {
     expect(alert).toHaveTextContent('The forecast service fell over.');
     expect(within(alert).getByRole('button', { name: /try again/i })).toBeInTheDocument();
     expect(alert.closest('section')!.querySelector('h1')).not.toBeNull();
-    expect(allMountains()).toBeEnabled();
+    expect(tabButton('Mountains')).toBeEnabled();
   }, 15_000);
 
   it('SEE WHY opens the pick\'s whole day, and back returns home', async () => {
@@ -106,12 +113,15 @@ describe('the home screen', () => {
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/mountain\//));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(name), { timeout: 12_000 });
     expect(screen.getByRole('heading', { name: /when to leave/i })).toBeInTheDocument();
+    // The day opens inside Today, not in some other tab.
+    expect(tabButton('Today')).toHaveAttribute('aria-current', 'page');
     await user().click(screen.getByRole('button', { name: /back to start/i }));
     await waitFor(() => expect(seeWhy()).toBeInTheDocument());
   }, 20_000);
 
-  it('keeps where the data comes from one tap away, in a Sources sheet on All mountains', async () => {
+  it('keeps where the data comes from one tap away, in a Sources sheet on Mountains', async () => {
     render(<App />);
+    await openList();
     expect(screen.queryByRole('region', { name: /where the data comes from/i })).not.toBeInTheDocument();
     await user().click(screen.getByRole('button', { name: 'Sources' }));
     const sheet = screen.getByRole('dialog', { name: /where the data comes from/i });
@@ -135,34 +145,38 @@ describe('the home screen', () => {
     expect(screen.queryByText(/^LIVE$/)).not.toBeInTheDocument();
   });
 
-  it('the app opens on every mountain, as a list, with the Map tab beside it and today one link away', async () => {
+  it('opens on Today whatever the hour, with four destinations always in the nav', async () => {
     render(<App />);
-    expect(screen.queryByRole('button', { name: /back to start/i })).not.toBeInTheDocument();
-    await user().click(screen.getByRole('button', { name: "See today's pick" }));
-    expect(window.location.hash).toBe('#/today');
-    await waitFor(() => expect(seeWhy()).toBeEnabled(), { timeout: 12_000 });
-    await user().click(allMountains());
     expect(window.location.hash).toBe('');
-    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'false');
-    const tabs = within(screen.getByRole('group', { name: 'View' })).getAllByRole('button');
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['List', 'Map']);
+    await waitFor(() => expect(seeWhy()).toBeEnabled(), { timeout: 12_000 });
+    expect(within(nav()).getAllByRole('button').map((tab) => tab.textContent)).toEqual(['Today', 'Snow', 'Plan', 'Mountains']);
+    expect(tabButton('Today')).toHaveAttribute('aria-current', 'page');
+    // Nothing behind Today: it is where the app starts.
+    expect(screen.queryByRole('button', { name: /back to start/i })).not.toBeInTheDocument();
 
-    await user().click(screen.getByRole('button', { name: 'Map' }));
-    expect(window.location.hash).toBe('#/map');
+    await openTab('Snow');
+    expect(window.location.hash).toBe('#/snow');
+    expect(tabButton('Snow')).toHaveAttribute('aria-current', 'page');
     for (const mountain of MOUNTAINS) {
       expect(screen.getByRole('button', { name: new RegExp(`^${mountain.name.replace(/[()]/g, '\\$&')}\\. Tap to view`, 'i') })).toBeInTheDocument();
     }
-  // Renders the list (with every mountain's snow forecast) and then the whole map: a full-app walk like the others here.
+
+    await openTab('Mountains');
+    expect(window.location.hash).toBe('#/list');
+    expect(screen.getByRole('list', { name: /\d+ mountains, alphabetical/i })).toBeInTheDocument();
+
+    await openTab('Plan');
+    expect(window.location.hash).toBe('#/setup');
+    expect(showMe()).toBeInTheDocument();
   }, 15_000);
 
-  it('scores the list for a day you pick, and that day carries into today\'s pick and POW PLANNER', async () => {
+  it('scores the list for a day you pick, Plan starts from that day, and Today stays today', async () => {
     render(<App />);
+    await openList();
     const picker = screen.getByRole('combobox', { name: /day to score/i });
     const options = within(picker).getAllByRole('option').map((option) => option.textContent);
     expect(options.slice(0, 2)).toEqual(['Today', 'Tomorrow']);
     expect(options).toHaveLength(14);
-    expect(screen.getByRole('button', { name: "See today's pick" })).toBeInTheDocument();
 
     await user().selectOptions(picker, within(picker).getAllByRole('option')[1]!);
     expect(screen.getByText(/score out of 10 for tomorrow/i)).toBeInTheDocument();
@@ -170,12 +184,16 @@ describe('the home screen', () => {
     await waitFor(() => expect(within(list).getAllByLabelText(/^Score for tomorrow: \d+\.\d out of 10$/).length).toBeGreaterThan(0), {
       timeout: 12_000,
     });
-    await user().click(screen.getByRole('button', { name: "See tomorrow's pick" }));
-    expect(screen.getByText(/^TOMORROW · from Denver$/i)).toBeInTheDocument();
+
+    await openTab('Today');
+    expect(screen.getByText(/^TODAY · from Denver$/i)).toBeInTheDocument();
+    await openTab('Plan');
+    expect(onScreen().getByRole('button', { name: /^Tomorrow/ })).toHaveAttribute('aria-pressed', 'true');
   }, 20_000);
 
   it('lists every mountain alphabetically, and a row opens its profile — no ranking', async () => {
     render(<App />);
+    await openList();
     const list = screen.getByRole('list', { name: /\d+ mountains, alphabetical/i });
     const names = within(list)
       .getAllByRole('button')
@@ -192,13 +210,15 @@ describe('the home screen', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: /parking/i })).toBeInTheDocument(), { timeout: 12_000 });
     // Facts, not a verdict: no score anywhere on the profile.
     expect(screen.queryByText(/out of 10/i)).not.toBeInTheDocument();
+    expect(tabButton('Mountains')).toHaveAttribute('aria-current', 'page');
 
     await user().click(screen.getByRole('button', { name: /back to start/i }));
-    await waitFor(() => expect(window.location.hash).toBe(''));
+    await waitFor(() => expect(window.location.hash).toBe('#/list'));
   }, 15_000);
 
   it("puts today's score out of 10 on every reachable mountain's card, still in A–Z order", async () => {
     render(<App />);
+    await openList();
     const list = screen.getByRole('list', { name: /\d+ mountains, alphabetical/i });
     const copper = within(list).getByRole('button', { name: /^Copper Mountain/ });
     await waitFor(() => expect(copper.querySelector('.mountainlist-score .numeral')?.textContent).toMatch(/^\d+\.\d$/), {
@@ -213,6 +233,7 @@ describe('the home screen', () => {
 
   it('narrows the list by name and by pass', async () => {
     render(<App />);
+    await openList();
     await user().type(screen.getByRole('searchbox', { name: /search mountains/i }), 'wolf');
     const list = screen.getByRole('list', { name: /1 of \d+ mountains/i });
     expect(within(list).getAllByRole('button')).toHaveLength(1);
@@ -248,6 +269,7 @@ describe('the home screen', () => {
 
   it("a profile's Today's call opens the engine's day for it, and the two link back without looping", async () => {
     render(<App />);
+    await openList();
     await user().click(screen.getByRole('button', { name: /^Copper Mountain/ }));
     await user().click(screen.getByRole('button', { name: /^Today's call/ }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('COPPER'), {
@@ -258,21 +280,27 @@ describe('the home screen', () => {
     await user().click(screen.getByRole('button', { name: /full copper mountain profile/i }));
     await waitFor(() => expect(window.location.hash).toBe('#/profile/copper'));
     await user().click(screen.getByRole('button', { name: /back to start/i }));
-    await waitFor(() => expect(window.location.hash).toBe(''));
+    await waitFor(() => expect(window.location.hash).toBe('#/list'));
   }, 20_000);
 
-  it('switching back to the list tab pops history instead of stacking tabs', async () => {
+  it('a tab remembers where you left it, and tapping the tab you are on goes to its first screen', async () => {
     render(<App />);
-    await user().click(screen.getByRole('button', { name: 'Map' }));
-    await user().click(screen.getByRole('button', { name: 'List' }));
-    await waitFor(() => expect(window.location.hash).toBe(''));
-    // The list is where the app opens: nothing further back to go to.
+    await openSetup();
+    await user().click(showMe());
+    await waitFor(() => expect(picksList()).toBeInTheDocument(), { timeout: 12_000 });
+    await openList();
+    expect(window.location.hash).toBe('#/list');
+    await openTab('Plan');
+    await waitFor(() => expect(window.location.hash).toBe('#/picks'));
+    await openTab('Plan');
+    await waitFor(() => expect(window.location.hash).toBe('#/setup'));
+    // A tab's first screen has nowhere further back to go.
     expect(screen.queryByRole('button', { name: /back to start/i })).not.toBeInTheDocument();
-  });
+  }, 20_000);
 
   it('the map\'s "full day plan" lands on the same mountain screen', async () => {
     render(<App />);
-    await user().click(screen.getByRole('button', { name: 'Map' }));
+    await openTab('Snow');
     await user().click(screen.getByRole('button', { name: /^Keystone\. Tap to view/i }));
     await user().click(screen.getByRole('button', { name: /full day plan for keystone/i }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('KEYSTONE'), {
@@ -281,30 +309,29 @@ describe('the home screen', () => {
     expect(window.location.hash).toBe('#/mountain/keystone');
   }, 15_000);
 
-  it('the logo in every header goes to every mountain, as a list', async () => {
+  it("the logo in every header goes to Today's pick", async () => {
     render(<App />);
     await tapShowMe();
     await user().click(within(picksList()).getAllByRole('button')[0]!);
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument(), { timeout: 12_000 });
-    await user().click(screen.getByRole('button', { name: /POW NOW home/i }));
+    await user().click(screen.getByRole('button', { name: /POW NOW: today's pick/i }));
     await waitFor(() => expect(window.location.hash).toBe(''));
-    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    expect(tabButton('Today')).toHaveAttribute('aria-current', 'page');
   }, 20_000);
 
-  it('POW PLANNER goes to the Your ride step: where from, which day, how you ride', async () => {
+  it('Plan opens on the Your ride step: where from, which day, how you ride', async () => {
     render(<App />);
     await openSetup();
     expect(screen.getByText('YOUR RIDE')).toBeInTheDocument();
     expect(screen.getByLabelText(/starting from/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Today/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(onScreen().getByRole('button', { name: /^Today/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: /how you ride/i })).toBeInTheDocument();
     // The settings are the screen here — no collapsed toggle to find first.
     expect(screen.getByText('Passes you hold')).toBeInTheDocument();
     expect(screen.getByRole('slider', { name: /sleep or send/i })).toBeInTheDocument();
     expect(showMe()).toBeInTheDocument();
-    // Its back arrow returns to the tab it came from.
-    await user().click(screen.getByRole('button', { name: /back to start/i }));
-    await waitFor(() => expect(window.location.hash).toBe(''));
+    // It is Plan's first screen: no back arrow, the nav is the way out.
+    expect(screen.queryByRole('button', { name: /back to start/i })).not.toBeInTheDocument();
   });
 
   it('then ranks every reachable mountain as a card, winner first, and opens the one you tap', async () => {
@@ -701,7 +728,7 @@ describe('navigation history', () => {
   it('puts each screen in the URL, so the phone Back gesture retraces the flow instead of leaving', async () => {
     render(<App />);
     expect(window.location.hash).toBe('');
-    await user().click(rankButton());
+    await openSetup();
     expect(window.location.hash).toBe('#/setup');
     await user().click(showMe());
     expect(window.location.hash).toBe('#/picks');
@@ -715,7 +742,7 @@ describe('navigation history', () => {
       window.history.back();
     });
     await waitFor(() => expect(window.location.hash).toBe(''));
-    expect(screen.getByRole('list', { name: /\d+ mountains, alphabetical/i })).toBeInTheDocument();
+    expect(seeWhy()).toBeInTheDocument();
   });
 
   it('the in-app back arrow pops history rather than piling up entries', async () => {
@@ -751,22 +778,31 @@ describe('navigation history', () => {
     await waitFor(() => expect(picksList()).toBeInTheDocument(), { timeout: 12_000 });
   }, 20_000);
 
-  it('treats an unknown hash, and the old list link, as home: every mountain', () => {
+  it('treats an unknown hash as Today, and keeps old links working', () => {
     window.history.replaceState(null, '', '/#/nonsense');
     const first = render(<App />);
-    expect(screen.getByRole('list', { name: /\d+ mountains, alphabetical/i })).toBeInTheDocument();
+    expect(seeWhy()).toBeInTheDocument();
     first.unmount();
     window.history.replaceState(null, '', '/#/list');
-    render(<App />);
+    const second = render(<App />);
     expect(screen.getByRole('list', { name: /\d+ mountains, alphabetical/i })).toBeInTheDocument();
+    expect(tabButton('Mountains')).toHaveAttribute('aria-current', 'page');
+    second.unmount();
+    window.history.replaceState(null, '', '/#/map');
+    const third = render(<App />);
+    expect(tabButton('Snow')).toHaveAttribute('aria-current', 'page');
+    third.unmount();
+    window.history.replaceState(null, '', '/#/plan');
+    render(<App />);
+    expect(showMe()).toBeInTheDocument();
   });
 
-  it('returns to every mountain from a deep link to today without leaving the app', async () => {
+  it('reaches every mountain from a deep link to today without leaving the app', async () => {
     window.history.replaceState(null, '', '/#/today');
     render(<App />);
-    await user().click(allMountains());
+    await openList();
     expect(screen.getByRole('list', { name: /\d+ mountains, alphabetical/i })).toBeInTheDocument();
-    expect(window.location.hash).toBe('');
+    expect(window.location.hash).toBe('#/list');
   });
 });
 

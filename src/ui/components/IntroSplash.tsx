@@ -3,13 +3,12 @@ import { useReducedMotion } from '@/ui/hooks/useReducedMotion';
 import { Wordmark } from './Wordmark';
 
 /**
- * How long the name holds before it fades. The first time someone opens POW
- * NOW it gets a real pause, to meet the name and the promise under it. After
- * that it is a short beat, long enough to read, short enough not to stand
- * between a regular and the forecast they opened the app for.
+ * How long the name holds before it fades, the first time someone opens POW
+ * NOW: a real pause, to meet the name and the promise under it. After that
+ * there is no intro at all; someone opening the app at 5:30 AM came for the
+ * call, and every second of a splash is a second of the five they have.
  */
 export const INTRO_FIRST_HOLD_MS = 2200;
-export const INTRO_HOLD_MS = 1200;
 /** Remembers that this browser has seen the intro once already. */
 export const INTRO_SEEN_STORAGE_KEY = 'pownow:intro-seen';
 /** Matches the `.intro.is-leaving` transition. */
@@ -26,21 +25,22 @@ const seenBefore = (): boolean => {
 
 /**
  * The launch screen: POW NOW and its promise, alone and centred, held on
- * every cold start (longer the very first time) and then faded away once. It sits over the app,
+ * the first ever open and then faded away once. It sits over the app,
  * which mounts and starts fetching underneath the whole time, so the hold
  * never adds to a slow load: the mountains and their forecasts are already
  * on their way when the name lifts. A tap anywhere skips it.
  */
 export function IntroSplash() {
   const reduced = useReducedMotion();
-  const [phase, setPhase] = useState<'hold' | 'leaving' | 'gone'>('hold');
-  const [hold] = useState(() => (seenBefore() ? INTRO_HOLD_MS : INTRO_FIRST_HOLD_MS));
+  // Read once, before the effect below marks it seen.
+  const [phase, setPhase] = useState<'hold' | 'leaving' | 'gone'>(() => (seenBefore() ? 'gone' : 'hold'));
+  const hold = INTRO_FIRST_HOLD_MS;
 
   useEffect(() => {
     try {
       window.localStorage.setItem(INTRO_SEEN_STORAGE_KEY, '1');
     } catch {
-      // Storage blocked (private mode): every open gets the short hold.
+      // Storage blocked (private mode): reads as seen, so there is no intro.
     }
   }, []);
 

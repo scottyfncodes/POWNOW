@@ -22,7 +22,7 @@ export interface HomeScreenProps {
   usingDemoData: boolean;
   /** SEE WHY: the pick's whole day on its own screen. */
   onOpenMountain: (mountainId: string) => void;
-  /** All mountains: the list, where the app opens. */
+  /** When nothing is open: the directory, with each mountain's opening day. */
   onBrowse: () => void;
 }
 
@@ -134,9 +134,6 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
                 <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span>
-          </button>
-          <button type="button" className="home-browse" onClick={onBrowse} aria-label="All mountains: every mountain and its snow forecast">
-            All mountains
           </button>
 
           {usingDemoData ? (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type Screen = 'today' | 'setup' | 'picks' | 'mountain' | 'profile' | 'list' | 'map' | 'later';
+export type Screen = 'today' | 'snow' | 'setup' | 'picks' | 'mountain' | 'profile' | 'list' | 'later';
 
 /** The screens that carry a mountain id in their URL. */
 const takesMountain = (screen: Screen): boolean => screen === 'mountain' || screen === 'profile';
@@ -12,12 +12,11 @@ export interface Route {
 }
 
 /**
- * Where the app opens: every mountain. Most people come to POW NOW to plan
- * ahead (which mountain this weekend, where the snow is going), so the root
- * URL is the list with each mountain's five-day forecast. Today's single
- * pick lives one tap away at `#/today`.
+ * Where the app opens: today's call. Whatever the hour, the first thing
+ * POW NOW says is where to ski, why, and what could ruin the day. Planning
+ * ahead, the snow picture and the directory are each one tab away.
  */
-const HOME: Route = { screen: 'list', mountainId: null };
+const HOME: Route = { screen: 'today', mountainId: null };
 
 /** Marks history entries this app pushed, so Back knows whether it may pop one. */
 const HISTORY_MARK = 'pownow';
@@ -28,14 +27,18 @@ export const routeFromHash = (hash: string): Route => {
   switch (head) {
     case '':
       return HOME;
-    case 'list':
-      return HOME;
     case 'today':
+    case 'list':
+    case 'snow':
     case 'setup':
     case 'picks':
-    case 'map':
     case 'later':
       return { screen: head, mountainId: null };
+    // Older links: the map is the Snow tab now, and Plan starts at Your ride.
+    case 'map':
+      return { screen: 'snow', mountainId: null };
+    case 'plan':
+      return { screen: 'setup', mountainId: null };
     case 'mountain':
     case 'profile':
       return param ? { screen: head, mountainId: param } : HOME;
