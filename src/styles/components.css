@@ -5637,3 +5637,11 @@
 .gettherepanel-road-scope {
   color: var(--ink-faint);
 }
+.gettherepanel-road-meta {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.gettherepanel-road-meta a {
+  color: inherit;
+}

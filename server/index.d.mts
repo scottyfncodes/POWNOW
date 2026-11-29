@@ -134,3 +134,17 @@ export interface ChainControlPoint {
 export const CALTRANS_DISTRICTS: number[];
 export function normalizeChainControl(record: unknown): ChainControlPoint | null;
 export function buildChainControls(districts?: number[]): Promise<{ points: ChainControlPoint[]; districts: { ok: number[]; failed: number[] }; sourceTimestamp: string } | null>;
+export interface UdotSegment {
+  id: number | null;
+  roadway: string;
+  route: string;
+  roadCondition: string | null;
+  weatherCondition: string | null;
+  restriction: string | null;
+  updated: string | null;
+  bounds: [number, number, number, number];
+}
+export function decodePolylinePoints(encoded: string): [number, number][];
+export function udotRouteOf(roadwayName: unknown): string | null;
+export function normalizeUdotSegment(record: unknown): UdotSegment | null;
+export function buildUdotRoadConditions(): Promise<{ segments: UdotSegment[]; sourceTimestamp: string } | null>;

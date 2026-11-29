@@ -275,6 +275,58 @@ describe('the traffic routes, end to end with Google stubbed', () => {
   });
 });
 
+describe('the UDOT road-conditions route', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  async function get(env: Record<string, string>, upstream: { status: number; body: unknown }) {
+    vi.resetModules();
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const fetchSpy = vi.fn(async (_url: string) => new Response(JSON.stringify(upstream.body), { status: upstream.status }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const { handleRequest } = await import('../../server/index.mjs');
+    const req = Object.assign(Readable.from([]), {
+      method: 'GET',
+      url: '/api/udot-road-conditions',
+      headers: { host: 'localhost' },
+      socket: { remoteAddress: '127.0.0.1' },
+    }) as unknown as IncomingMessage;
+    let status = 0;
+    let text = '';
+    const res = {
+      headersSent: false,
+      writeHead(code: number) {
+        status = code;
+        return res;
+      },
+      setHeader() {},
+      end(chunk?: string) {
+        text = chunk ?? '';
+      },
+    } as unknown as ServerResponse;
+    await handleRequest(req as never, res as never);
+    return { status, text, json: JSON.parse(text), fetchSpy };
+  }
+
+  it('answers 503 and calls nobody until a UDOT key is configured', async () => {
+    const { status, json, fetchSpy } = await get({ UDOT_API_KEY: '' }, { status: 200, body: [] });
+    expect(status).toBe(503);
+    expect(json.notConfigured).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('calls UDOT once with the key, and never repeats the key to the browser on failure', async () => {
+    const { status, text, fetchSpy } = await get({ UDOT_API_KEY: 'udot-test-key' }, { status: 500, body: {} });
+    expect(status).toBe(502);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0]![0])).toContain('key=udot-test-key');
+    expect(text).not.toContain('udot-test-key');
+  });
+});
+
 describe('buildSnotelReadings — many stations in one request, never mixed up', () => {
   afterEach(() => vi.unstubAllGlobals());
 

@@ -1,7 +1,8 @@
 import type { ProviderRegistry } from '@/providers/types';
 import { CaltransRoadProvider } from './caltransRoad';
 import { CotripRoadProvider } from './cotripRoad';
-import { RoadReportsProvider } from './roadReports';
+import { NOT_CONNECTED, RoadReportsProvider } from './roadReports';
+import { UdotRoadProvider } from './udotRoad';
 import { EstimateTrafficProvider } from './estimateTraffic';
 import { LiveTrafficProvider } from './googleRoutesTraffic';
 import { LiveMountainProvider } from './mountainStatus';
@@ -55,7 +56,7 @@ export interface LiveRegistryOptions {
  * |---|---|---|
  * | weather, alerts | always | (no fallback — these have no config knob) |
  * | traffic | always: the app's own route estimate (no network; CDOT road reports adjust it in `engine/inputs.ts`) | |
- * | roads | proxy set and `enableRoadConditions` (default true): each corridor's state agency (CDOT, Caltrans; `roadReports.ts`) | `unavailable` |
+ * | roads | proxy set and `enableRoadConditions` (default true): each corridor's state agency (CDOT, Caltrans, UDOT; `roadReports.ts`) | `unavailable` |
  * | snowpack | `trafficApiBaseUrl` set (SNOTEL via the proxy) | `unavailable` |
  * | mountain (operations) | the resort's own feed (via proxy), else Liftie | `unavailable` |
  * | mountain (crowds) | never — retired, see `mountainStatus.ts` | `unavailable` |
@@ -87,6 +88,7 @@ export function createLiveRegistry(options: LiveRegistryOptions = {}): ProviderR
         ? new RoadReportsProvider({
             cdot: new CotripRoadProvider({ apiBaseUrl: apiBaseUrl! }),
             caltrans: new CaltransRoadProvider({ apiBaseUrl: apiBaseUrl! }),
+            udot: new UdotRoadProvider({ apiBaseUrl: apiBaseUrl!, notConnected: NOT_CONNECTED.utah! }),
           })
         : new UnavailableRoadConditionProvider(),
     snowpack: hasProxy ? new SnotelSnowpackProvider({ apiBaseUrl: apiBaseUrl! }) : new UnavailableSnowpackProvider(),

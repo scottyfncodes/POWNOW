@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { at } from '@/domain/time';
 import { buildPlan } from '@/engine/plan';
@@ -35,7 +35,7 @@ describe('GetTherePanel — when there is no departure, it says why', () => {
   it('shows the road report as the agency\'s, apart from the drive times, and never calls a road clear or safe', () => {
     const plan = {
       ...buildPlan(testInputs({})),
-      roadReport: { agency: 'Caltrans', text: 'No chain controls are in effect at this time', condition: 'clear' as const, updatedAt: '2026-12-12T13:00:00Z', scope: 'Chain controls only. Closures are not included.' },
+      roadReport: { agency: 'Caltrans', text: 'No chain controls are in effect at this time', condition: 'clear' as const, updatedAt: '2026-12-12T13:00:00Z', scope: 'Chain controls only. Closures are not included.', checkedAt: null, sourceUrl: null, sourceName: null },
       roadReportNote: null,
     };
     render(<GetTherePanel plan={plan} />);
@@ -46,6 +46,22 @@ describe('GetTherePanel — when there is no departure, it says why', () => {
     expect(screen.getByText(/closures are not included/i)).toBeInTheDocument();
     const line = screen.getByText('Road report').parentElement!.textContent!;
     expect(line).not.toMatch(/\b(clear|safe|open|unobstructed|passable)\b/i);
+  });
+
+  it("says when the report was checked and links the agency's own page, without claiming to be the agency", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-12T13:12:00Z'));
+    const plan = {
+      ...buildPlan(testInputs({})),
+      roadReport: { agency: 'CDOT', text: 'Chain law in effect', condition: 'chains-required' as const, updatedAt: '2026-12-12T13:00:00Z', scope: null, checkedAt: '2026-12-12T13:08:00Z', sourceUrl: 'https://www.cotrip.org/', sourceName: 'COtrip' },
+      roadReportNote: null,
+    };
+    render(<GetTherePanel plan={plan} />);
+    vi.useRealTimers();
+    expect(screen.getByText(/Checked 4 min ago/)).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /COtrip/ });
+    expect(link).toHaveAttribute('href', 'https://www.cotrip.org/');
+    expect(link).toHaveAttribute('target', '_blank');
   });
 
   it('says why there is no road report, in the app\'s own words', () => {

@@ -4,18 +4,20 @@ import { type Availability, unavailable } from '@/domain/provenance';
 import type { ProviderContext, RoadConditionProvider } from '@/providers/types';
 import { CALTRANS_ROUTES } from './caltransRoad';
 import { CDOT_ROUTES } from './cotripRoad';
+import { UDOT_ROUTES } from './udotRoad';
 
 /**
  * Road reports, one state agency per corridor. Each corridor goes to the
  * agency that reports its roads, and only that one: CDOT for Colorado,
- * Caltrans for California. An agency that is down, slow or misbehaving makes
+ * Caltrans for California, UDOT for Utah. An agency that is down, slow or misbehaving makes
  * its own corridors unavailable and nothing else; a ranking never waits on, or
  * breaks for, a road feed (`engine/inputs.ts` treats unavailable as "no
  * report", which leaves the plain route estimate in place).
  *
- * Utah (UDOT) and New Mexico are not connected: their terms for public use
- * are not confirmed, and the absence of published restrictions is not taken
- * as permission. Those corridors say so instead of reporting anything.
+ * UDOT needs a registered Developer API key on the server; until one is set,
+ * Utah corridors say they are not connected. New Mexico has no published API
+ * (docs/data-sources-and-permissions.md), so its corridors say the same. A
+ * missing report is never read as good roads.
  */
 export const NOT_CONNECTED: Record<string, string> = {
   utah: 'Utah road reports (UDOT) are not connected yet.',
@@ -33,6 +35,7 @@ const STATE_OF_REGION: Record<string, string> = {
 export interface RoadSources {
   cdot?: RoadConditionProvider;
   caltrans?: RoadConditionProvider;
+  udot?: RoadConditionProvider;
 }
 
 export class RoadReportsProvider implements RoadConditionProvider {
@@ -54,6 +57,7 @@ export class RoadReportsProvider implements RoadConditionProvider {
   private sourceFor(corridorId: string): RoadConditionProvider | string {
     if (CDOT_ROUTES[corridorId]) return this.sources.cdot ?? 'Colorado road reports (CDOT) are switched off.';
     if (CALTRANS_ROUTES[corridorId]) return this.sources.caltrans ?? 'California road reports (Caltrans) are switched off.';
+    if (UDOT_ROUTES[corridorId]) return this.sources.udot ?? NOT_CONNECTED.utah!;
     const state = STATE_OF_REGION[CORRIDOR_REGION[corridorId] ?? ''] ?? '';
     return NOT_CONNECTED[state] ?? `No state road report covers ${corridorFor(corridorId).name}.`;
   }

@@ -141,6 +141,8 @@ export class CaltransRoadProvider implements RoadConditionProvider {
         summary,
         // ROAD CLOSED points are not read (see above), so this report can never say a road is open.
         scope: 'Chain controls only. Closures are not included.',
+        sourceUrl: 'https://quickmap.dot.ca.gov/',
+        sourceName: 'Caltrans QuickMap',
       },
       {
         source: 'live',

@@ -713,9 +713,10 @@ Draft inquiries to the agencies: [`docs/agency-inquiries.md`](docs/agency-inquir
   Denver looking at Mammoth sees Mammoth's lift times as if they were
   Denver's — no manual city routes across zones, so the ranked paths never
   mix them.
-- **Live road status is Colorado-only.** CDOT is the only road feed wired
-  up; Utah (UDOT), New Mexico and California (Caltrans) corridors report
-  road status as unavailable, by name, rather than clear.
+- **Live road status covers Colorado (CDOT), California (Caltrans chain
+  controls) and, once `UDOT_API_KEY` is set, Utah (UDOT).** New Mexico has no
+  published API, so its corridors say "not connected yet", never clear. See
+  `docs/data-sources-and-permissions.md`.
 - **Live snowpack and lift status are Colorado-only for now.** No SNOTEL
   station or Liftie id is recorded yet for the Utah, New Mexico or
   California mountains (or the newer Colorado ones), so those panels say

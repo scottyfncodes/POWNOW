@@ -38,6 +38,10 @@ export interface RoadStatus {
   summary?: string | null;
   /** What the report does not cover, said beside it: e.g. Caltrans chain controls say nothing about closures. */
   scope?: string | null;
+  /** The agency's own public page for this information, linked beside the report. */
+  sourceUrl?: string;
+  /** That page's own name, used as the link text: "COtrip", "Caltrans QuickMap", "UDOT Traffic". */
+  sourceName?: string;
 }
 
 /**
