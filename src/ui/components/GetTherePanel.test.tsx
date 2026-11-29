@@ -33,12 +33,19 @@ describe('GetTherePanel — when there is no departure, it says why', () => {
   });
 
   it('shows the road report as the agency\'s, apart from the drive times, and never calls a road clear or safe', () => {
-    const plan = { ...buildPlan(testInputs({})), roadReport: { agency: 'Caltrans', text: 'No chain controls are in effect at this time', condition: 'clear' as const, updatedAt: '2026-12-12T13:00:00Z' }, roadReportNote: null };
+    const plan = {
+      ...buildPlan(testInputs({})),
+      roadReport: { agency: 'Caltrans', text: 'No chain controls are in effect at this time', condition: 'clear' as const, updatedAt: '2026-12-12T13:00:00Z', scope: 'Chain controls only. Closures are not included.' },
+      roadReportNote: null,
+    };
     render(<GetTherePanel plan={plan} />);
     expect(screen.getByText('Road report')).toBeInTheDocument();
     expect(screen.getByText('Caltrans:')).toBeInTheDocument();
     expect(screen.getByText(/no chain controls are in effect/i)).toBeInTheDocument();
-    expect(screen.queryByText(/\b(clear|safe)\b/i)).not.toBeInTheDocument();
+    // No chain controls is not an open road: the line says what it leaves out.
+    expect(screen.getByText(/closures are not included/i)).toBeInTheDocument();
+    const line = screen.getByText('Road report').parentElement!.textContent!;
+    expect(line).not.toMatch(/\b(clear|safe|open|unobstructed|passable)\b/i);
   });
 
   it('says why there is no road report, in the app\'s own words', () => {

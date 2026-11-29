@@ -36,6 +36,8 @@ export interface RoadStatus {
   reported?: boolean;
   /** The agency's own words for the governing report, when it publishes some (Caltrans does). */
   summary?: string | null;
+  /** What the report does not cover, said beside it: e.g. Caltrans chain controls say nothing about closures. */
+  scope?: string | null;
 }
 
 /**

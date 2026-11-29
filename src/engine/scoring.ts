@@ -515,7 +515,8 @@ function roadsFactor(inputs: DayInputs): RawFactor {
   const incidents = outbound.incidents.length + (inputs.inbound.status === 'ok' ? inputs.inbound.data.incidents.length : 0);
   return {
     value: clamp(value - incidents * 5, 0, 100),
-    note: outboundCondition === 'clear' ? 'Roads clear.' : `Roads: ${outboundCondition.replace('-', ' ')}.`,
+    // Only the demo traffic model infers a surface: say so, and never call a road clear on its say-so.
+    note: outboundCondition === 'clear' ? 'No road trouble in the traffic model.' : `Traffic model: ${outboundCondition.replace('-', ' ')} roads.`,
   };
 }
 

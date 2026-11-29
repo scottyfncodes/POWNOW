@@ -100,6 +100,7 @@ function RoadReportLine({ plan }: { plan: SkiDayPlan }) {
       {plan.roadReport ? (
         <span>
           <strong>{plan.roadReport.agency}:</strong> {plan.roadReport.text}.
+          {plan.roadReport.scope && <span className="gettherepanel-road-scope"> {plan.roadReport.scope}</span>}
         </span>
       ) : (
         <span>{plan.roadReportNote}</span>

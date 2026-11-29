@@ -74,6 +74,7 @@ describe('Caltrans chain controls, as a road report', () => {
     const text = describeRoadReport(result.data);
     expect(text).toBe('No chain controls are in effect at this time');
     expect(text).not.toMatch(/clear|safe|dry/i);
+    expect(result.data.scope).toBe('Chain controls only. Closures are not included.');
   });
 
   it('never reads a seasonal pass gate beyond the ski area as a closure of the approach', async () => {
