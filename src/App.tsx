@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_PREFERENCES } from '@/config/weights';
 import { resolveEnvironment } from '@/config/env';
 import { MOUNTAINS } from '@/data/mountains';
+import { liftsOpenLabel, type OperationsReport, runsOpenLabel } from '@/domain/conditions';
 import type { DateKey } from '@/domain/dates';
 import { at } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
@@ -20,7 +21,7 @@ import { BottomNav, type Tab } from '@/ui/components/BottomNav';
 import { HomeScreen } from '@/ui/screens/HomeScreen';
 import { LaterScreen } from '@/ui/screens/LaterScreen';
 import type { ListScore, ListScores, ListSnow } from '@/ui/components/MountainList';
-import { dayName, ListScreen } from '@/ui/screens/ListScreen';
+import { ListScreen } from '@/ui/screens/ListScreen';
 import { MountainScreen } from '@/ui/screens/MountainScreen';
 import { PicksScreen } from '@/ui/screens/PicksScreen';
 import { ProfileScreen } from '@/ui/screens/ProfileScreen';
@@ -62,6 +63,13 @@ const TAB_OF: Partial<Record<Screen, Tab>> = {
   later: 'plan',
   list: 'mountains',
 };
+
+/** "12 of 24 lifts · 40 of 147 runs open", or just lifts when that's all the report counts; nothing without a report. */
+function openLine(ops: OperationsReport | null): string | null {
+  if (!ops) return null;
+  const runs = runsOpenLabel(ops);
+  return runs ? `${liftsOpenLabel(ops)} · ${runs} open` : `${liftsOpenLabel(ops)} open`;
+}
 
 const TAB_ROOTS: Record<Tab, Route> = {
   today: { screen: 'today', mountainId: null },
@@ -112,8 +120,8 @@ export default function App({ registry: injected }: AppProps = {}) {
 
   // A day chosen yesterday and left in the tab is today's problem now.
   const date = chosenDate < clock.today ? clock.today : chosenDate;
-  // Today is always today; the day picked in Plan or Mountains never leaks into it.
-  const planDate = tab === 'today' ? clock.today : date;
+  // Plan owns the day. Everywhere else (Today, Snow, Mountains) is today.
+  const planDate = tab === 'plan' ? date : clock.today;
   const isToday = planDate === clock.today;
 
   // Home leads with the answer, so it runs the same call the picks, the
@@ -160,12 +168,12 @@ export default function App({ registry: injected }: AppProps = {}) {
     if (plans.status === 'ready') {
       const byId: Record<string, ListScore> = {};
       for (const plan of plans.data.all) {
-        byId[plan.mountain.id] = { score: plan.score.score, offSeason: Boolean(plan.offSeasonMessage) };
+        byId[plan.mountain.id] = { score: plan.score.score, offSeason: Boolean(plan.offSeasonMessage), open: openLine(plan.operations) };
       }
-      return { status: 'ready', byId, originName: origin.shortName, dayName: dayName(planDate, clock.today) };
+      return { status: 'ready', byId, originName: origin.shortName };
     }
     return plans.status === 'error' ? { status: 'error' } : { status: 'loading' };
-  }, [plans, origin.shortName, planDate, clock.today]);
+  }, [plans, origin.shortName]);
 
   const goBackTo = (target: Route) => navigate(target.screen, target.mountainId);
 
@@ -298,9 +306,7 @@ export default function App({ registry: injected }: AppProps = {}) {
       default:
         return (
           <ListScreen
-            date={date}
-            today={clock.today}
-            onDateChange={setChosenDate}
+            myPasses={settings.passes ?? []}
             usingDemoData={registry.usingDemoData}
             scores={listScores}
             snow={snow}
