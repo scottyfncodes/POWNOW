@@ -700,12 +700,27 @@ function isoDateDaysAgo(days) {
   return d.toISOString().slice(0, 10);
 }
 
+/** At most this many stations in one batch: one AWDB request, a bounded response. */
+export const SNOTEL_BATCH_MAX = 60;
+
 async function buildSnotelReading(triplet, days) {
+  const readings = await buildSnotelReadings([triplet], days);
+  return readings.get(triplet) ?? null;
+}
+
+/**
+ * Several stations in one AWDB request each for data and metadata (both take
+ * comma-separated triplets). Returns a reading per triplet, or `null` for a
+ * station AWDB sent nothing usable for; never a reading borrowed from
+ * another station.
+ */
+export async function buildSnotelReadings(triplets, days) {
+  const list = triplets.map(encodeURIComponent).join(',');
   const dataUrl =
-    `${SNOTEL_ENDPOINT}/data?stationTriplets=${encodeURIComponent(triplet)}` +
+    `${SNOTEL_ENDPOINT}/data?stationTriplets=${list}` +
     `&elements=SNWD,WTEQ&duration=DAILY&beginDate=${isoDateDaysAgo(days)}&endDate=${isoDateDaysAgo(-1)}` +
     `&returnFlags=false&returnOriginalValues=false`;
-  const metaUrl = `${SNOTEL_ENDPOINT}/stations?stationTriplets=${encodeURIComponent(triplet)}`;
+  const metaUrl = `${SNOTEL_ENDPOINT}/stations?stationTriplets=${list}`;
 
   const [dataResponse, metaResponse] = await Promise.all([
     fetchWithTimeout(dataUrl, { headers: { Accept: 'application/json' } }, REQUEST_TIMEOUT_MS),
@@ -715,7 +730,21 @@ async function buildSnotelReading(triplet, days) {
   const data = await dataResponse.json();
   const meta = metaResponse.ok ? await metaResponse.json() : null;
 
-  const station = Array.isArray(data) ? data.find((s) => s?.stationTriplet === triplet) ?? data[0] : null;
+  const out = new Map();
+  for (const triplet of triplets) {
+    // A single-station answer may omit the triplet; a batch must match it exactly.
+    const station = Array.isArray(data)
+      ? (data.find((s) => s?.stationTriplet === triplet) ?? (triplets.length === 1 ? data[0] : null))
+      : null;
+    const metaStation = Array.isArray(meta)
+      ? (meta.find((s) => s?.stationTriplet === triplet) ?? (triplets.length === 1 ? meta[0] : null))
+      : null;
+    out.set(triplet, snotelReadingFrom(triplet, station, metaStation));
+  }
+  return out;
+}
+
+function snotelReadingFrom(triplet, station, metaStation) {
   if (!station || !Array.isArray(station.data)) return null;
 
   const byDate = new Map();
@@ -737,7 +766,6 @@ async function buildSnotelReading(triplet, days) {
   const series = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
   if (series.length === 0) return null;
 
-  const metaStation = Array.isArray(meta) ? meta.find((s) => s?.stationTriplet === triplet) ?? meta[0] : null;
   return {
     stationId: triplet,
     stationName: pickString(metaStation, ['name']) ?? null,
@@ -1373,6 +1401,29 @@ async function handle(req, res) {
       return;
     }
     sendJson(req, res, 200, events, cdnCache(Math.round(ROAD_CACHE_TTL_MS / 1000)));
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/snotel' && url.searchParams.has('stations')) {
+    const days = Math.min(14, Math.max(2, Number(url.searchParams.get('days') ?? 8)));
+    const stations = [...new Set((url.searchParams.get('stations') ?? '').split(',').filter(Boolean))].sort();
+    if (stations.length === 0 || stations.length > SNOTEL_BATCH_MAX || !stations.every(isTriplet)) {
+      sendJson(req, res, 400, {
+        error: `stations must be 1 to ${SNOTEL_BATCH_MAX} comma-separated SNOTEL triplets like "842:CO:SNTL".`,
+      });
+      return;
+    }
+    let readings;
+    try {
+      // Sorted and de-duplicated above, so the same set of stations shares one cache entry.
+      readings = await cachedOrCompute(`snotel-batch:${stations.join(',')}:${days}`, SNOTEL_CACHE_TTL_MS, async () =>
+        Object.fromEntries(await buildSnotelReadings(stations, days)),
+      );
+    } catch (error) {
+      sendJson(req, res, 502, { error: error instanceof Error ? error.message : 'SNOTEL request failed.' });
+      return;
+    }
+    sendJson(req, res, 200, { readings }, cdnCache(Math.round(SNOTEL_CACHE_TTL_MS / 1000)));
     return;
   }
 

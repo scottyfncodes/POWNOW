@@ -21,11 +21,11 @@ import { HomeScreen } from '@/ui/screens/HomeScreen';
 import { LaterScreen } from '@/ui/screens/LaterScreen';
 import type { ListScore, ListScores, ListSnow } from '@/ui/components/MountainList';
 import { dayName, ListScreen } from '@/ui/screens/ListScreen';
-import { MapScreen } from '@/ui/screens/MapScreen';
 import { MountainScreen } from '@/ui/screens/MountainScreen';
 import { PicksScreen } from '@/ui/screens/PicksScreen';
 import { ProfileScreen } from '@/ui/screens/ProfileScreen';
 import { SetupScreen } from '@/ui/screens/SetupScreen';
+import { SnowScreen } from '@/ui/screens/SnowScreen';
 
 /**
  * POW NOW.
@@ -261,7 +261,7 @@ export default function App({ registry: injected }: AppProps = {}) {
         );
       case 'snow':
         return (
-          <MapScreen
+          <SnowScreen
             registry={registry}
             snow={snow}
             clock={clock}

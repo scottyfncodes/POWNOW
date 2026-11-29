@@ -165,3 +165,51 @@ describe('SnotelSnowpackProvider — fails safe', () => {
     }
   });
 });
+
+describe('SnotelSnowpackProvider — every station in one call', () => {
+  const breck = testMountain({ id: 'breckenridge', name: 'Breckenridge', coordinates: { lat: 39.48, lon: -106.07 } });
+  const nowhere = testMountain({ id: 'no-station-mtn', name: 'Nowhere' });
+  const breckTriplet = snotelStationFor('breckenridge')!.triplet;
+
+  it('asks the proxy once, gives each mountain its own station, and leaves out mountains with none', async () => {
+    const fetchSpy = respond({
+      readings: {
+        '842:CO:SNTL': proxyReading(),
+        [breckTriplet]: proxyReading({ stationId: breckTriplet, stationName: snotelStationFor('breckenridge')!.expectedName }),
+      },
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const result = await provider().getSnowpacks([vail, breck, nowhere], context);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String((fetchSpy.mock.calls[0] as unknown[])[0])).toMatch(/\/api\/snotel\?stations=.*&days=8$/);
+    expect(result.vail?.status === 'ok' && result.vail.data.depthChange24hIn).toBe(8);
+    expect(result.breckenridge?.status).toBe('ok');
+    expect(result['no-station-mtn']).toBeUndefined();
+  });
+
+  it('holds each reading to the single-station checks: the wrong station or a stale one is unavailable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      respond({
+        readings: {
+          '842:CO:SNTL': proxyReading({ stationName: 'Somewhere Else' }),
+          [breckTriplet]: proxyReading({
+            stationId: breckTriplet,
+            stationName: snotelStationFor('breckenridge')!.expectedName,
+            series: [{ date: '2026-01-10', snowDepthIn: 40, sweIn: 10 }],
+          }),
+        },
+      }),
+    );
+    const result = await provider().getSnowpacks([vail, breck], context);
+    expect(result.vail?.status).toBe('unavailable');
+    expect(result.breckenridge?.status).toBe('unavailable');
+  });
+
+  it('makes every mountain unavailable when the batch fails, never zero', async () => {
+    vi.stubGlobal('fetch', respond({ error: 'down' }, 502));
+    const result = await provider().getSnowpacks([vail, breck], context);
+    expect(result.vail?.status).toBe('unavailable');
+    expect(result.breckenridge?.status).toBe('unavailable');
+  });
+});

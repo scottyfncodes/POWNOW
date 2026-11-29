@@ -35,21 +35,21 @@ fix competes everything within 300 miles.
 
 ## The flow
 
-POW NOW opens with its name for a beat, then lands on **All mountains**: every
-mountain A to Z with its next five days of snow, because most people come here
-to plan ahead. The map is one tab over, **POW PLANNER** ranks them for a day you
-pick, and **See today's pick** opens today's answer: the mountain, the verdict
-and score, and the three facts behind it (snow, lifts, the drive), with **SEE
-WHY** opening that mountain's whole day. Where the data comes from is behind
-**Sources** on that screen. On every other screen the logo in the header goes
-back to All mountains.
+POW NOW opens on **Today**, whatever the hour: the mountain to ski, the
+verdict and score, the three facts behind it (snow, lifts, the drive), and,
+when something could ruin the day, a **Watch out** line with its source.
+**SEE WHY** opens that mountain's whole day. Four destinations sit in the
+bottom nav:
 
 | | Path | What you get |
 |---|---|---|
-| **Today's pick** | See today's pick → SEE WHY | The engine's winner for today, straight from the home screen. |
-| **Map** | The list's Map tab → a mountain → its day | Every mountain at its true coordinates, the engine's current pick marked BEST NOW, the real driven road when traffic is live. |
-| **List** | Where the app opens → a mountain → its profile | Every mountain by name, A to Z, with its five-day snow. |
-| **POW PLANNER** | Your ride → your mountains → one mountain's day | Say where you're starting, which day and how you ride; every reachable mountain comes back ranked as a card, winner first. |
+| **Today** | Where the app opens → SEE WHY | The engine's winner for today and what could ruin it. Always today, whatever day Plan is set to. |
+| **Snow** | Fallen · Falling · Coming, as a list or a map | Where the snow fell in the last 24 hours, where it is falling now, where it is coming, ranked across every mountain. Each number says whether a SNOTEL station measured it or the weather model estimated or forecast it. |
+| **Plan** | Your ride → your mountains → one mountain's day | Say where you're starting, which day and how you ride; every reachable mountain comes back ranked as a card, winner first. |
+| **Mountains** | The directory → a mountain → its profile | Every mountain by name, A to Z, with its score and five-day snow. |
+
+Each tab remembers where you left it. The logo in every header goes back to
+Today.
 
 Every path lands on the same mountain screen — the verdict card, parking, the
 route, the trail map, the snow clock, the timeline, when to leave and when to
