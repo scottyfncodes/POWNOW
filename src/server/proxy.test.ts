@@ -159,6 +159,7 @@ describe('publicRoutesFailure: what a browser is told', () => {
       status: 403,
       googleStatus: 'PERMISSION_DENIED',
       reason: 'BILLING_DISABLED',
+      circuitOpen: false,
     });
     expect(body.error).toMatch(/billing/i);
     expect(JSON.stringify(body)).not.toContain('123456789012');
@@ -231,54 +232,46 @@ describe('the traffic routes, end to end with Google stubbed', () => {
     return { status, json: JSON.parse(text) };
   }
 
+  /** One route-direction, for a day far enough ahead that every departure is sampled. */
   const curveBody = {
-    origin: { lat: 39.7392, lon: -104.9903 },
-    destination: { lat: 39.4817, lon: -106.1614 },
-    direction: 'outbound',
     date: '2099-01-17',
+    routes: [{ origin: { lat: 39.7392, lon: -104.9903 }, destination: { lat: 39.5022, lon: -106.1497 }, direction: 'outbound' }],
   };
 
-  it('answers a blocked key with a 502 that names the reason, logs it once, and leaks nothing', async () => {
+  it('answers a blocked key with a 502 that names the reason, logs it, and leaks nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { handleRequest } = await routerWithGoogle(
       403,
       googleError(403, 'PERMISSION_DENIED', 'API_KEY_SERVICE_BLOCKED', 'Requests to this API routes.googleapis.com are blocked. key test-key-not-a-real-one'),
     );
-    const { status, json } = await call(handleRequest, '/api/travel-curve', curveBody);
+    const { status, json } = await call(handleRequest, '/api/travel-curves', curveBody);
     expect(status).toBe(502);
     expect(json.upstream).toMatchObject({ kind: 'key_restricted', status: 403, reason: 'API_KEY_SERVICE_BLOCKED' });
-    expect(json.samples).toBeUndefined();
+    expect(json.curves).toBeUndefined();
     expect(JSON.stringify(json)).not.toContain('test-key-not-a-real-one');
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]?.[0])).toContain('API_KEY_SERVICE_BLOCKED');
-    expect(String(warn.mock.calls[0]?.[0])).not.toContain('test-key-not-a-real-one');
-  });
-
-  it('does the same for the single-call route preview', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { handleRequest } = await routerWithGoogle(403, googleError(403, 'PERMISSION_DENIED', 'BILLING_DISABLED', 'x'));
-    const { status, json } = await call(handleRequest, '/api/route-preview', curveBody);
-    expect(status).toBe(502);
-    expect(json.upstream.kind).toBe('billing_disabled');
+    const logged = warn.mock.calls.map((args) => String(args[0]));
+    expect(logged.some((line) => line.includes('API_KEY_SERVICE_BLOCKED'))).toBe(true);
+    expect(logged.some((line) => line.includes('test-key-not-a-real-one'))).toBe(false);
   });
 
   it('still returns a real curve, built only from what Google reported', async () => {
     const { handleRequest, fetchSpy } = await routerWithGoogle(200, { routes: [{ duration: '5400s', distanceMeters: 120_000 }] });
-    const { status, json } = await call(handleRequest, '/api/travel-curve', curveBody);
+    const { status, json } = await call(handleRequest, '/api/travel-curves', curveBody);
     expect(status).toBe(200);
-    expect(json.samples).toHaveLength(9);
-    expect(json.samples[0]).toEqual({ departure: 240, durationMinutes: 90, congestion: 0 });
-    expect(json.distanceMiles).toBeCloseTo(74.6, 1);
+    expect(json.curves).toHaveLength(1);
+    expect(json.curves[0].samples).toHaveLength(9);
+    expect(json.curves[0].samples[0]).toEqual({ departure: 240, durationMinutes: 90, congestion: 0 });
+    expect(json.curves[0].distanceMiles).toBeCloseTo(74.6, 1);
     expect(fetchSpy).toHaveBeenCalledTimes(9);
   });
 
   it('reports a 200 with no route as no_route, not as a fabricated time', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { handleRequest } = await routerWithGoogle(200, {});
-    const { status, json } = await call(handleRequest, '/api/travel-curve', curveBody);
+    const { status, json } = await call(handleRequest, '/api/travel-curves', curveBody);
     expect(status).toBe(502);
     expect(json.upstream.kind).toBe('no_route');
-    expect(json.samples).toBeUndefined();
+    expect(json.curves).toBeUndefined();
   });
 });
 

@@ -1,5 +1,4 @@
 import { type ReactNode, useMemo, useState } from 'react';
-import { resolveEnvironment } from '@/config/env';
 import { DEFAULT_PREFERENCES, type RiderPreferences } from '@/config/weights';
 import { MOUNTAINS, findMountain } from '@/data/mountains';
 import { mountainProfileFor } from '@/data/mountainProfiles';
@@ -10,7 +9,7 @@ import { makeContext } from '@/engine/inputs';
 import { recommend } from '@/engine/plan';
 import { resolveAccessRoutes } from '@/engine/routing';
 import { travelAt } from '@/engine/travel';
-import { describeRoutePreviewFailure, fetchRoutePreview } from '@/providers/live/routePreview';
+import { MAP_TRAFFIC_REASON, withoutLiveTraffic } from '@/providers/live/unavailable';
 import type { ProviderRegistry } from '@/providers/types';
 import type { ClockState } from '@/ui/hooks/useClock';
 import { useAsync } from '@/ui/hooks/useRecommendation';
@@ -22,9 +21,7 @@ import { NavigateLinks } from '@/ui/components/NavigateLinks';
 import { OriginPicker } from '@/ui/components/OriginPicker';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
 
-type RouteResult =
-  | { kind: 'ok'; preview: MapRoutePreview }
-  | { kind: 'unavailable'; message: string; likelySlowWake: boolean };
+type RouteResult = { kind: 'ok'; preview: MapRoutePreview } | { kind: 'unavailable'; message: string };
 
 export interface MapScreenProps {
   registry: ProviderRegistry;
@@ -55,12 +52,13 @@ export interface MapScreenProps {
  * network call. Ranking (score, verdict, "BEST NOW") comes from one shared
  * `recommend()` call, the *same* multi-mountain pipeline the ranked picks run —
  * this is not a second scoring system, and it is not a per-marker or
- * per-tap fetch: one batched call for the whole map, same as the picks pay.
- * Selecting a mountain reads its plan out of that already-computed result —
- * no additional network request. If that shared call hasn't resolved yet (or
- * failed outright), the profile falls back to the lightweight single-call
- * route preview so the screen still answers "how far is it", even with the
- * richer verdict/conditions/parking temporarily unavailable.
+ * per-tap fetch. Selecting a mountain reads its plan out of that
+ * already-computed result: no additional network request.
+ *
+ * With live data the map's ranking runs without Google traffic
+ * (`MAP_TRAFFIC_REASON`), so a tap never costs a Google call and no Google
+ * drive time or road line is drawn on this non-Google map. In demo mode the
+ * simulated drive is shown as before.
  */
 export function MapScreen({
   registry,
@@ -79,12 +77,13 @@ export function MapScreen({
   // pulls it up for everything else. Wider screens always show it in full.
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const selectedMountain = selectedId ? (findMountain(selectedId) ?? null) : null;
-  const environment = resolveEnvironment();
-  const apiBaseUrl = environment.trafficApiBaseUrl;
+  // Live traffic is Google's: never on this map. A demo registry keeps its simulated drives.
+  const liveTraffic = registry.traffic.id === 'google-routes';
+  const mapRegistry = useMemo(() => withoutLiveTraffic(registry, MAP_TRAFFIC_REASON), [registry]);
 
   const recState = useAsync<{ all: SkiDayPlan[]; bestId: string }>(
     async () => {
-      const recommendation = await recommend(registry, {
+      const recommendation = await recommend(mapRegistry, {
         mountains: MOUNTAINS,
         origin,
         date: clock.today,
@@ -119,51 +118,19 @@ export function MapScreen({
     return info;
   }, [plans]);
 
-  // The single-call route preview serves two purposes. In demo mode it is
-  // purely a degrade path — see the module docblock — for a mountain the
-  // shared recommendation hasn't covered (still loading, or the whole call
-  // failed), and is never fetched once `selectedPlan` above is available. In
-  // live mode it also runs for a selected mountain because it is the only
-  // source of the real driven road geometry the map draws: a `SkiDayPlan`
-  // carries drive minutes, not a polyline. One cheap, proxy-cached call per
-  // selection, not per marker.
-  const useLivePreview = !registry.usingDemoData && environment.proxyConfigured;
-  // Only a separately hosted proxy naps; a same-origin one has nothing to warn about.
-  const remoteProxy = environment.proxyConfigured && apiBaseUrl !== '';
-  const needsFallback =
-    selectedMountain !== null && (useLivePreview || (!selectedPlan && recState.status !== 'loading'));
+  // Demo mode only: a mountain the shared ranking hasn't covered yet (still
+  // loading, or the call failed) gets its simulated drive on its own. Live
+  // mode never fetches a drive for the map.
+  const needsFallback = !liveTraffic && selectedMountain !== null && !selectedPlan && recState.status !== 'loading';
 
   const fallbackRouteState = useAsync(
     async (): Promise<RouteResult | null> => {
       if (!selectedMountain) return null;
       const [route] = resolveAccessRoutes(selectedMountain, origin);
-      if (!route) {
-        return { kind: 'unavailable', message: 'No route known from this origin.', likelySlowWake: false };
-      }
-
-      if (useLivePreview) {
-        try {
-          const preview = await fetchRoutePreview(route.originPoint, route.destinationPoint, apiBaseUrl);
-          return {
-            kind: 'ok',
-            preview: {
-              durationMinutes: preview.durationMinutes,
-              distanceMiles: preview.distanceMiles,
-              trafficAware: true,
-              routePoints: preview.routePoints,
-            },
-          };
-        } catch (error) {
-          const { message, likelySlowWake } = describeRoutePreviewFailure(error);
-          return { kind: 'unavailable', message, likelySlowWake };
-        }
-      }
-
+      if (!route) return { kind: 'unavailable', message: 'No route known from this origin.' };
       const context = makeContext(clock.today, clock.today, clock.now);
       const availability = await registry.traffic.getTravelCurve(route, 'outbound', context);
-      if (availability.status !== 'ok') {
-        return { kind: 'unavailable', message: "Couldn't reach the route service.", likelySlowWake: false };
-      }
+      if (availability.status !== 'ok') return { kind: 'unavailable', message: "Couldn't reach the route service." };
       const curve = availability.data;
       const estimate = travelAt(curve, clock.now);
       return {
@@ -178,26 +145,22 @@ export function MapScreen({
       };
     },
     // `clock.now` is read inside but deliberately not a dependency: the
-    // fallback preview should not re-fetch a Google route every minute the tab is open.
-    [selectedMountain?.id, origin.id, origin.coordinates.lat, origin.coordinates.lon, clock.today, useLivePreview],
+    // fallback should not re-run every minute the tab is open.
+    [selectedMountain?.id, origin.id, origin.coordinates.lat, origin.coordinates.lon, clock.today],
     { enabled: needsFallback },
   );
 
   const mapRoute = useMemo((): MapRoutePreview | 'loading' | 'error' | null => {
-    if (!selectedMountain) return null;
-    const previewPoints =
-      fallbackRouteState.status === 'ready' && fallbackRouteState.data?.kind === 'ok'
-        ? fallbackRouteState.data.preview.routePoints
-        : null;
+    // No drive and no road line on the map from live traffic: see MAP_TRAFFIC_REASON.
+    if (!selectedMountain || liveTraffic) return null;
     if (selectedPlan) {
       if (!selectedPlan.departure) return 'error';
       return {
         durationMinutes: Math.round(selectedPlan.departure.driveMinutes),
         distanceMiles: selectedPlan.routeDistanceMiles,
-        trafficAware: !registry.usingDemoData,
-        // Real geometry only when the live preview returned it; otherwise the
-        // map draws a clearly marked approximate line, never a fake road.
-        routePoints: previewPoints,
+        trafficAware: false,
+        // The demo model has no road geometry; the map draws a clearly marked approximate line.
+        routePoints: null,
       };
     }
     if (!needsFallback) return 'loading';
@@ -205,13 +168,13 @@ export function MapScreen({
     if (fallbackRouteState.status === 'error') return 'error';
     if (!fallbackRouteState.data) return null;
     return fallbackRouteState.data.kind === 'ok' ? fallbackRouteState.data.preview : 'error';
-  }, [selectedMountain, selectedPlan, needsFallback, fallbackRouteState, registry.usingDemoData]);
+  }, [selectedMountain, selectedPlan, liveTraffic, needsFallback, fallbackRouteState]);
 
   const fallbackFailure =
     fallbackRouteState.status === 'ready' && fallbackRouteState.data?.kind === 'unavailable'
       ? fallbackRouteState.data
       : fallbackRouteState.status === 'error'
-        ? { message: "Couldn't reach the route service.", likelySlowWake: false }
+        ? { message: "Couldn't reach the route service." }
         : null;
 
   const Wrapper = embedded ? EmbeddedMap : FullScreenMap;
@@ -221,8 +184,8 @@ export function MapScreen({
       {!embedded && (
       <div className="mapscreen-top shell" role="region" aria-label="Map options">
         <p className="mapscreen-intro">
-          Every mountain, relative to {origin.id === 'gps' ? 'your location' : origin.shortName}. Tap one for the drive,
-          today's snow and its profile.
+          Every mountain, relative to {origin.id === 'gps' ? 'your location' : origin.shortName}.{' '}
+          {liveTraffic ? "Tap one for today's snow and its profile." : "Tap one for the drive, today's snow and its profile."}
         </p>
 
         <OriginPicker origin={origin} onChange={onOriginChange} />
@@ -231,10 +194,6 @@ export function MapScreen({
           <p className="home-demo mapscreen-demo">
             <span className="chip chip-demo">DEMO DATA</span>
             <span>No live feeds connected. Every number is simulated.</span>
-          </p>
-        ) : remoteProxy ? (
-          <p className="home-note">
-            First traffic check in a while? It can take up to 15 seconds to wake up. That's normal, not a bug.
           </p>
         ) : null}
       </div>
@@ -288,16 +247,18 @@ export function MapScreen({
                   )}
                 </div>
                 <dl className="mapscreen-peek-facts">
-                  <div>
-                    <dt>Drive</dt>
-                    <dd className="numeral">
-                      {mapRoute && mapRoute !== 'loading' && mapRoute !== 'error'
-                        ? formatDuration(mapRoute.durationMinutes)
-                        : mapRoute === 'loading'
-                          ? '…'
-                          : '–'}
-                    </dd>
-                  </div>
+                  {!liveTraffic && (
+                    <div>
+                      <dt>Drive</dt>
+                      <dd className="numeral">
+                        {mapRoute && mapRoute !== 'loading' && mapRoute !== 'error'
+                          ? formatDuration(mapRoute.durationMinutes)
+                          : mapRoute === 'loading'
+                            ? '…'
+                            : '–'}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt>New snow</dt>
                     <dd className="numeral">
@@ -343,11 +304,11 @@ export function MapScreen({
                 ) : (
                   <section className="panel mapscreen-route" aria-live="polite">
                     <h2 className="section-title">Route to {selectedMountain.shortName}</h2>
+                    {liveTraffic && <p className="faint">{MAP_TRAFFIC_REASON}</p>}
                     {mapRoute === 'loading' && <p className="faint">Checking the route…</p>}
                     {mapRoute === 'error' && (
                       <p className="mapscreen-route-error">
                         Couldn't get a route right now. {fallbackFailure?.message} We won't guess at a time or distance.
-                        {fallbackFailure?.likelySlowWake && ' Give it a moment and try again.'}
                       </p>
                     )}
                     {mapRoute && mapRoute !== 'loading' && mapRoute !== 'error' && (
