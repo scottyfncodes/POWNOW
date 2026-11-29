@@ -5,8 +5,25 @@ long it is kept, and what is still unconfirmed. Update it whenever a feed is
 added, removed or its terms change. Quotes were read from the sources on
 2026-11-29.
 
-**Rule:** a feed goes live only on published permission or written
-confirmation. The absence of published restrictions is not permission.
+**Gate (from 2026-11-29):** a feed goes live when its published API terms
+and registration requirements permit the use, and POW NOW complies with them
+(documented rate limits, caching, attribution). Written permission from each
+agency is not a prerequisite. An agency is contacted only when access needs
+its approval, or a material licensing question cannot be settled from its
+published documentation. Access controls and explicit usage restrictions are
+never bypassed: an undocumented internal endpoint is not a published API.
+
+**Guardrails on every road report:**
+
+- Attributed to the agency by name ("CDOT:", "Caltrans:", "UDOT:").
+- A freshness line ("Checked 4 min ago") and a link to the agency's own page.
+- No implication of affiliation: the data-sources panel says POW NOW is
+  independent and not endorsed by any agency it credits.
+- A missing report is never shown as good roads: it reads "Nothing reported on
+  this route right now", "not connected yet" or "No road report for this
+  route right now", never clear, open or safe.
+- **Reevaluate every licence below before introducing ads, a paid tier or any
+  other monetization.**
 
 ## Coverage today
 
@@ -14,8 +31,8 @@ confirmation. The absence of published restrictions is not permission.
 |---|---|---|---|
 | Colorado | CDOT / COtrip: surface conditions, chain and traction law, incidents and closures | Live (since before the estimate-first work). Licence terms not yet confirmed: see below. | `providers/live/cotripRoad.ts`, `server/index.mjs` `/api/road-conditions` |
 | California | Caltrans CWWP2 chain controls | Live. Chain controls only: no closures, no surface conditions. | `providers/live/caltransRoad.ts`, `server/index.mjs` `/api/chain-controls` |
-| Utah | UDOT | Not connected. Riders see "Utah road reports (UDOT) are not connected yet." | `providers/live/roadReports.ts` |
-| New Mexico | NMDOT | Not connected. Riders see "New Mexico road reports are not connected yet." | `providers/live/roadReports.ts` |
+| Utah | UDOT Traffic Developer API: road condition and restriction per segment | Built; goes live when `UDOT_API_KEY` is set on the server. Until then riders see "Utah road reports (UDOT) are not connected yet." Closures are not read. | `providers/live/udotRoad.ts`, `server/index.mjs` `/api/udot-road-conditions` |
+| New Mexico | NMDOT | Not connected: no published API (see below). Riders see "New Mexico road reports are not connected yet." | `providers/live/roadReports.ts` |
 | Nevada roads on Tahoe approaches (SR-431 Mt. Rose Highway, NV-207 Kingsbury Grade) | none | No source; Caltrans covers only the California side of the Tahoe basin. | |
 
 Each corridor is sent to one agency (`roadReports.ts`). An agency that fails
@@ -67,22 +84,47 @@ terms first.
 - Not confirmed: public display, future monetization, attribution, caching,
   rate limits, required disclaimers. POW NOW names CDOT on every report.
 
-### UDOT: not connected
+### UDOT: permitted by published terms; waiting on a key
 
-- udottraffic.utah.gov/developers/doc: a registered account and a Developer API
-  key are required; "Throttling is enabled. Ten calls every 60 seconds."
-  Resources include current road conditions (with a Restriction field),
-  forecasted road weather, mountain passes, events, alerts and snow plows.
+- udottraffic.utah.gov/developers/doc: "The REST API enables developers to
+  access essential data on the UDOT Traffic website ... This API enables
+  developers to create mobile traffic apps for UDOT Traffic." Requires a
+  registered account and a free Developer API key (self-service, no approval
+  step published); "Throttling is enabled. Ten calls every 60 seconds."
+- Endpoint used: `GET /api/v3/get/roadconditions?key=...&format=json`
+  (udottraffic.utah.gov/help/endpoint/roadconditions): Id, RoadwayName,
+  RoadCondition, WeatherCondition, Restriction, EncodedPolyline, LastUpdated.
 - Disclaimer, udottraffic.utah.gov/about/disclaimer: "Traveler information is
   provided by UDOT as a public service. Information is published
   automatically; accuracy or timeliness cannot be guaranteed. ... Those relying
   on the abovementioned information do so at their own risk."
-- No licence, redistribution, commercial-use, attribution or caching terms were
-  found on public pages. Not connected until confirmed.
+- How POW NOW complies: one upstream call per 5 minutes (well under 10 a
+  minute), served to every rider from that copy; the key stays on the server
+  and is redacted from every error; each report is attributed to UDOT, shows
+  when it was checked and links udottraffic.utah.gov.
+- How it reads the data: a restriction naming chains, traction devices or
+  4WD is chain law; a road condition naming snow, ice, slush or frost is
+  snow-packed; wet is wet; anything else is shown in UDOT's words and changes
+  nothing. Closures are not inferred ("Road surface and restrictions only.
+  Check UDOT for closures."). A good report older than 6 hours is ignored.
+- Not yet verified against live data: the exact Restriction and RoadwayName
+  wording UDOT uses on the canyon roads. Check the first live responses after
+  the key is set; segments it cannot place fall back to "No road report".
+- Unresolved, not blocking: no licence, commercial-use or caching terms are
+  published. Reevaluate before monetization.
 
-### NMDOT: not researched
+### NMDOT: no published API; not connected
 
-- No terms reviewed yet. Not connected.
+- nmroads.com is NMDOT's traveler site (built by Real Time Solutions, Inc.).
+  Its map loads data from an internal, undocumented endpoint
+  (`RealMapWAR/GetCachedObject`); there is no developer page, API key,
+  documentation or data terms, only a site disclaimer. dot.nm.gov's Maps page
+  points travelers to NMRoads and says "some data may be incomplete or
+  outdated."
+- An undocumented internal endpoint is not a published API, so it is not used.
+- Next step: ask NMDOT whether a feed exists for third-party apps
+  ([`agency-inquiries.md`](agency-inquiries.md)). This is the one road source
+  that needs an agency contact.
 
 ### Google Maps Platform (Routes API)
 
@@ -105,6 +147,7 @@ terms first.
 |---|---|---|---|---|
 | CDOT | 5 min (`ROAD_CACHE_TTL_SECONDS`, shared via Vercel KV when set) | `s-maxage=300, stale-while-revalidate=75` | 5 min | 2 calls (roadConditions, incidents) per 5 min per warm instance at most |
 | Caltrans | 5 min (same setting) | same | 5 min | 7 district files per 5 min per warm instance at most |
+| UDOT | 5 min (same setting) | same | 5 min | 1 call per 5 min per warm instance at most; 0 without a key |
 | Google Routes | never cached (`no-store`) | none | none | 0 on the default path; capped by `ROUTES_DAILY_BUDGET` (190 a day) if ever used |
 
 The cached road data is the agencies' own public reports, used to show the
@@ -116,7 +159,7 @@ current report; nothing is stored beyond these windows.
 |---|---|---|
 | CDOT | not known | under 1 call a minute per instance |
 | Caltrans | none stated | 7 calls per 5 minutes per instance |
-| UDOT | 10 calls per 60 seconds per key | not connected |
+| UDOT | 10 calls per 60 seconds per key | 1 call per 5 minutes per instance |
 | Google Routes | 3,000 queries a minute per project; Compute Routes Pro billed per request (5,000 free a month, then $10 per 1,000) | 0 by default |
 
 ## Accuracy: simulated only
@@ -130,13 +173,18 @@ responses will run until the statistics question above is resolved.
 
 ## Open permissions, in one place
 
+None of these blocks a live feed under the gate above. All must be
+reevaluated before monetization.
+
 1. CDOT: the terms accepted with the data.cotrip.org key (display, monetization,
-   attribution, caching, rate limits, disclaimers).
-2. UDOT: licence for public display and caching; whether 10 calls a minute
-   applies per key for a production app.
-3. NMDOT: everything; no terms reviewed.
+   attribution, caching, rate limits, disclaimers). Read them in the
+   data.cotrip.org account; no public copy exists.
+2. UDOT: no published licence or caching terms beyond the API documentation
+   and disclaimer.
+3. NMDOT: blocking for New Mexico only: no published API. Needs contact.
 4. Caltrans: optional confirmation that chain-control status carries no
-   third-party copyright, and whether attribution or a rate limit applies.
-5. Google: whether derived aggregate statistics count as caching.
+   third-party copyright.
+5. Google: whether derived aggregate statistics count as caching. No
+   Google-derived validation until settled.
 
 Draft inquiries to each agency: [`agency-inquiries.md`](agency-inquiries.md).

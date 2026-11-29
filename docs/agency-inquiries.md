@@ -1,6 +1,9 @@
 # Agency data-use inquiries (drafts)
 
-Ready to send. Fill in the bracketed parts. Each recipient was read from the
+Under the published-terms gate (see
+[`data-sources-and-permissions.md`](data-sources-and-permissions.md)) only the
+NMDOT inquiry is needed to proceed; the others are optional clarifications,
+worth sending before any monetization. Fill in the bracketed parts. Each recipient was read from the
 agency's own contact page on 2026-11-29 (source given under each).
 Track replies in [`data-sources-and-permissions.md`](data-sources-and-permissions.md).
 
@@ -67,8 +70,6 @@ Could you confirm, or point me to the terms that cover:
 5. Whether the documented limit of ten calls per 60 seconds applies per key,
    and whether a production app can request more.
 6. Any disclaimer you require us to show riders.
-
-We will not connect the feed until we hear back.
 
 Thank you,
 [Name]

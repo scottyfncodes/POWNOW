@@ -58,6 +58,11 @@ describe('an estimated drive is never shown as a verified one', () => {
     expect(within(row).getByText('pownow route estimate')).toBeInTheDocument();
   });
 
+  it('says POW NOW is independent of every agency and provider it credits', () => {
+    render(<DataSources sources={estimatedPlan().dataSources} />);
+    expect(screen.getByText(/POW NOW is independent\. It is not affiliated with or endorsed by CDOT, Caltrans, UDOT/)).toBeInTheDocument();
+  });
+
   it('badges a plan whose only answering source is the estimate as ESTIMATE', () => {
     render(<DataBadge provenance={{ source: 'estimate', observation: 'projected', confidence: 'low', provider: 'route-estimate', horizonDays: 0 }} />);
     expect(screen.getByText('ESTIMATE')).toBeInTheDocument();

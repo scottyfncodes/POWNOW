@@ -370,3 +370,12 @@ a {
   margin-left: 0;
   margin-right: 4px;
 }
+
+/* Under the data sources: who POW NOW is not. */
+.datasources-independence {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}

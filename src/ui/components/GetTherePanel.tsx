@@ -5,6 +5,7 @@ import { RIDER_TRAFFIC_NOTES } from '@/providers/live/unavailable';
 import { TRAFFIC_GLYPH, TRAFFIC_WORD } from './chart';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 import { ESTIMATE_DETAIL, isEstimatedDrive } from '@/ui/components/DriveSource';
+import { relativeTime } from './DataSources';
 
 export interface GetTherePanelProps {
   plan: SkiDayPlan;
@@ -93,19 +94,30 @@ function TrafficLine({ congestion }: { congestion: number }) {
  * above and from live traffic. A missing chain law is "no chain law reported", never "clear" or "safe".
  */
 function RoadReportLine({ plan }: { plan: SkiDayPlan }) {
-  if (!plan.roadReport && !plan.roadReportNote) return null;
+  const report = plan.roadReport;
+  if (!report && !plan.roadReportNote) return null;
   return (
-    <p className={`gettherepanel-road${plan.roadReport ? '' : ' is-none'}`}>
+    <p className={`gettherepanel-road${report ? '' : ' is-none'}`}>
       <span className="gettherepanel-road-key">Road report</span>
-      {plan.roadReport ? (
+      {report ? (
         <span>
-          <strong>{plan.roadReport.agency}:</strong> {plan.roadReport.text}.
-          {plan.roadReport.scope && <span className="gettherepanel-road-scope"> {plan.roadReport.scope}</span>}
+          <strong>{report.agency}:</strong> {report.text}.
+          {report.scope && <span className="gettherepanel-road-scope"> {report.scope}</span>}
         </span>
       ) : (
         <span>{plan.roadReportNote}</span>
       )}
+      {report && (report.checkedAt || report.sourceUrl) && (
+        <span className="gettherepanel-road-meta">
+          {report.checkedAt && <>Checked {relativeTime(report.checkedAt)}</>}
+          {report.checkedAt && report.sourceUrl && ' · '}
+          {report.sourceUrl && (
+            <a href={report.sourceUrl} target="_blank" rel="noreferrer">
+              {report.sourceName ?? report.agency}<span aria-hidden="true"> ↗</span>
+            </a>
+          )}
+        </span>
+      )}
     </p>
   );
 }
-

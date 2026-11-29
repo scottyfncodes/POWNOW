@@ -1087,6 +1087,106 @@ export async function buildChainControls(districts = CALTRANS_DISTRICTS) {
   return { points, districts: { ok, failed }, sourceTimestamp: new Date().toISOString() };
 }
 
+/* ------------------------------------------------------ UDOT road conditions */
+
+/*
+ * UDOT Traffic's Developer API (udottraffic.utah.gov/developers/doc): current
+ * road conditions per segment, with a Restriction field. Access needs a
+ * registered account and a free Developer API key, sent as the `key` query
+ * parameter. Published limit: "Throttling is enabled. Ten calls every 60
+ * seconds." This proxy makes one call per ROAD_CACHE_TTL (5 minutes, shared
+ * through Vercel KV when set) and serves every rider from that copy.
+ *
+ * UDOT's disclaimer: traveler information is "provided by UDOT as a public
+ * service ... accuracy or timeliness cannot be guaranteed", so riders see it
+ * attributed to UDOT, with UDOT's own words and a link to udottraffic.utah.gov.
+ *
+ * Each segment is cut down to what matching needs: its route (I-80, SR-210),
+ * UDOT's own words, when UDOT updated it, and the bounds of its polyline. The
+ * key never leaves this file: errors name the status, never the URL.
+ */
+const UDOT_API_KEY = process.env.UDOT_API_KEY ?? '';
+const UDOT_ENDPOINT = process.env.UDOT_BASE_URL ?? 'https://www.udottraffic.utah.gov/api/v3/get/roadconditions';
+
+/** Google's polyline algorithm, which UDOT's EncodedPolyline uses. Returns [lat, lon] pairs. */
+export function decodePolylinePoints(encoded) {
+  const points = [];
+  let index = 0;
+  let lat = 0;
+  let lon = 0;
+  const next = () => {
+    let result = 0;
+    let shift = 0;
+    let byte;
+    do {
+      if (index >= encoded.length) return null;
+      byte = encoded.charCodeAt(index) - 63;
+      index += 1;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  while (index < encoded.length) {
+    const dLat = next();
+    const dLon = next();
+    if (dLat === null || dLon === null) break;
+    lat += dLat;
+    lon += dLon;
+    points.push([lat / 1e5, lon / 1e5]);
+  }
+  return points;
+}
+
+/** "SR-210", "I-80", "US-189" from a UDOT roadway name, or null. UDOT also writes state routes as "U-210". */
+export function udotRouteOf(roadwayName) {
+  const match = /\b(I|US|SR|U)[- ]?(\d{1,3})\b/i.exec(String(roadwayName ?? ''));
+  if (!match) return null;
+  const prefix = match[1].toUpperCase();
+  return `${prefix === 'U' ? 'SR' : prefix}-${Number(match[2])}`;
+}
+
+const cleanUdotText = (value) => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text && !/^(none|n\/a|null|-)$/i.test(text) ? text : null;
+};
+
+/** One UDOT segment, or null for a record this code does not understand. */
+export function normalizeUdotSegment(record) {
+  if (!record || typeof record !== 'object' || typeof record.RoadwayName !== 'string') return null;
+  const route = udotRouteOf(record.RoadwayName);
+  const encoded = (Array.isArray(record.EncodedPolyline) ? record.EncodedPolyline : [record.EncodedPolyline]).filter(
+    (part) => typeof part === 'string' && part.length > 0,
+  );
+  const points = encoded.flatMap(decodePolylinePoints).filter(
+    ([lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon) && lat > 36 && lat < 42.5 && lon > -114.5 && lon < -108.5,
+  );
+  if (!route || points.length === 0) return null;
+  const lats = points.map(([lat]) => lat);
+  const lons = points.map(([, lon]) => lon);
+  const updated = Number(record.LastUpdated);
+  return {
+    id: Number(record.Id) || null,
+    roadway: record.RoadwayName.trim(),
+    route,
+    roadCondition: cleanUdotText(record.RoadCondition),
+    weatherCondition: cleanUdotText(record.WeatherCondition),
+    restriction: cleanUdotText(record.Restriction),
+    updated: Number.isFinite(updated) && updated > 0 ? new Date(updated * 1000).toISOString() : null,
+    // [south, north, west, east], rounded: enough to place a segment, nothing more.
+    bounds: [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)].map((v) => Math.round(v * 1e4) / 1e4),
+  };
+}
+
+export async function buildUdotRoadConditions() {
+  const url = `${UDOT_ENDPOINT}?key=${encodeURIComponent(UDOT_API_KEY)}&format=json`;
+  const response = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, REQUEST_TIMEOUT_MS);
+  if (!response.ok) throw new Error(`UDOT road conditions returned ${response.status}`);
+  const payload = await response.json();
+  if (!Array.isArray(payload)) return null;
+  return { segments: payload.map(normalizeUdotSegment).filter(Boolean), sourceTimestamp: new Date().toISOString() };
+}
+
 async function buildRoadEvents() {
   const [conditionsPayload, incidentsPayload] = await Promise.all([
     fetchCotripFeed('roadConditions'),
@@ -1688,6 +1788,7 @@ async function handle(req, res) {
       ok: true,
       hasApiKey: API_KEY.length > 0,
       hasCotripKey: COTRIP_API_KEY.length > 0,
+      hasUdotKey: UDOT_API_KEY.length > 0,
       sharedCache: Boolean(KV_URL && KV_TOKEN),
       cacheSize: cache.size,
       googleRoutes: await budgetStatus(),
@@ -1794,6 +1895,27 @@ async function handle(req, res) {
       return;
     }
     sendJson(req, res, 200, events, cdnCache(Math.round(ROAD_CACHE_TTL_MS / 1000)));
+    return;
+  }
+
+  // UDOT road conditions (registered Developer API key): see "UDOT road conditions" above.
+  if (req.method === 'GET' && url.pathname === '/api/udot-road-conditions') {
+    if (!UDOT_API_KEY) {
+      sendJson(req, res, 503, { error: 'UDOT_API_KEY is not configured on this server.', notConfigured: true });
+      return;
+    }
+    let conditions;
+    try {
+      conditions = await cachedOrCompute('udot:road-conditions', ROAD_CACHE_TTL_MS, buildUdotRoadConditions);
+    } catch (error) {
+      sendJson(req, res, 502, { error: redactForLog(error instanceof Error ? error.message : 'UDOT request failed.', [UDOT_API_KEY]) });
+      return;
+    }
+    if (!conditions) {
+      sendJson(req, res, 502, { error: 'UDOT returned a response this proxy does not recognize.' });
+      return;
+    }
+    sendJson(req, res, 200, conditions, cdnCache(Math.round(ROAD_CACHE_TTL_MS / 1000)));
     return;
   }
 

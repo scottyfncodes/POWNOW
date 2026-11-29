@@ -43,11 +43,16 @@ export function DataSources({ sources }: { sources: DataSourceStatus[] }) {
           {source.attribution && <span className="datasources-attribution">{source.attribution}</span>}
         </li>
       ))}
+      <li className="datasources-independence">
+        POW NOW is independent. It is not affiliated with or endorsed by CDOT, Caltrans, UDOT, Google, NOAA,
+        NRCS or any resort; their data is shown as they publish it and credited to them.
+      </li>
     </ul>
   );
 }
 
-function relativeTime(iso: string): string {
+/** "just now", "4 min ago", "2 hr ago": how old a fetched value is. */
+export function relativeTime(iso: string): string {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return iso;
   const minutes = Math.round((Date.now() - then) / 60000);

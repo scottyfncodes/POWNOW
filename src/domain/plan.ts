@@ -225,6 +225,12 @@ export interface RoadReport {
   updatedAt: string;
   /** What the report does not cover, shown beside it. */
   scope: string | null;
+  /** When POW NOW last fetched it from the agency, ISO 8601: the freshness a rider sees. */
+  checkedAt: string | null;
+  /** The agency's own public page, linked so a rider can check it there. */
+  sourceUrl: string | null;
+  /** The name of that page, for the link: "COtrip". */
+  sourceName: string | null;
 }
 
 /** The provider id of the app's own route estimate: every ranking's default drive times. */
