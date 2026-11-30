@@ -45,6 +45,19 @@ export async function cachedJson<T>(url: string, options: CachedJsonOptions = {}
   return (await scoped(key, () => fetchJson<T>(url, init))) as MemoizedResult<T>;
 }
 
+/**
+ * The same cache for a value that is not one URL's answer (several sources tried in turn, say): one
+ * shared in-flight promise per key, kept for `ttlMs` once it resolves. A rejection is not kept.
+ */
+export async function cachedCompute<T>(key: string, ttlMs: number, compute: () => Promise<T>): Promise<T> {
+  let scoped = scopedMemoizers.get(ttlMs);
+  if (!scoped) {
+    scoped = memoizeAsync(cache, ttlMs);
+    scopedMemoizers.set(ttlMs, scoped);
+  }
+  return (await scoped(key, compute)).value as T;
+}
+
 /** Tests stub `fetch` per case; they call this so one case's answer never leaks into the next. */
 export function clearProviderCaches(): void {
   cache.clear();

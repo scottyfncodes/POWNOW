@@ -11,6 +11,7 @@ import { type Mountain, type Origin, passCovering } from '@/domain/mountain';
 import { NON_SKIABLE_STATES } from '@/domain/mountainStatus';
 import {
   type DataSourceStatus,
+  type NoCallCause,
   type Recommendation,
   type ReturnOption,
   ROUTE_ESTIMATE_PROVIDER,
@@ -89,6 +90,8 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
       )
     : null;
   const noCall = offSeasonMessage ? null : noCallReason(inputs, operationalState);
+  // noCallReason checks the weather first, so with no forecast the cause is always the weather.
+  const noCallCause: NoCallCause | null = noCall === null ? null : inputs.weather.status === 'ok' ? 'lift-report' : 'weather';
   // With no weather feed the clock's "best window" is shaped by neutral
   // stand-in values, not snow. Timing still runs on it, but nothing shown to
   // a person may name a snow window the data never described.
@@ -112,6 +115,7 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     operations: inputs.operations.status === 'ok' ? inputs.operations.data : null,
     offSeasonMessage,
     noCall,
+    noCallCause,
     ticket: inputs.ticket.status === 'ok' ? inputs.ticket.data : null,
     ticketPurchaseUrl: resortSourceFor(inputs.mountain.id).officialPurchaseUrl,
     passCoverage: passCovering(inputs.mountain, preferences.passes),
@@ -405,6 +409,12 @@ export async function recommend(
   const noneOpen = plans.every(isNotSkiable);
   const noneConfirmedOpen = plans.every((plan) => isNotSkiable(plan) || plan.noCall !== null);
   const nextOpening = noneConfirmedOpen ? soonestOpening(plans, options.date) : null;
+  const noCallCause: NoCallCause | null =
+    noneConfirmedOpen && !noneOpen
+      ? plans.some((plan) => !isNotSkiable(plan) && plan.noCallCause === 'weather')
+        ? 'weather'
+        : 'lift-report'
+      : null;
   // The runner-up the winner is explained against must be a real day too:
   // comparing with a closed or uncallable mountain compares with stand-ins.
   const rival = alternatives.find((plan) => !isNotSkiable(plan) && plan.noCall === null);
@@ -427,6 +437,7 @@ export async function recommend(
     caveats,
     noneOpen,
     noneConfirmedOpen,
+    noCallCause,
     nextOpening,
   };
 }
@@ -440,13 +451,42 @@ export function noneOpenLine(count: number, next: Recommendation['nextOpening'])
   return `${count === 1 ? `${field} not open today.` : `${field} open today.`}${first}`;
 }
 
-/** Nothing open for sure: some mountains closed, the rest with no lift report this time of year. */
+/**
+ * Nothing can be called. Each missing feed is named for what it is: a
+ * weather outage is never reported as missing lift reports, and when the
+ * forecast is what's missing the line says which lift and road reports did
+ * come through.
+ */
 export function noneConfirmedLine(plans: SkiDayPlan[], next: Recommendation['nextOpening']): string {
-  const silent = plans.filter((plan) => !isNotSkiable(plan) && plan.noCall !== null).length;
+  const couldBeOpen = plans.filter((plan) => !isNotSkiable(plan));
+  const noWeather = couldBeOpen.filter((plan) => plan.noCallCause === 'weather');
+  const noLifts = couldBeOpen.filter((plan) => plan.noCallCause === 'lift-report');
+
+  if (noWeather.length > 0) {
+    const whose =
+      noWeather.length < couldBeOpen.length
+        ? `${noWeather.length} of the ${couldBeOpen.length} mountains that could be open`
+        : couldBeOpen.length === 1
+          ? 'the one mountain that could be open'
+          : `any of the ${couldBeOpen.length} mountains that could be open`;
+    const liftsSilent =
+      noLifts.length === 0 ? '' : noLifts.length === 1 ? ' One more has no lift report.' : ` ${noLifts.length} more have no lift report.`;
+    return `No weather forecast came through for ${whose}, so there's no snow to judge the day on.${liftsSilent}${feedsIn(noWeather)} Try again in a few minutes.`;
+  }
+
   const silentPart =
-    silent === 1 ? ' One has no lift report, so check before you go.' : ` ${silent} have no lift report, so check before you go.`;
+    noLifts.length === 1 ? ' One has no lift report, so check before you go.' : ` ${noLifts.length} have no lift report, so check before you go.`;
   const first = next ? ` First announced opening: ${next.shortName}, ${shortDate(next.date)}${next.status === 'projected' ? ' (projected)' : ''}.` : '';
-  return `Nothing in reach is confirmed open today.${silent > 0 ? silentPart : ''}${first}`;
+  return `Nothing in reach is confirmed open today.${noLifts.length > 0 ? silentPart : ''}${first}`;
+}
+
+/** " Lift reports: 15 of 25 in. Road reports: 12 of 14 in." for the mountains in `plans`. */
+function feedsIn(plans: SkiDayPlan[]): string {
+  const lifts = plans.filter((plan) => plan.operations !== null).length;
+  const roads = plans.flatMap((plan) => plan.dataSources.filter((row) => row.label === 'Roads'));
+  const roadsIn = roads.filter((row) => row.status !== 'unavailable').length;
+  const roadPart = roads.length > 0 ? ` Road reports: ${roadsIn} of ${roads.length} in.` : '';
+  return ` Lift reports: ${lifts} of ${plans.length} in.${roadPart}`;
 }
 
 export const isNotSkiable = (plan: SkiDayPlan): boolean => NON_SKIABLE_STATES.has(plan.operationalState);

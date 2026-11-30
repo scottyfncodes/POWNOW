@@ -18,25 +18,36 @@ import {
 import { at, clamp01, HOUR, minuteRange, type MinuteOfDay } from '@/domain/time';
 import { bell } from '@/lib/curve';
 import { estimateSnowDensity } from '@/lib/snow';
+import { fetchJson } from '@/lib/http';
 import type { ProviderContext, WeatherProvider } from '@/providers/types';
-import { cachedJson } from './fetchCache';
+import {
+  DAILY_FIELDS,
+  OPEN_METEO_FORECAST_URL,
+  PAST_DAYS,
+  pointKey,
+  spanFor,
+  weatherQuery,
+  type WeatherKind,
+  type WeatherPoint,
+  type WeatherSpan,
+} from '../../../server/openMeteo.mjs';
+import { cachedCompute, cachedJson } from './fetchCache';
 
 const FIRST_HOUR = at(4);
 const LAST_HOUR = at(20);
 
 /** Open-Meteo's free forecast tier. No API key: it is genuinely public. */
-const BASE_URL = 'https://api.open-meteo.com/v1/forecast';
+const BASE_URL = OPEN_METEO_FORECAST_URL;
 
 /** Open-Meteo will not forecast further out than this. Beyond it, we say so. */
 const MAX_FORECAST_DAYS = 16;
 
-/**
- * Days of already-elapsed weather to pull back. Seven, not five: the 5-day
- * snow history needs five, and "days since the last storm" is only an honest
- * number as far back as we actually looked — a week is far enough that a
- * bone-dry answer means something.
+/*
+ * PAST_DAYS (server/openMeteo.mjs) is seven, not five: the 5-day snow history
+ * needs five, and "days since the last storm" is only an honest number as far
+ * back as we actually looked. A week is far enough that a bone-dry answer
+ * means something.
  */
-const PAST_DAYS = 7;
 
 /** Minimum forward window so "next 5 days" is always covered, even for a same-day NOW request. */
 const MIN_FORWARD_DAYS = 7;
@@ -53,27 +64,42 @@ const STORM_DAY_IN = 1.5;
 /** Points per batched outlook request; keeps the URL comfortably short. */
 const OUTLOOK_BATCH = 25;
 
-/** A forecast is good for this long before the badge should say STALE. */
-const FRESHNESS_MINUTES = { today: 30, future: 120 } as const;
+/**
+ * How long a fetched forecast reads LIVE before the badge says STALE, counted
+ * from when Open-Meteo answered. The forecasts behind these points (NOAA's GFS
+ * and RRFS) update every hour, and the proxy shares one copy for up to an hour
+ * (two, six days out and beyond; see server/weather.mjs), so a copy is LIVE
+ * through one model update and a little slack, and STALE after that. A copy
+ * the proxy kept through an Open-Meteo outage carries its real fetch time and
+ * so reads STALE, never LIVE.
+ */
+const FRESHNESS_MINUTES = { today: 90, future: 180 } as const;
 
-const HOURLY_FIELDS = [
-  'temperature_2m',
-  'precipitation',
-  'snowfall',
-  'snow_depth',
-  'precipitation_probability',
-  'windspeed_10m',
-  'windgusts_10m',
-  'winddirection_10m',
-  'cloudcover',
-  'visibility',
-  'freezinglevel_height',
-] as const;
+/** Points per request to the proxy's shared weather endpoint. */
+const PROXY_BATCH = 40;
+/** How long the batcher waits to gather the other mountains' requests into one. */
+const PROXY_GATHER_MS = 10;
 
-/** The elevation points only need what varies meaningfully with elevation. */
-const ELEVATION_FIELDS = ['temperature_2m', 'windspeed_10m', 'windgusts_10m'] as const;
+/** A forecast payload and when Open-Meteo produced it (ms). */
+interface WeatherEntry {
+  payload: OpenMeteoResponse;
+  fetchedAt: number;
+}
 
-const DAILY_FIELDS = ['snowfall_sum'] as const;
+/** The mid-mountain forecast point: the mountain's chosen weather location and forecast elevation. */
+export function forecastPointOf(mountain: Mountain): WeatherPoint {
+  const { lat, lon } = mountain.weatherLocation.point;
+  return { lat, lon, elevationM: Math.round(mountain.weatherLocation.forecastElevationFt / 3.28084) };
+}
+
+/** Base and summit, on the mountain itself, for their elevation-corrected temperature and wind. */
+export function elevationPointsOf(mountain: Mountain): { base: WeatherPoint; summit: WeatherPoint } {
+  const { lat, lon } = mountain.coordinates;
+  return {
+    base: { lat, lon, elevationM: Math.round(mountain.elevations.baseFt / 3.28084) },
+    summit: { lat, lon, elevationM: Math.round(mountain.elevations.summitFt / 3.28084) },
+  };
+}
 
 /** The subset of the Open-Meteo response this provider actually reads. */
 interface OpenMeteoResponse {
@@ -98,6 +124,12 @@ interface OpenMeteoResponse {
 }
 
 export interface OpenMeteoWeatherOptions {
+  /**
+   * The proxy's base URL (`''` is same-origin). Set, forecasts come from its shared cache
+   * (`/api/weather`), so riders share one upstream fetch; Open-Meteo is asked directly only for a
+   * point the proxy could not serve at all. Unset, every forecast is asked of Open-Meteo directly.
+   */
+  apiBaseUrl?: string;
   /** Override for tests; production code never needs this. */
   baseUrl?: string;
   /** How long a fetched forecast should be trusted, in minutes. */
@@ -107,11 +139,14 @@ export interface OpenMeteoWeatherOptions {
 /**
  * Production weather via Open-Meteo.
  *
- * Open-Meteo needs no API key and serves CORS, so this calls the API directly
- * from the browser — there is no secret to protect and no server boundary to
- * build for this one. Three requests per mountain, fired together: the main
- * mid-mountain forecast (hourly + the daily snowfall aggregate) and two
- * elevation-corrected points for base and summit temperature/wind.
+ * Three forecast points per mountain: the main mid-mountain forecast (hourly
+ * + the daily snowfall aggregate) and two elevation-corrected points for base
+ * and summit temperature/wind. With a proxy, they come from its shared cache,
+ * gathered across every mountain on the screen into one request per kind
+ * (`ProxyWeatherBatcher`), so a Today screen costs Open-Meteo nothing when
+ * another rider loaded the same mountains within the hour. Without one, or
+ * for a point the proxy has neither a fresh nor a stale copy of, the browser
+ * asks Open-Meteo directly: it needs no key and serves CORS.
  *
  * What the `elevation` parameter does and doesn't do, stated plainly because
  * an earlier version of this file got it wrong: Open-Meteo lapse-rate-corrects
@@ -132,7 +167,23 @@ export interface OpenMeteoWeatherOptions {
 export class OpenMeteoWeatherProvider implements WeatherProvider {
   readonly id = 'open-meteo';
 
-  constructor(private readonly options: OpenMeteoWeatherOptions = {}) {}
+  private readonly batcher: ProxyWeatherBatcher | null;
+
+  constructor(private readonly options: OpenMeteoWeatherOptions = {}) {
+    this.batcher = options.apiBaseUrl !== undefined ? new ProxyWeatherBatcher(options.apiBaseUrl) : null;
+  }
+
+  /** One point's forecast: the client cache, then the proxy's shared copy, then Open-Meteo itself. */
+  private entry(kind: WeatherKind, span: WeatherSpan, point: WeatherPoint, ttlMs: number): Promise<WeatherEntry> {
+    return cachedCompute(`weather:${kind}:${span}:${pointKey(point)}`, ttlMs, async () => {
+      const shared = await this.batcher?.get(kind, span, point);
+      if (shared) return shared;
+      const payload = await fetchJson<OpenMeteoResponse>(`${this.options.baseUrl ?? BASE_URL}?${weatherQuery(kind, span, [point])}`, {
+        timeoutMs: 8000,
+      });
+      return { payload, fetchedAt: Date.now() };
+    });
+  }
 
   async getMountainWeather(
     mountain: Mountain,
@@ -146,22 +197,23 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
     }
 
     const ttlMs = (context.horizonDays === 0 ? 10 : 30) * 60 * 1000;
-    const mainUrl = this.buildUrl(mountain, context);
+    const span = spanFor(context.horizonDays);
+    const elevations = elevationPointsOf(mountain);
 
     // All three requests go out together; the two elevation points are
     // allowed to fail on their own without taking the forecast down.
     const [mainResult, base, peak] = await Promise.all([
-      cachedJson<OpenMeteoResponse>(mainUrl, { timeoutMs: 8000, ttlMs }).then(
+      this.entry('forecast', span, forecastPointOf(mountain), ttlMs).then(
         (result) => ({ ok: true as const, result }),
         (error: unknown) => ({ ok: false as const, error }),
       ),
-      this.fetchElevationPoint(mountain, context, mountain.elevations.baseFt, ttlMs),
-      this.fetchElevationPoint(mountain, context, mountain.elevations.summitFt, ttlMs),
+      this.fetchElevationPoint(elevations.base, span, context, ttlMs),
+      this.fetchElevationPoint(elevations.summit, span, context, ttlMs),
     ]);
 
     if (!mainResult.ok) return unavailable(this.id, describeError(mainResult.error));
 
-    const payload = mainResult.result.value;
+    const payload = mainResult.result.payload;
     const fetchedAt = new Date(mainResult.result.fetchedAt);
     const hourly = payload.hourly;
     if (
@@ -287,28 +339,73 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
   }
 
   /**
-   * The snowfall strip for every mountain in a few requests instead of three
-   * per mountain: Open-Meteo accepts comma-separated coordinates and answers
-   * with one result per point, in order. Same point, same elevation, same
+   * The snowfall strip for every mountain. Same point, same elevation, same
    * `daily=snowfall_sum` and the same `buildSnowHistory` as
    * `getMountainWeather`, so a mountain's "next 5 days" here is the number
-   * its own page shows.
+   * its own page shows. With a proxy, it is cut from the shared forecast the
+   * mountain page reads; without one (or for a point the proxy can't serve),
+   * a few multi-location requests to Open-Meteo cover every mountain.
    */
   async getSnowOutlooks(
     mountains: Mountain[],
     context: ProviderContext,
   ): Promise<Record<string, Availability<SnowHistory>>> {
     const out: Record<string, Availability<SnowHistory>> = {};
+    let direct = mountains;
+    if (this.batcher) {
+      const batcher = this.batcher;
+      const shared = await Promise.all(
+        mountains.map((mountain) => {
+          const point = forecastPointOf(mountain);
+          return cachedCompute(`weather:outlook:near:${pointKey(point)}`, 30 * 60 * 1000, async () => {
+            const entry = await batcher.get('outlook', 'near', point);
+            if (!entry) throw new Error('The shared forecast has no copy of this point.');
+            return entry;
+          }).catch(() => null);
+        }),
+      );
+      mountains.forEach((mountain, index) => {
+        const entry = shared[index];
+        if (entry) out[mountain.id] = this.outlookFrom(entry.payload, new Date(entry.fetchedAt), context);
+      });
+      direct = mountains.filter((_, index) => !shared[index]);
+    }
+    if (direct.length > 0) await this.directOutlooks(direct, context, out);
+    return out;
+  }
+
+  private outlookFrom(payload: OpenMeteoResponse | undefined, fetchedAt: Date, context: ProviderContext): Availability<SnowHistory> {
+    const history = withRecent(buildSnowHistory(payload?.daily, context.today), payload?.hourly, context);
+    return history
+      ? ok(history, {
+          source: 'live',
+          observation: 'forecast',
+          confidence: 'medium',
+          provider: this.id,
+          horizonDays: 0,
+          fetchedAt: fetchedAt.toISOString(),
+          validUntil: new Date(fetchedAt.getTime() + FRESHNESS_MINUTES.future * 60 * 1000).toISOString(),
+        })
+      : unavailable(this.id, 'Open-Meteo returned no daily snowfall for this point.');
+  }
+
+  /** Outlooks straight from Open-Meteo: comma-separated points, one result per point, in order. */
+  private async directOutlooks(
+    mountains: Mountain[],
+    context: ProviderContext,
+    out: Record<string, Availability<SnowHistory>>,
+  ): Promise<void> {
     const chunks: Mountain[][] = [];
     for (let i = 0; i < mountains.length; i += OUTLOOK_BATCH) chunks.push(mountains.slice(i, i + OUTLOOK_BATCH));
 
     await Promise.all(
       chunks.map(async (chunk) => {
         const base = this.options.baseUrl ?? BASE_URL;
+        const points = chunk.map(forecastPointOf);
         const params = new URLSearchParams({
-          latitude: chunk.map((m) => m.weatherLocation.point.lat.toFixed(4)).join(','),
-          longitude: chunk.map((m) => m.weatherLocation.point.lon.toFixed(4)).join(','),
-          elevation: chunk.map((m) => String(Math.round(m.weatherLocation.forecastElevationFt / 3.28084))).join(','),
+          latitude: points.map((point) => point.lat.toFixed(4)).join(','),
+          longitude: points.map((point) => point.lon.toFixed(4)).join(','),
+          elevation: points.map((point) => String(point.elevationM)).join(','),
           daily: DAILY_FIELDS.join(','),
           // Hourly snowfall only: enough for the last 24 hours and the next six.
           hourly: 'snowfall',
@@ -325,84 +422,29 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
           const payloads = Array.isArray(result.value) ? result.value : [result.value];
           const fetchedAt = new Date(result.fetchedAt);
           chunk.forEach((mountain, index) => {
-            const payload = payloads.length === chunk.length ? payloads[index] : undefined;
-            const history = withRecent(buildSnowHistory(payload?.daily, context.today), payload?.hourly, context);
-            out[mountain.id] = history
-              ? ok(history, {
-                  source: 'live',
-                  observation: 'forecast',
-                  confidence: 'medium',
-                  provider: this.id,
-                  horizonDays: 0,
-                  fetchedAt: fetchedAt.toISOString(),
-                  validUntil: new Date(fetchedAt.getTime() + FRESHNESS_MINUTES.future * 60 * 1000).toISOString(),
-                })
-              : unavailable(this.id, 'Open-Meteo returned no daily snowfall for this point.');
+            out[mountain.id] = this.outlookFrom(payloads.length === chunk.length ? payloads[index] : undefined, fetchedAt, context);
           });
         } catch (error) {
           for (const mountain of chunk) out[mountain.id] = unavailable(this.id, describeError(error));
         }
       }),
     );
-    return out;
-  }
-
-  private buildUrl(mountain: Mountain, context: ProviderContext): string {
-    const base = this.options.baseUrl ?? BASE_URL;
-    const { lat, lon } = mountain.weatherLocation.point;
-    const elevationM = Math.round(mountain.weatherLocation.forecastElevationFt / 3.28084);
-    const forecastDays = Math.min(MAX_FORECAST_DAYS, Math.max(MIN_FORWARD_DAYS, context.horizonDays + 2));
-
-    const params = new URLSearchParams({
-      latitude: lat.toFixed(4),
-      longitude: lon.toFixed(4),
-      elevation: String(elevationM),
-      hourly: HOURLY_FIELDS.join(','),
-      daily: DAILY_FIELDS.join(','),
-      forecast_days: String(forecastDays),
-      past_days: String(PAST_DAYS),
-      timezone: 'auto',
-      temperature_unit: 'celsius',
-      windspeed_unit: 'kmh',
-      precipitation_unit: 'mm',
-    });
-
-    return `${base}?${params.toString()}`;
   }
 
   /**
-   * A minimal, single-elevation request for one point on the mountain: the
-   * same coordinates, a different `elevation`, so Open-Meteo's own
-   * lapse-rate correction gives the temperature at that height. Returns
-   * `null` on any failure — never a copy of the other elevation's reading.
+   * One point on the mountain: the same coordinates at base or summit
+   * elevation, so Open-Meteo's own lapse-rate correction gives the
+   * temperature at that height. Returns `null` on any failure — never a copy
+   * of the other elevation's reading.
    */
   private async fetchElevationPoint(
-    mountain: Mountain,
+    point: WeatherPoint,
+    span: WeatherSpan,
     context: ProviderContext,
-    elevationFt: number,
     ttlMs: number,
   ): Promise<ElevationConditions | null> {
     try {
-      const baseUrl = this.options.baseUrl ?? BASE_URL;
-      const { lat, lon } = mountain.coordinates;
-      const elevationM = Math.round(elevationFt / 3.28084);
-      const forecastDays = Math.min(MAX_FORECAST_DAYS, Math.max(2, context.horizonDays + 2));
-
-      const params = new URLSearchParams({
-        latitude: lat.toFixed(4),
-        longitude: lon.toFixed(4),
-        elevation: String(elevationM),
-        hourly: ELEVATION_FIELDS.join(','),
-        forecast_days: String(forecastDays),
-        timezone: 'auto',
-        temperature_unit: 'celsius',
-        windspeed_unit: 'kmh',
-      });
-
-      const { value: payload, fetchedAt } = await cachedJson<OpenMeteoResponse>(
-        `${baseUrl}?${params.toString()}`,
-        { timeoutMs: 8000, ttlMs },
-      );
+      const { payload, fetchedAt } = await this.entry('point', span, point, ttlMs);
       const hourly = payload.hourly;
       if (!hourly?.time || !hourly.temperature_2m || !hourly.windspeed_10m) return null;
 
@@ -425,6 +467,77 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
       return null;
     }
   }
+}
+
+type ProxyKind = WeatherKind | 'outlook';
+
+interface QueuedPoint {
+  point: WeatherPoint;
+  waiters: ((entry: WeatherEntry | null) => void)[];
+}
+
+/**
+ * Gathers the forecast points every mountain on a screen asks for within a
+ * few milliseconds into one `/api/weather` request per kind and span (forty
+ * points at most), sorted so riders asking about the same mountains send the
+ * same URL. A point the proxy answers null for, or a request that fails,
+ * resolves to null: the caller then asks Open-Meteo directly.
+ */
+class ProxyWeatherBatcher {
+  private readonly queues = new Map<string, Map<string, QueuedPoint>>();
+
+  constructor(private readonly apiBaseUrl: string) {}
+
+  get(kind: ProxyKind, span: WeatherSpan, point: WeatherPoint): Promise<WeatherEntry | null> {
+    const group = `${kind}|${span}`;
+    let queue = this.queues.get(group);
+    if (!queue) {
+      queue = new Map();
+      this.queues.set(group, queue);
+      setTimeout(() => void this.flush(kind, span, group), PROXY_GATHER_MS);
+    }
+    const key = pointKey(point);
+    let queued = queue.get(key);
+    if (!queued) {
+      queued = { point, waiters: [] };
+      queue.set(key, queued);
+    }
+    const waiting = queued;
+    return new Promise((resolve) => waiting.waiters.push(resolve));
+  }
+
+  private async flush(kind: ProxyKind, span: WeatherSpan, group: string): Promise<void> {
+    const queue = this.queues.get(group);
+    this.queues.delete(group);
+    if (!queue) return;
+    const items = [...queue.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const requests: Promise<void>[] = [];
+    for (let i = 0; i < items.length; i += PROXY_BATCH) requests.push(this.request(kind, span, items.slice(i, i + PROXY_BATCH)));
+    await Promise.all(requests);
+  }
+
+  private async request(kind: ProxyKind, span: WeatherSpan, items: [string, QueuedPoint][]): Promise<void> {
+    let entries: (WeatherEntry | null)[] = items.map(() => null);
+    try {
+      const points = encodeURIComponent(items.map(([key]) => key).join('|'));
+      const body = await fetchJson<{ results?: unknown[] }>(`${this.apiBaseUrl}/api/weather?kind=${kind}&span=${span}&points=${points}`, {
+        timeoutMs: 15000,
+      });
+      if (Array.isArray(body.results) && body.results.length === items.length) entries = body.results.map(sharedEntry);
+    } catch {
+      // Every point here falls back to Open-Meteo directly.
+    }
+    items.forEach(([, queued], index) => queued.waiters.forEach((resolve) => resolve(entries[index] ?? null)));
+  }
+}
+
+/** One result from `/api/weather`, or null when it isn't one. */
+function sharedEntry(raw: unknown): WeatherEntry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { payload, fetchedAt } = raw as { payload?: unknown; fetchedAt?: unknown };
+  const at = typeof fetchedAt === 'string' ? Date.parse(fetchedAt) : NaN;
+  if (!payload || typeof payload !== 'object' || !Number.isFinite(at)) return null;
+  return { payload: payload as OpenMeteoResponse, fetchedAt: at };
 }
 
 /**

@@ -51,6 +51,8 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
   const best = state.status === 'ready' ? state.data.best : null;
   // Everything in reach closed or not open yet: say that, never dress the first closed mountain up as a pick.
   const noneOpen = state.status === 'ready' && state.data.noneConfirmedOpen;
+  // No forecast to call the day on: the useful action is to ask again, not to browse opening days.
+  const weatherOut = state.status === 'ready' && state.data.noCallCause === 'weather';
   const loading = state.status === 'loading' || state.status === 'idle';
   const dayLabel = relativeDateLabel(date, clock.today);
   const from = origin.id === 'gps' ? 'your location' : origin.shortName;
@@ -75,10 +77,16 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
           </p>
 
           {best && noneOpen && state.status === 'ready' ? (
-            <NoneOpen
-              verdict={state.data.noneOpen ? 'Nothing in reach is open today.' : 'Nothing in reach is confirmed open today.'}
-              line={state.data.comparison.replace(/^Nothing in reach is confirmed open today\.\s*/, '')}
-            />
+            state.data.noCallCause === 'weather' ? (
+              // A weather outage, not a closed field: never "not yet", never blamed on the lifts.
+              <NoneOpen heading="NO CALL YET." verdict="The weather forecast isn't loading." line={state.data.comparison} />
+            ) : (
+              <NoneOpen
+                heading="NOT YET."
+                verdict={state.data.noneOpen ? 'Nothing in reach is open today.' : 'Nothing in reach is confirmed open today.'}
+                line={state.data.comparison.replace(/^Nothing in reach is confirmed open today\.\s*/, '')}
+              />
+            )
           ) : best ? (
             <>
               <Pick plan={best} />
@@ -125,26 +133,32 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
         </section>
 
         <div className="home-actions">
-          <button
-            type="button"
-            className="home-cta"
-            disabled={!best}
-            onClick={() => (noneOpen ? onBrowse() : best && onOpenMountain(best.mountain.id))}
-            aria-label={
-              noneOpen
-                ? 'See every mountain, its lift report and when it opens'
-                : best
-                  ? `See why ${best.mountain.shortName}: the full day plan`
-                  : 'See why (waiting on the call)'
-            }
-          >
-            <span>{noneOpen ? 'SEE OPENING DAYS' : 'SEE WHY'}</span>
-            <span className="home-cta-go" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="22" height="22">
-                <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-          </button>
+          {weatherOut ? (
+            <button type="button" className="home-cta" onClick={state.reload} aria-label="Ask for the weather forecast again">
+              <span>TRY AGAIN</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="home-cta"
+              disabled={!best}
+              onClick={() => (noneOpen ? onBrowse() : best && onOpenMountain(best.mountain.id))}
+              aria-label={
+                noneOpen
+                  ? 'See every mountain, its lift report and when it opens'
+                  : best
+                    ? `See why ${best.mountain.shortName}: the full day plan`
+                    : 'See why (waiting on the call)'
+              }
+            >
+              <span>{noneOpen ? 'SEE OPENING DAYS' : 'SEE WHY'}</span>
+              <span className="home-cta-go" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22">
+                  <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            </button>
+          )}
 
           {usingDemoData ? (
             <p className="home-note">
@@ -208,12 +222,12 @@ function Pick({ plan }: { plan: SkiDayPlan }) {
   );
 }
 
-/** No mountain in reach is open: the honest answer, with the first announced opening day. */
-function NoneOpen({ verdict, line }: { verdict: string; line: string }) {
+/** Nothing in reach can be called: closed, not open yet, or the weather forecast is missing. Says which. */
+function NoneOpen({ heading, verdict, line }: { heading: string; verdict: string; line: string }) {
   return (
     <>
-      <h1 id="home-pick" className="home-pick" style={{ '--chars': 8 } as CSSProperties}>
-        NOT YET.
+      <h1 id="home-pick" className="home-pick" style={{ '--chars': heading.length } as CSSProperties}>
+        {heading}
       </h1>
       <div className="home-call">
         <p className="home-verdict is-offseason">{verdict}</p>

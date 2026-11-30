@@ -1,6 +1,7 @@
 /**
- * The pownow database schema for the Google budget and sample cache, applied
- * by `npm run db:migrate` (scripts/db-migrate.mjs), never by a request.
+ * The pownow database schema for the Google budget, its flags and the shared
+ * weather cache, applied by `npm run db:migrate` (scripts/db-migrate.mjs),
+ * never by a request.
  *
  * Every statement is safe to run again: tables are created only if missing,
  * and a column is added only after the catalogue says it is absent, so a run
@@ -20,6 +21,8 @@ export const SCHEMA_STATEMENTS = [
        ALTER TABLE routes_budget ADD COLUMN attempts integer NOT NULL DEFAULT 0;
      END IF;
    END $$`,
+  // The shared Open-Meteo cache (server/weather.mjs): one row per forecast point, overwritten in place.
+  'CREATE TABLE IF NOT EXISTS weather_cache (key text PRIMARY KEY, payload jsonb NOT NULL, fetched_at timestamptz NOT NULL)',
 ];
 
 /** Run the schema with a Neon-style `sql.query`, one statement at a time. */

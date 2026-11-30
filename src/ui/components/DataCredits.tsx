@@ -23,6 +23,15 @@ export function DataCredits({ usingDemoData }: { usingDemoData: boolean }) {
             ) : (
               <span className="credits-who">{source.who}</span>
             )}
+            {source.licence && (
+              <span className="credits-static">
+                {' · '}
+                <a href={source.licence.url} target="_blank" rel="noreferrer">
+                  {source.licence.name}
+                </a>
+                , {source.licence.changes}
+              </span>
+            )}
             {!source.live && <span className="credits-static"> · reference, not live</span>}
           </li>
         ))}

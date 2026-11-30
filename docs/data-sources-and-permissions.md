@@ -153,6 +153,33 @@ terms first.
 - Unresolved: whether aggregate statistics derived from Google responses count
   as caching. No Google-derived validation runs until this is settled.
 
+### Open-Meteo (weather and snowfall)
+
+- Terms: open-meteo.com/en/terms, "Non-Commercial Use": "Less than 10'000 API
+  calls per day, 5'000 per hour and 600 per minute. You may only use the free
+  API services for non-commercial purposes. You accept to the CC-BY 4.0
+  licence". Non-commercial examples it gives: "Private or non-profit websites
+  or apps that do not have subscriptions or advertising"; tip jars are allowed.
+  Subscriptions or ads are commercial and need a paid plan
+  (customer-api.open-meteo.com, same query, an API key).
+- "Rate limits are applied by IP addresses and application. If you are using
+  providers like Vercel, Netlify, Render, or Google Sheets you might be
+  rate-limited earlier then expected." The proxy shares Vercel's egress
+  addresses, which is why it backs off after a 429 and serves the last good
+  copy, and why the browser keeps a direct fallback.
+- Counting (open-meteo.com/en/pricing): more than 10 variables or more than
+  two weeks of data for one location count as several calls, fractionally.
+  Each location in a multi-location request counts on its own. A forecast
+  point (11 variables, 7 past + 7 forecast days) is 1.1 calls; 23 days, 1.8.
+  A base or summit point (3 variables) is at most 1.
+- Caching: the data is CC BY 4.0, which allows redistribution with credit.
+  The proxy keeps one copy per point (`weather_cache`, `server/weather.mjs`).
+- Attribution: "Weather & snowfall: Open-Meteo · CC BY 4.0, converted to US
+  units and summarized" under "Where the data comes from", linking to both.
+- Freshness: NOAA's GFS and RRFS, the North American models, update every hour
+  (open-meteo.com/en/docs). A forecast reads LIVE for 90 minutes after Open-Meteo
+  answered (180 for a future day), STALE after.
+
 ## Caching and request volume
 
 | Source | Server | CDN | Browser | Upstream requests |
@@ -160,6 +187,7 @@ terms first.
 | CDOT | 5 min (`ROAD_CACHE_TTL_SECONDS`, shared via Vercel KV when set) | `s-maxage=300, stale-while-revalidate=75` | 5 min | 2 calls (roadConditions, incidents) per 5 min per warm instance at most |
 | Caltrans | 5 min (same setting) | same | 5 min | 7 district files per 5 min per warm instance at most |
 | UDOT | 5 min (same setting) | same | 5 min | 1 call per 5 min per warm instance at most; 0 without a key |
+| Open-Meteo | one copy per point: 1 hour for today through day 5, 2 hours for days 6 to 14, kept in memory and the shared `weather_cache` table; a stale copy up to 6 hours old when Open-Meteo fails | `s-maxage=300` on an all-fresh answer, none otherwise | 10 min (today), 30 min (another day) | per point per window, whoever asks: a cold Denver Today is 1 request covering 28 forecast points and 2 covering 56 base and summit points; warm, 0 |
 | Google Routes | never cached (`no-store`) | none | none | 0 on the default path; at most 3 per rider tap, one tap per rider per 3 minutes, capped by `ROUTES_DAILY_BUDGET` (150 Today + 40 Plan) |
 
 The cached road data is the agencies' own public reports, used to show the
@@ -172,6 +200,7 @@ current report; nothing is stored beyond these windows.
 | CDOT | not known | under 1 call a minute per instance |
 | Caltrans | none stated | 7 calls per 5 minutes per instance |
 | UDOT | 10 calls per 60 seconds per key | 1 call per 5 minutes per instance |
+| Open-Meteo (free tier) | under 10,000 calls a day, 5,000 an hour, 600 a minute, per IP and application | worst case, every mountain's every forecast kept warm all day: 211 calls an hour for today through day 5 (68 forecast points × 1.1, 136 base and summit points × 1) and 259 every two hours further out, about 8,200 a day; a cold burst of everything at once is 470, under 600 a minute |
 | Google Routes | 3,000 queries a minute per project; Compute Routes Pro billed per request (5,000 free a month, then $10 per 1,000) | 0 by default; rider-initiated checks only, within the daily ceiling |
 
 ## Accuracy: simulated only
@@ -198,5 +227,7 @@ reevaluated before monetization.
    third-party copyright.
 5. Google: whether derived aggregate statistics count as caching. No
    Google-derived validation until settled.
+6. Open-Meteo: the free API is for non-commercial use only. Subscriptions or
+   advertising would need a paid plan.
 
 Draft inquiries to each agency: [`agency-inquiries.md`](agency-inquiries.md).

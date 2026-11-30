@@ -39,8 +39,11 @@
 import { createServer } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { parse as parseHtml } from 'node-html-parser';
+import { neon } from '@neondatabase/serverless';
+import { outlookOf, parsePointKey } from './openMeteo.mjs';
 import { createMemoryStore, createNeonStore } from './routesStore.mjs';
-import { SUPPORTED_DESTINATIONS } from './supported.mjs';
+import { SUPPORTED_DESTINATIONS, SUPPORTED_WEATHER_POINTS } from './supported.mjs';
+import { createNeonWeatherStore, createWeatherService } from './weather.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const API_KEY = process.env.GOOGLE_ROUTES_API_KEY ?? '';
@@ -49,6 +52,14 @@ const COTRIP_API_KEY = process.env.COTRIP_API_KEY ?? '';
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const ROAD_CACHE_TTL_MS = Number(process.env.ROAD_CACHE_TTL_SECONDS ?? 300) * 1000;
 const SNOTEL_CACHE_TTL_MS = Number(process.env.SNOTEL_CACHE_TTL_SECONDS ?? 1800) * 1000;
+/** Points one /api/weather request may ask for: every mountain's base and summit fit in two. */
+const WEATHER_BATCH_MAX = 40;
+/** How long the CDN may answer a repeat of an all-fresh weather request without asking this function. */
+const WEATHER_CDN_SECONDS = 300;
+const SUPPORTED_WEATHER_POINT_KEYS = {
+  forecast: new Set(SUPPORTED_WEATHER_POINTS.forecast),
+  point: new Set(SUPPORTED_WEATHER_POINTS.point),
+};
 const TIME_ZONE = process.env.POWNOW_TIME_ZONE ?? process.env.SNOWNOW_TIME_ZONE ?? 'America/Denver';
 
 /**
@@ -526,6 +537,21 @@ export function routesConfigFromEnv(env = process.env) {
 
 let ROUTES = routesConfigFromEnv();
 let routesStore = ROUTES.databaseUrl && ROUTES.runtimeEnv ? createNeonStore(ROUTES.databaseUrl, { scope: ROUTES.runtimeEnv }) : createMemoryStore();
+
+/*
+ * Shared weather (server/weather.mjs): one Open-Meteo fetch per forecast point per refresh window, for every
+ * rider. Its copies live in this instance's memory and, with a database, in the `weather_cache` table every
+ * instance shares. Weather is public data under CC BY 4.0, so unlike Google's it may be cached and shared.
+ */
+let weatherService = createWeatherService({
+  store: ROUTES.databaseUrl ? createNeonWeatherStore(neon(ROUTES.databaseUrl)) : null,
+  baseUrl: process.env.OPEN_METEO_BASE_URL || undefined,
+});
+
+/** Tests swap in their own weather service; production never calls this. */
+export function configureWeatherForTest(service) {
+  weatherService = service;
+}
 
 /** Tests swap in their own configuration and store; production never calls this. */
 export function configureRoutesForTest({ config, store }) {
@@ -1856,6 +1882,8 @@ async function handle(req, res) {
       sharedCache: Boolean(KV_URL && KV_TOKEN),
       cacheSize: cache.size,
       googleRoutes: await budgetStatus(),
+      // This instance's own Open-Meteo traffic since it started: requests, locations asked for, failures, stale copies served.
+      weather: { ...weatherService.stats },
     });
     return;
   }
@@ -2049,6 +2077,36 @@ async function handle(req, res) {
       return;
     }
     sendJson(req, res, 200, controls, cdnCache(Math.round(ROAD_CACHE_TTL_MS / 1000)));
+    return;
+  }
+
+  // Shared Open-Meteo forecasts for the app's own forecast points: see "Shared weather" above.
+  if (req.method === 'GET' && url.pathname === '/api/weather') {
+    const kind = url.searchParams.get('kind');
+    const span = kind === 'outlook' ? 'near' : url.searchParams.get('span');
+    const keys = (url.searchParams.get('points') ?? '').split('|').filter(Boolean);
+    const allowed =
+      kind === 'outlook' ? SUPPORTED_WEATHER_POINT_KEYS.forecast : kind === 'forecast' || kind === 'point' ? SUPPORTED_WEATHER_POINT_KEYS[kind] : null;
+    if (
+      !allowed ||
+      (span !== 'near' && span !== 'far') ||
+      keys.length === 0 ||
+      keys.length > WEATHER_BATCH_MAX ||
+      !keys.every((key) => allowed.has(key))
+    ) {
+      sendJson(req, res, 400, {
+        error: `kind must be forecast, point or outlook; span near or far; points 1 to ${WEATHER_BATCH_MAX} of the app's own forecast points, "lat,lon,elevationM" joined by "|".`,
+      });
+      return;
+    }
+    const nowMs = Date.now();
+    const entries = await weatherService.get(kind === 'outlook' ? 'forecast' : kind, span, keys.map(parsePointKey), nowMs);
+    const results = entries.map((entry) =>
+      entry ? { payload: kind === 'outlook' ? outlookOf(entry.payload) : entry.payload, fetchedAt: new Date(entry.fetchedAt).toISOString() } : null,
+    );
+    // Only an all-fresh answer may sit in the CDN: a stale or missing point must be asked again next time.
+    const allFresh = entries.every((entry) => entry && weatherService.isFresh(span, entry, nowMs));
+    sendJson(req, res, 200, { results }, allFresh ? cdnCache(WEATHER_CDN_SECONDS) : {});
     return;
   }
 

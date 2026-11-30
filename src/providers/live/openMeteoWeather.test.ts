@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MOUNTAINS } from '@/data/mountains';
+import { displayStatus } from '@/domain/provenance';
 import { at, HOUR, minuteRange } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
 import { testMountain } from '@/test/fixtures';
+import { clearProviderCaches } from './fetchCache';
 import { buildRecentSnow, OpenMeteoWeatherProvider } from './openMeteoWeather';
 
 const TODAY = '2026-01-17';
@@ -536,5 +539,91 @@ describe('buildRecentSnow — the last 24 hours and the next six, from the hourl
   it('says nothing without an hourly snowfall series', () => {
     expect(buildRecentSnow(undefined, '2026-01-17', at(9))).toBeNull();
     expect(buildRecentSnow({ time: ['2026-01-17T09:00'] }, '2026-01-17', at(9))).toBeNull();
+  });
+});
+
+describe('OpenMeteoWeatherProvider — through the shared weather proxy', () => {
+  const field = MOUNTAINS.slice(0, 28);
+
+  /** A proxy that answers /api/weather for every point it is asked about, and counts what it is asked. */
+  function stubProxy(options: { fetchedAt?: string; failProxy?: boolean } = {}) {
+    const state = { proxyRequests: [] as URL[], openMeteoRequests: 0 };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (rawUrl: string) => {
+        const url = new URL(rawUrl, 'https://pownow.test');
+        if (url.hostname === 'api.open-meteo.com') {
+          state.openMeteoRequests += 1;
+          return new Response(JSON.stringify(isMainRequest(url) ? buildResponse({ date: TODAY }) : buildElevationResponse()), { status: 200 });
+        }
+        state.proxyRequests.push(url);
+        if (options.failProxy) return new Response('{"error":"down"}', { status: 500 });
+        const kind = url.searchParams.get('kind');
+        const points = (url.searchParams.get('points') ?? '').split('|');
+        const payload = kind === 'point' ? buildElevationResponse() : buildResponse({ date: TODAY });
+        const fetchedAt = options.fetchedAt ?? new Date().toISOString();
+        return new Response(JSON.stringify({ results: points.map(() => ({ payload, fetchedAt })) }), { status: 200 });
+      }),
+    );
+    return state;
+  }
+
+  beforeEach(() => clearProviderCaches());
+
+  it('a whole Today field is three proxy requests and no Open-Meteo request at all', async () => {
+    const state = stubProxy();
+    const provider = new OpenMeteoWeatherProvider({ apiBaseUrl: '' });
+    const context = makeContext(TODAY, TODAY, at(5));
+    const results = await Promise.all(field.map((m) => provider.getMountainWeather(m, context)));
+
+    expect(results.every((result) => result.status === 'ok')).toBe(true);
+    expect(state.openMeteoRequests).toBe(0);
+    // 28 forecast points in one request; 56 base and summit points in two (forty at most each).
+    const byKind = (kind: string) => state.proxyRequests.filter((url) => url.searchParams.get('kind') === kind);
+    expect(byKind('forecast')).toHaveLength(1);
+    expect(byKind('point')).toHaveLength(2);
+    expect(state.proxyRequests.every((url) => url.pathname === '/api/weather' && url.searchParams.get('span') === 'near')).toBe(true);
+
+    // A warm load in the same page asks nobody.
+    await Promise.all(field.map((m) => provider.getMountainWeather(m, context)));
+    expect(state.proxyRequests).toHaveLength(3);
+  });
+
+  it('keeps the time Open-Meteo answered, so a copy the proxy kept through an outage reads STALE', async () => {
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    stubProxy({ fetchedAt: twoHoursAgo });
+    const result = await new OpenMeteoWeatherProvider({ apiBaseUrl: '' }).getMountainWeather(mountain, makeContext(TODAY, TODAY, at(5)));
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') return;
+    expect(result.provenance.fetchedAt).toBe(twoHoursAgo);
+    expect(displayStatus(result)).toBe('stale');
+  });
+
+  it('a fresh shared copy reads LIVE', async () => {
+    stubProxy({ fetchedAt: new Date(Date.now() - 50 * 60 * 1000).toISOString() });
+    const result = await new OpenMeteoWeatherProvider({ apiBaseUrl: '' }).getMountainWeather(mountain, makeContext(TODAY, TODAY, at(5)));
+    expect(displayStatus(result)).toBe('live');
+  });
+
+  it('falls back to Open-Meteo directly when the proxy cannot serve, rather than losing the forecast', async () => {
+    const state = stubProxy({ failProxy: true });
+    const result = await new OpenMeteoWeatherProvider({ apiBaseUrl: '' }).getMountainWeather(mountain, makeContext(TODAY, TODAY, at(5)));
+    expect(result.status).toBe('ok');
+    expect(state.openMeteoRequests).toBe(3);
+  });
+
+  it('asks a far span for a day six or more out', async () => {
+    const state = stubProxy();
+    const date = '2026-01-25';
+    await new OpenMeteoWeatherProvider({ apiBaseUrl: '' }).getMountainWeather(mountain, makeContext(date, TODAY, at(5)));
+    expect(state.proxyRequests.every((url) => url.searchParams.get('span') === 'far')).toBe(true);
+  });
+
+  it('the Snow outlook is one shared request for every mountain', async () => {
+    const state = stubProxy();
+    const outlooks = await new OpenMeteoWeatherProvider({ apiBaseUrl: '' }).getSnowOutlooks(field, makeContext(TODAY, TODAY, at(9)));
+    expect(state.proxyRequests.map((url) => url.searchParams.get('kind'))).toEqual(['outlook']);
+    expect(state.openMeteoRequests).toBe(0);
+    expect(Object.keys(outlooks)).toHaveLength(field.length);
   });
 });

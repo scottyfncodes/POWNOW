@@ -16,6 +16,9 @@ import type { MinuteOfDay, Minutes } from './time';
  * instead of the user having to trust one aggregate badge to speak for six
  * independent feeds that can each be live, stale, demo, or down on their own.
  */
+/** The evidence a day can't be called without. */
+export type NoCallCause = 'weather' | 'lift-report';
+
 export interface DataSourceStatus {
   label: string;
   status: DisplayStatus;
@@ -276,6 +279,12 @@ export interface SkiDayPlan {
    * a confident verdict. The UI withholds the score while this is set.
    */
   noCall: string | null;
+  /**
+   * Which missing evidence `noCall` is about, so a summary of many days names
+   * the right feed: `weather` (no forecast) or `lift-report` (no lift report
+   * in a shoulder month). Null exactly when `noCall` is.
+   */
+  noCallCause: NoCallCause | null;
   /** Null when pricing was unavailable — never a guessed number. */
   ticket: TicketPrice | null;
   /**
@@ -351,6 +360,13 @@ export interface Recommendation {
    * Always true when `noneOpen` is.
    */
   noneConfirmedOpen: boolean;
+  /**
+   * When `noneConfirmedOpen` but not `noneOpen`: why nothing could be called.
+   * `weather` when any mountain that could be open has no forecast (so "not
+   * confirmed open" would blame the lifts for a weather outage), else
+   * `lift-report`. Null otherwise.
+   */
+  noCallCause: NoCallCause | null;
   /** When `noneConfirmedOpen`: the soonest announced opening day in the field, if any resort has announced one. */
   nextOpening: { mountainId: string; shortName: string; date: DateKey; status: 'confirmed' | 'projected' } | null;
 }

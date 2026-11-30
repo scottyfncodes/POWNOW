@@ -29,6 +29,7 @@ export function ranked(plans: SkiDayPlan[]): Recommendation {
     caveats: [],
     noneOpen: false,
     noneConfirmedOpen: false,
+    noCallCause: null,
     nextOpening: null,
   } as Recommendation;
 }
