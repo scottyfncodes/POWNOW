@@ -158,7 +158,7 @@ Day 0 is deliberately shaped into a storm day — the product story starts at
 
 | Feed | Source | Path | What it needs |
 |---|---|---|---|
-| **Weather** | Open-Meteo | browser → API | Nothing — free, keyless, CORS-enabled |
+| **Weather** | Open-Meteo | browser → proxy (one shared copy per forecast point, `server/weather.mjs`) → API; browser → API without a proxy, or when the proxy has nothing | Nothing — free, keyless, non-commercial use, CC BY 4.0. Run `npm run db:migrate` so instances share the `weather_cache` table |
 | **Alerts** | NWS | browser → API | Nothing — US mountains only; elsewhere reports unavailable |
 | **Snowpack** (measured) | NRCS SNOTEL | browser → proxy → API | `server/` deployed + `VITE_API_BASE_URL`. No key. |
 | **Drive times** | The app's own route estimate, adjusted by CDOT road reports | in the browser, no network call | always on |

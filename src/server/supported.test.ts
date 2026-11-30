@@ -4,13 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { MOUNTAINS } from '@/data/mountains';
 import { ORIGINS } from '@/data/origins';
 import { mountainsInReach, resolveAccessRoutes } from '@/engine/routing';
+import { elevationPointsOf, forecastPointOf } from '@/providers/live/openMeteoWeather';
+import { pointKey } from '../../server/openMeteo.mjs';
 
 /**
  * The server only spends Google calls on places the app can actually ask about.
  * `server/supported.mjs` is that list, generated from the app's own data: each
  * city's starting point and the mountain end points its ranking can request,
  * plus every mountain end point (an opened mountain is routed from a GPS fix to
- * the mountain itself, or along a city's authored route).
+ * the mountain itself, or along a city's authored route). The weather proxy
+ * serves only the forecast points the app reads: each mountain's mid-mountain
+ * forecast point, and its base and summit.
  *
  * When cities or mountains change, regenerate it:
  *   UPDATE_SUPPORTED=1 npx vitest run src/server/supported.test.ts
@@ -40,8 +44,20 @@ function expected(): string {
     '// Points are "lat,lon" at four decimals, the precision the client sends.',
     `export const SUPPORTED_CITIES = ${JSON.stringify(cities, null, 2)};`,
     `export const SUPPORTED_DESTINATIONS = ${JSON.stringify([...all].sort(), null, 2)};`,
+    `export const SUPPORTED_WEATHER_POINTS = ${JSON.stringify(weatherPoints(), null, 2)};`,
     '',
   ].join('\n');
+}
+
+function weatherPoints(): { forecast: string[]; point: string[] } {
+  const forecast = new Set(MOUNTAINS.map((mountain) => pointKey(forecastPointOf(mountain))));
+  const point = new Set(
+    MOUNTAINS.flatMap((mountain) => {
+      const { base, summit } = elevationPointsOf(mountain);
+      return [pointKey(base), pointKey(summit)];
+    }),
+  );
+  return { forecast: [...forecast].sort(), point: [...point].sort() };
 }
 
 describe('server/supported.mjs', () => {

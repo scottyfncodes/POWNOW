@@ -6,7 +6,7 @@ import type { Mountain } from '@/domain/mountain';
 import { NON_SKIABLE_STATES } from '@/domain/mountainStatus';
 import { ok, unavailable } from '@/domain/provenance';
 import { createDemoRegistry } from '@/providers/demo';
-import type { MountainProvider, ProviderRegistry } from '@/providers/types';
+import type { MountainProvider, ProviderRegistry, WeatherProvider } from '@/providers/types';
 import { PROVENANCE, testInputs, testOperations } from '@/test/fixtures';
 import { classifyOperationalState, noCallReason } from './operationalState';
 import { buildPlan, noneOpenLine, recommend } from './plan';
@@ -215,6 +215,56 @@ describe('recommend() on a November morning', () => {
     expect(rec.comparison).toBe(
       'Nothing in reach is confirmed open today. 2 have no lift report, so check before you go. First announced opening: COPPER, Nov 6 (projected).'.replace('COPPER', mountain('copper').shortName),
     );
+  });
+
+  /** The same registry with no weather forecast for `down` (every mountain when omitted). */
+  function withoutWeather(registry: ProviderRegistry, down?: string[]): ProviderRegistry {
+    const live = registry.weather;
+    const weather: WeatherProvider = {
+      id: 'test-weather',
+      getMountainWeather: (m, c) =>
+        !down || down.includes(m.id) ? Promise.resolve(unavailable('test-weather', 'Open-Meteo rate limit reached (429).')) : live.getMountainWeather(m, c),
+    };
+    return { ...registry, weather };
+  }
+
+  it('blames the weather, not the lifts, when the forecast is what is missing', async () => {
+    // 2026-11-30, 7:20 AM from Denver: lift boards answered, Open-Meteo answered 429.
+    // The line read "Nothing in reach is confirmed open today. 25 have no lift report".
+    const rec = await recommend(
+      withoutWeather(registryWith({ 'arapahoe-basin': oneRunOpen(), keystone: oneRunOpen(), loveland: 'unavailable' })),
+      { mountains: ['arapahoe-basin', 'keystone', 'loveland'].map(mountain), origin: denver, date: '2026-12-15', today: '2026-12-15', now: 7 * 60 },
+    );
+    expect(rec.noneConfirmedOpen).toBe(true);
+    expect(rec.noneOpen).toBe(false);
+    expect(rec.noCallCause).toBe('weather');
+    expect(rec.all.every((plan) => plan.noCallCause === 'weather')).toBe(true);
+    expect(rec.comparison).toMatch(
+      /^No weather forecast came through for any of the 3 mountains that could be open, so there's no snow to judge the day on\. Lift reports: 2 of 3 in\.( Road reports: \d+ of \d+ in\.)? Try again in a few minutes\.$/,
+    );
+    expect(rec.comparison).not.toMatch(/confirmed open|no lift report/i);
+  });
+
+  it('counts a weather gap and a lift-report gap separately when both happen', async () => {
+    const rec = await recommend(
+      withoutWeather(registryWith({ copper: allClosed(), 'wolf-creek': 'unavailable', loveland: 'unavailable' }), ['wolf-creek']),
+      { mountains: ['copper', 'wolf-creek', 'loveland'].map(mountain), origin: denver, date: '2026-10-31', today: '2026-10-31', now: 7 * 60 },
+    );
+    expect(rec.noCallCause).toBe('weather');
+    expect(rec.all.find((plan) => plan.mountain.id === 'wolf-creek')?.noCallCause).toBe('weather');
+    expect(rec.all.find((plan) => plan.mountain.id === 'loveland')?.noCallCause).toBe('lift-report');
+    expect(rec.comparison).toMatch(
+      /^No weather forecast came through for 1 of the 2 mountains that could be open, so there's no snow to judge the day on\. One more has no lift report\. Lift reports: 0 of 1 in\./,
+    );
+  });
+
+  it('keeps the lift-report wording, with no weather cause, when only lift reports are missing', async () => {
+    const rec = await recommend(
+      registryWith({ copper: allClosed(), 'wolf-creek': 'unavailable', loveland: 'unavailable' }),
+      { mountains: ['copper', 'wolf-creek', 'loveland'].map(mountain), origin: denver, date: '2026-10-31', today: '2026-10-31', now: 7 * 60 },
+    );
+    expect(rec.noCallCause).toBe('lift-report');
+    expect(rec.comparison).not.toMatch(/weather/i);
   });
 });
 

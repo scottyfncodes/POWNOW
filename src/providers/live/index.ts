@@ -54,7 +54,8 @@ export interface LiveRegistryOptions {
  *
  * | Slot | Live when | Otherwise |
  * |---|---|---|
- * | weather, alerts | always | (no fallback — these have no config knob) |
+ * | weather | always: the proxy's shared Open-Meteo cache when a proxy is set, Open-Meteo directly otherwise (and for a point the proxy can't serve) | |
+ * | alerts | always | (no fallback — this has no config knob) |
  * | traffic | always: the app's own route estimate (no network; CDOT road reports adjust it in `engine/inputs.ts`) | |
  * | roads | proxy set and `enableRoadConditions` (default true): each corridor's state agency (CDOT, Caltrans, UDOT; `roadReports.ts`) | `unavailable` |
  * | snowpack | `trafficApiBaseUrl` set (SNOTEL via the proxy) | `unavailable` |
@@ -75,7 +76,8 @@ export function createLiveRegistry(options: LiveRegistryOptions = {}): ProviderR
   const roadConditionsEnabled = options.enableRoadConditions ?? true;
 
   return {
-    weather: new OpenMeteoWeatherProvider(),
+    // With a proxy, forecasts come from its shared cache; Open-Meteo directly only for what it can't serve.
+    weather: new OpenMeteoWeatherProvider(hasProxy ? { apiBaseUrl } : {}),
     // Estimate-first: every ranking is timed on the app's own route estimate (no network call, no
     // Google content). Live Google traffic is an optional, rider-initiated check, never the default.
     traffic: new EstimateTrafficProvider(),

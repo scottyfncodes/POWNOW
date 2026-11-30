@@ -89,6 +89,7 @@ export interface RoutesConfig {
 }
 export function routesConfigFromEnv(env?: Record<string, string | undefined>): RoutesConfig;
 export function configureRoutesForTest(options: { config?: RoutesConfig; store?: import('./routesStore.mjs').RoutesStore }): void;
+export function configureWeatherForTest(service: import('./weather.mjs').WeatherService): void;
 export function parseNonbillableKinds(raw: unknown): Set<string>;
 export function quotaDay(nowMs?: number): string;
 export function nextQuotaResetMs(nowMs?: number): number;

@@ -12,10 +12,19 @@ export interface DataSourceCredit {
   /** Omitted when the source is many sites, each linked where it's used. */
   url?: string;
   live: boolean;
+  /** The licence the data is published under, and what this app changed, when the licence asks for both. */
+  licence?: { name: string; url: string; changes: string };
 }
 
 export const DATA_SOURCES: DataSourceCredit[] = [
-  { what: 'Weather & snowfall', who: 'Open-Meteo', url: 'https://open-meteo.com', live: true },
+  {
+    what: 'Weather & snowfall',
+    who: 'Open-Meteo',
+    url: 'https://open-meteo.com',
+    live: true,
+    // CC BY 4.0 asks for the licence and an indication of changes alongside the credit.
+    licence: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/', changes: 'converted to US units and summarized' },
+  },
   { what: 'Measured snowpack', who: 'USDA NRCS SNOTEL', url: 'https://wcc.sc.egov.usda.gov', live: true },
   { what: 'Weather alerts', who: 'National Weather Service', url: 'https://www.weather.gov', live: true },
   { what: 'Lifts & runs open', who: "the resort's own board (MtnPowder, POWDR) where one exists", live: true },
