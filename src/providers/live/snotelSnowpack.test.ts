@@ -93,6 +93,15 @@ describe('SnotelSnowpackProvider — a measured reading', () => {
     expect(result.provenance.attribution).toMatch(/SNOTEL/);
   });
 
+  it('dates the reading from when NRCS answered the proxy, so a cached or last-good copy shows its real age', async () => {
+    vi.stubGlobal('fetch', respond(proxyReading({ sourceTimestamp: '2026-01-17T06:00:00Z', stale: true })));
+    const result = await provider().getSnowpack(vail, context);
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') return;
+    expect(result.provenance.fetchedAt).toBe('2026-01-17T06:00:00.000Z');
+    expect(result.provenance.validUntil).toBe('2026-01-17T09:00:00.000Z');
+  });
+
   it('asks the proxy, never NRCS directly, for the registry\'s triplet', async () => {
     const fetchSpy = vi.fn(async (_url: string) => new Response(JSON.stringify(proxyReading()), { status: 200 }));
     vi.stubGlobal('fetch', fetchSpy);

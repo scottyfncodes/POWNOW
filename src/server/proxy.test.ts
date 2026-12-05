@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildSnotelReadings,
   classifyRoutesFailure,
   dominantFailure,
   localToUtcIso,
@@ -327,41 +326,66 @@ describe('the UDOT road-conditions route', () => {
   });
 });
 
-describe('buildSnotelReadings — many stations in one request, never mixed up', () => {
-  afterEach(() => vi.unstubAllGlobals());
+describe('the /api/snotel route', () => {
+  afterEach(() => vi.resetModules());
 
-  const depthSeries = (triplet: string, depths: number[]) => ({
-    stationTriplet: triplet,
-    data: [
-      {
-        stationElement: { elementCode: 'SNWD' },
-        values: depths.map((value, i) => ({ date: `2026-01-${String(14 + i).padStart(2, '0')}`, value })),
+  async function get(path: string, answer: () => Promise<{ readings: Record<string, unknown>; stale: boolean }>) {
+    vi.resetModules();
+    const { handleRequest, configureSnotelForTest } = await import('../../server/index.mjs');
+    configureSnotelForTest({
+      readings: vi.fn(answer),
+      daily: vi.fn(),
+      stationsFor: vi.fn(),
+      stats: { dataRequests: 0, metaRequests: 0, failures: 0, servedStale: 0, lastFailure: null },
+    } as never);
+    const req = Object.assign(Readable.from([]), {
+      method: 'GET',
+      url: path,
+      headers: { host: 'localhost' },
+      socket: { remoteAddress: '127.0.0.1' },
+    }) as unknown as IncomingMessage;
+    let status = 0;
+    let text = '';
+    let headers: Record<string, string> = {};
+    const res = {
+      headersSent: false,
+      writeHead(code: number, h?: Record<string, string>) {
+        status = code;
+        headers = { ...headers, ...(h ?? {}) };
+        return res;
       },
-    ],
+      setHeader(name: string, value: string) {
+        headers[name] = value;
+      },
+      end(chunk?: string) {
+        text = chunk ?? '';
+      },
+    } as unknown as ServerResponse;
+    await handleRequest(req as never, res as never);
+    return { status, json: JSON.parse(text), cacheControl: headers['Cache-Control'] ?? headers['cache-control'] ?? '' };
+  }
+
+  const reading = { stationId: '1:CO:SNTL', stationName: 'Alpha', series: [], sourceTimestamp: '2026-12-05T06:00:00.000Z' };
+
+  it('lets the CDN keep a fresh answer', async () => {
+    const { status, json, cacheControl } = await get('/api/snotel?stations=1:CO:SNTL', async () => ({ readings: { '1:CO:SNTL': reading }, stale: false }));
+    expect(status).toBe(200);
+    expect(json).toMatchObject({ stale: false, readings: { '1:CO:SNTL': { stationName: 'Alpha' } } });
+    expect(cacheControl).toContain('s-maxage');
   });
 
-  it('asks AWDB once for every station and gives each its own readings', async () => {
-    const fetchSpy = vi.fn(async (url: string) => {
-      if (url.includes('/data?')) {
-        // Out of order on purpose: matching is by triplet, not position.
-        return new Response(JSON.stringify([depthSeries('2:UT:SNTL', [60, 66]), depthSeries('1:CO:SNTL', [40, 41])]), { status: 200 });
-      }
-      return new Response(
-        JSON.stringify([
-          { stationTriplet: '1:CO:SNTL', name: 'Alpha', elevation: 10000 },
-          { stationTriplet: '2:UT:SNTL', name: 'Bravo', elevation: 9000 },
-        ]),
-        { status: 200 },
-      );
-    });
-    vi.stubGlobal('fetch', fetchSpy);
+  it('serves a last-good copy marked stale, and never lets the CDN extend it', async () => {
+    const { status, json, cacheControl } = await get('/api/snotel?station=1:CO:SNTL', async () => ({ readings: { '1:CO:SNTL': reading }, stale: true }));
+    expect(status).toBe(200);
+    expect(json).toMatchObject({ stationName: 'Alpha', stale: true, sourceTimestamp: reading.sourceTimestamp });
+    expect(cacheControl).not.toContain('s-maxage');
+  });
 
-    const readings = await buildSnotelReadings(['1:CO:SNTL', '2:UT:SNTL', '3:NM:SNTL'], 8);
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(String(fetchSpy.mock.calls[0]![0])).toContain('stationTriplets=1%3ACO%3ASNTL,2%3AUT%3ASNTL,3%3ANM%3ASNTL');
-    expect(readings.get('1:CO:SNTL')).toMatchObject({ stationName: 'Alpha', series: [{ snowDepthIn: 40 }, { snowDepthIn: 41 }] });
-    expect(readings.get('2:UT:SNTL')).toMatchObject({ stationName: 'Bravo', series: [{ snowDepthIn: 60 }, { snowDepthIn: 66 }] });
-    // AWDB sent nothing for the third: null, never another station's numbers.
-    expect(readings.get('3:NM:SNTL')).toBeNull();
+  it('says why NRCS failed when there is nothing to fall back on', async () => {
+    const { status, json } = await get('/api/snotel?stations=1:CO:SNTL', async () => {
+      throw new Error('NRCS SNOTEL (data) did not answer within 10000 ms.');
+    });
+    expect(status).toBe(502);
+    expect(json.error).toContain('did not answer within');
   });
 });

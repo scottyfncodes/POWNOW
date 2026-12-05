@@ -160,10 +160,10 @@ Day 0 is deliberately shaped into a storm day — the product story starts at
 |---|---|---|---|
 | **Weather** | Open-Meteo | browser → proxy (one shared copy per forecast point, `server/weather.mjs`) → API; browser → API without a proxy, or when the proxy has nothing | Nothing — free, keyless, non-commercial use, CC BY 4.0. Run `npm run db:migrate` so instances share the `weather_cache` table |
 | **Alerts** | NWS | browser → API | Nothing — US mountains only; elsewhere reports unavailable |
-| **Snowpack** (measured) | NRCS SNOTEL | browser → proxy → API | `server/` deployed + `VITE_API_BASE_URL`. No key. |
-| **Drive times** | The app's own route estimate, adjusted by CDOT road reports | in the browser, no network call | always on |
-| **Road conditions** | One state agency per corridor (`providers/live/roadReports.ts`): CDOT / COtrip for Colorado, Caltrans chain controls (CWWP2) for California. Utah and New Mexico are not connected. | browser → proxy → API | `server/` + `COTRIP_API_KEY` (free) for CDOT; Caltrans needs no key; `VITE_API_BASE_URL`; `VITE_ENABLE_ROAD_CONDITIONS=false` disables all |
-| **Lift ops** | The resort's own feed (MtnPowder, POWDR), else Liftie | proxy → resort; browser → Liftie | Nothing. 37 mountains read the resort's own feed or page; most others a Liftie id |
+| **Snowpack** (measured) | NRCS SNOTEL: 33 stations covering 47 of the 68 mountains, in all four states (CO 19, UT 12, CA 11, NM 5) | browser → proxy (one batch request for every station) → API | `server/` deployed + `VITE_API_BASE_URL`. No key. |
+| **Drive times** | The app's own route estimate, lengthened when the corridor's state road report shows wet, snow-packed or chain-law roads | in the browser, no network call | always on |
+| **Road conditions** | One state agency per corridor (`providers/live/roadReports.ts`): CDOT / COtrip for Colorado, Caltrans chain controls (CWWP2) for California, UDOT for Utah once its key is set. New Mexico has no published API and is not connected. | browser → proxy → API | `server/` + `COTRIP_API_KEY` (free) for CDOT and `UDOT_API_KEY` (free) for UDOT; Caltrans needs no key; `VITE_API_BASE_URL`; `VITE_ENABLE_ROAD_CONDITIONS=false` disables all |
+| **Lift ops** | The resort's own feed or page (MtnPowder, POWDR, Aspen, Boyne, Vail Resorts, Alta, Loveland and others), else Liftie | proxy → resort; browser → Liftie | Nothing. 37 mountains read the resort's own feed or page (CO 17, UT 8, CA 12), 7 a Liftie id only (NM 2, CA 5), and 24 have no lift source yet |
 | **Crowds** | — | — | Unavailable, always. No trustworthy live source exists |
 | **Pricing** | — | — | Unavailable, always. Investigated, unverifiable — official purchase link shown instead |
 | **Places** | — | — | Unavailable, always. Never in scope |
@@ -189,12 +189,25 @@ with `VITE_API_BASE_URL=/`, which means "same origin", so no CORS allowlist
 is needed and the app never has to apologise for a sleeping proxy.
 
 1. Import the repository in Vercel. Framework: Vite (detected).
-2. Project → Settings → Environment Variables: `GOOGLE_ROUTES_API_KEY`,
-   `COTRIP_API_KEY`. Optionally add Vercel KV from the Storage tab, which
-   sets `KV_REST_API_URL` / `KV_REST_API_TOKEN` and turns on the shared
-   cache tier described below.
-3. Deploy. `GET /api/health` on the deployment reports which keys and cache
-   tiers are live.
+2. Project → Settings → Environment Variables:
+   - `POWNOW_DATABASE_URL`: the Neon database that holds the shared weather
+     cache and the Google budget. Run `npm run db:migrate` against it once.
+     Without it each instance keeps its own weather copy in memory and no
+     Google call is ever made.
+   - `COTRIP_API_KEY` (CDOT roads) and, for Utah, `UDOT_API_KEY`.
+   - `GOOGLE_ROUTES_API_KEY` only for the rider-initiated "Check live
+     traffic"; rankings never need it.
+   - `POWNOW_OPS_TOKEN` to read the full `/api/health` report.
+   - Optionally a Redis-compatible REST store (`KV_REST_API_URL` /
+     `KV_REST_API_TOKEN`, from an Upstash integration) for the shared
+     public-feed cache described below. Production runs without one today.
+3. Deploy. `GET /api/health` with the ops token reports which keys and
+   cache tiers are live, plus this instance's weather and SNOTEL traffic.
+
+In this project `POWNOW_DATABASE_URL` is set for Production and Preview,
+which share one Neon branch (Neon project `cool-surf-26134683`, branch
+`main`). Preview deployments never spend the Google budget. Development has
+no database variable, so `npm run server` locally runs memory-only.
 
 The proxy also still runs as a plain long-lived process (`npm run server`) on
 anything that runs Node, with the frontend built separately and
@@ -206,18 +219,24 @@ its last build.
 ### The proxy
 
 `server/index.mjs` is the one server-side thing this project needs, and it
-exists for three reasons a browser can't cover: hold secrets (Google Routes,
-CDOT), reach hosts that don't serve CORS (SNOTEL, CDOT), and keep the Google
+exists for four reasons a browser can't cover: hold secrets (Google Routes,
+CDOT, UDOT), reach hosts that don't serve CORS (CDOT, Caltrans, the resort
+feeds), keep one shared copy of each public feed so upstream use doesn't grow
+with riders (Open-Meteo, SNOTEL, roads, lift boards), and keep the Google
 bill inside one daily budget. It is plain `node:http` (its one dependency is an HTML parser for resort pages) so "does this leak a key
 anywhere" is a five-minute read, and the same file serves as the Vercel
 function. Endpoints:
 
 | Endpoint | Upstream | Cache |
 |---|---|---|
-| `POST /api/travel-curves` | Google Routes: one whole ranking, 9 outbound / 11 return departures per route, bought from the daily budget all or nothing | Never cached (Google's terms) |
+| `GET /api/weather?kind=forecast&span=near&points=...` | Open-Meteo, one shared copy per forecast point (`server/weather.mjs`) | 1 hour (today to day 5), 2 hours (days 6 to 14), in memory and Neon `weather_cache`; a stale copy up to 6 hours old when Open-Meteo fails |
+| `POST /api/live-check` | Google Routes, only when a rider taps "Check live traffic": at most 3 calls, from the Today budget | Never cached (Google's terms) |
+| `POST /api/travel-curves` | Google Routes: one whole ranking, bought from the daily budget all or nothing. Kept for development; no screen calls it | Never cached (Google's terms) |
 | `GET /api/road-conditions` | CDOT `roadConditions` + `incidents`, normalized to one event list | 5 min, one statewide fetch serves every corridor |
-| `GET /api/snotel?station=842:CO:SNTL` | NRCS AWDB daily depth + SWE, plus station metadata | 30 min |
-| `GET /api/resort-status?feed=mtnpowder&id=93` | A resort's own lift and trail board (MtnPowder or POWDR), allowlisted ids only | 5 min |
+| `GET /api/chain-controls` | Caltrans CWWP2 chain controls, seven districts | 5 min |
+| `GET /api/udot-road-conditions` | UDOT road conditions and restrictions (needs `UDOT_API_KEY`) | 5 min |
+| `GET /api/snotel?stations=842:CO:SNTL,...` (or `?station=`) | NRCS AWDB daily depth + SWE, plus station metadata (`server/snotel.mjs`) | 30 min; station metadata 24 hours; the last good answer up to 12 hours when NRCS fails, marked `stale` |
+| `GET /api/resort-status?feed=mtnpowder&id=93` | A resort's own lift and trail board (MtnPowder, POWDR, Aspen, Boyne, or a resort page), allowlisted ids only | 5 to 10 min |
 | `GET /api/health` | `{ ok: true }`; the full report needs `POWNOW_OPS_TOKEN` | — |
 | `GET /api/test-drive` | Local development only (404 on Vercel) | — |
 
@@ -245,9 +264,10 @@ address, only "Using your current location". `engine/routing.ts` synthesises
 one direct route from the fix to each mountain; a manual city keeps its
 hand-authored routes.
 
-The proxy rounds a GPS start to about a kilometre before it calls Google. A
-GPS ranking costs the same as a city's: nothing is cached for either. See
-"Caching and API cost".
+The proxy rounds a GPS start to about a kilometre before it calls Google.
+Rankings, GPS or city, use the route estimate and call nobody; only "Check
+live traffic" reaches Google, and nothing from it is cached. See "Caching and
+API cost".
 
 ### The production data gate
 
@@ -270,8 +290,9 @@ remains present as inert bytes in the production bundle, never constructed.
 
 `SnotelSnowpackProvider` (`providers/live/snotelSnowpack.ts`) reads the NRCS
 SNOTEL network — automated stations with a snow pillow, a depth sensor and a
-precipitation gauge, most of them within a few miles of a Colorado ski area
-at base-to-mid-mountain elevation. It is the one source in this project that
+precipitation gauge, most of them within a few miles of a ski area at
+base-to-mid-mountain elevation. 33 stations cover 47 of the 68 mountains in
+Colorado, Utah, New Mexico and California, all fetched in one batch request. It is the one source in this project that
 *measures* snow rather than modeling it. Each reading carries depth, snow
 water equivalent, pack density, the 24-hour depth change and a five-day
 new-snow **floor** (the sum of positive daily depth changes — settlement
@@ -285,6 +306,18 @@ station's depth wearing this mountain's label. A reading more than three days
 old is likewise refused. Every station id in the registry was confirmed
 against the live NRCS API through the deployed proxy; the name check is what
 keeps a future edit honest.
+
+**When NRCS is slow** (`server/snotel.mjs`). On 2026-12-05 production
+answered `502 This operation was aborted` for every station: NRCS had not
+answered within the proxy's 6-second timer, and because the station-name
+lookup was a hard dependency, nothing had been kept to fall back on and
+nothing was logged, one slow answer blanked snowpack on every mountain. Now
+the name lookup is fetched separately and kept for a day, the data request
+has 10 seconds (the browser waits 15), the last good answer is served for up
+to 12 hours marked `stale` with the time NRCS actually answered (so the app
+reads STALE after 3 hours), and every NRCS failure is logged with the request,
+how long it took and why. A station whose name has never been confirmed gets
+no reading at all.
 
 ### Mountain operations: a three-tier strategy
 
@@ -387,7 +420,7 @@ longer stamps a fabricated `clear` on its data.
 
 ### Ticket pricing: investigated, and genuinely unavailable
 
-Every one of the fifteen mountains prices tickets through a dynamic commerce
+Every mountain prices tickets through a dynamic commerce
 flow, not a stable public "price for this date" endpoint. Live mode reports
 ticket price as `unavailable` for every resort — never the demo model's
 plausible number presented as live. The resort's real ticket page is still
@@ -447,8 +480,10 @@ src/
     types.ts      Weather · Traffic · Mountain · Pricing · Places · Alerts ·
                   RoadCondition · Snowpack
     demo/         The demo bundle — deterministic, used by every engine test
-    live/         Open-Meteo, NWS, Google Routes (via proxy), CDOT (via proxy),
-                  SNOTEL (via proxy), Liftie; fetchCache.ts shares one TTL cache
+    live/         Open-Meteo (via the proxy's shared copy, else direct), NWS,
+                  CDOT / Caltrans / UDOT road reports, SNOTEL and resort lift
+                  boards (via proxy), Liftie, the route estimate, and the
+                  rider-initiated Google live check; fetchCache.ts shares one TTL cache
     index.ts      createProviderRegistry() — the one place mode is decided
 
   engine/       The product's actual intelligence. Pure, testable, no React.
@@ -464,15 +499,21 @@ src/
   ui/           React. Renders plans; contains no business logic.
     hooks/useScreen.ts       Hash routing: every screen is a URL and a history entry
     hooks/usePreferences.ts  Your ride, remembered and validated
-    screens/      Home · Setup (your ride) · Picks (ranked cards) · Mountain (one
-                  day, whole) · List · Map · Later (the range planner)
+    screens/      Home (Today) · Snow (fallen, falling, coming; list or map) ·
+                  Setup (Plan: your ride) · Picks (ranked cards) · List (Mountains) ·
+                  Mountain (one day, whole) · Profile (a mountain's reference) ·
+                  Later (the range planner)
     components/MountainCard.tsx · MountainList.tsx · MountainMap.tsx (Leaflet) ·
                   RiderSettings.tsx · PlanActions.tsx · NavigateLinks.tsx
 
 server/
-  index.mjs     The data proxy: Google Routes, CDOT, SNOTEL; cache, dedup,
-                rate limit, origin allowlist. Pure helpers are unit-tested
-                from src/server/proxy.test.ts.
+  index.mjs     The data proxy and router: roads, resort boards, the Google
+                live check and budget; cache, dedup, rate limit, origin
+                allowlist. Pure helpers are unit-tested from src/server/.
+  weather.mjs   The shared Open-Meteo copy per forecast point (Neon weather_cache)
+  snotel.mjs    NRCS SNOTEL: batch readings, day-long station metadata, last-good fallback
+  routesStore.mjs  The Google budget and breaker, in Neon
+  schema.mjs    Every table, applied by `npm run db:migrate`, never by a request
 ```
 
 **The rule that shapes everything:** the UI never talks to a provider, and the
@@ -614,10 +655,13 @@ tables and anything that needs to be studied.
   or Apple Maps with one tap; POW NOW is the decision layer, never the
   navigator
 - status is never encoded in colour alone
-- ~145 kB gzipped, no web fonts; the only external requests in demo mode are
-  the map tiles
-- each screen is a real history entry (`#/setup`, `#/picks`,
-  `#/mountain/vail`, `#/list`, `#/map`, `#/later`), so the phone's Back
+- one typeface, Archivo, self-hosted and preloaded with the page; no
+  third-party font host. External requests in demo mode are the map tiles
+  and HaveAnApp Pulse, the cookieless usage counter (`index.html`), which
+  keeps a random returning-visitor id on the device
+- each screen is a real history entry (`#/today`, `#/snow`, `#/setup`,
+  `#/picks`, `#/list`, `#/mountain/vail`, `#/profile/vail`, `#/later`; older
+  `#/map`, `#/plan` and `#/now` links still land), so the phone's Back
   gesture retraces the flow instead of leaving the app, and the in-app back
   arrow pops history rather than piling up entries
 - the starting city and your ride settings are remembered between visits; a
@@ -637,8 +681,10 @@ per candidate departure time.
 - **Client-side**: every live provider except traffic goes through one
   shared TTL cache (`providers/live/fetchCache.ts`) with in-flight sharing.
   Weather 10 min, alerts and roads 5, Liftie 10, SNOTEL 30.
-- **Server-side**: the CDOT feed 5 min, SNOTEL 30, resort boards 5 to 10,
-  shared across visitors (in memory, plus Vercel KV when configured).
+- **Server-side**: Open-Meteo one copy per point for an hour (two for days
+  6 to 14) in memory and Neon; road feeds 5 min; SNOTEL 30 min, station
+  metadata a day; resort boards 5 to 10. Shared across visitors in memory,
+  plus a Redis-compatible store when configured.
 - **Google Routes is never cached**, in the browser or on the server. Google
   Maps Platform Terms 3.2.3(b) forbid caching except where the Service
   Specific Terms allow it, and for the Routes API (20.3) that is latitude
@@ -688,14 +734,13 @@ Draft inquiries to the agencies: [`docs/agency-inquiries.md`](docs/agency-inquir
 
 ## Known limitations
 
-- **Google Routes and SNOTEL are the two feeds confirmed against their real
-  endpoints** — Google via the Render smoke test, SNOTEL via the deployed
-  Vercel function (`/api/health` and `/api/snotel` answered from the preview
-  deployment, and all eleven station ids resolved to the expected names).
-  Open-Meteo, NWS, Liftie and CDOT are implemented against their documented
-  shapes with passing mocked tests, and each fails safe (`unavailable`) on a
-  shape it doesn't recognize. Before trusting any of them in production, hit
-  the endpoint once by hand and compare against the adapter's expectations.
+- **Checked against their real endpoints from production:** SNOTEL (every
+  station in all four states resolves to its expected name), Open-Meteo
+  (the shared `weather_cache`), CDOT roads, Caltrans chain controls and the
+  resort feeds listed above. NWS and Liftie are implemented against their
+  documented shapes with passing mocked tests; Liftie answers cloud servers
+  with a Cloudflare challenge. Each fails safe (`unavailable`) on a shape it
+  doesn't recognize.
 - **The CDOT mile-marker windows are best knowledge, not confirmed.** A
   wrong window would either miss an event or flag one a few miles off the
   route. They live in one place (`CDOT_ROUTES` in `cotripRoad.ts`).
@@ -717,16 +762,17 @@ Draft inquiries to the agencies: [`docs/agency-inquiries.md`](docs/agency-inquir
   controls) and, once `UDOT_API_KEY` is set, Utah (UDOT).** New Mexico has no
   published API, so its corridors say "not connected yet", never clear. See
   `docs/data-sources-and-permissions.md`.
-- **Live snowpack and lift status are Colorado-only for now.** No SNOTEL
-  station or Liftie id is recorded yet for the Utah, New Mexico or
-  California mountains (or the newer Colorado ones), so those panels say
-  unavailable rather than borrow a neighbor's reading.
+- **Not every mountain has a snowpack or lift source.** 21 mountains have
+  no SNOTEL station close enough to stand for them, and 24 have no lift
+  source; those panels say unavailable rather than borrow a neighbor's
+  reading.
 - **A GPS fix competes mountains within 300 miles** (`GPS_REACH_MILES`), or
   the nearest five if nothing is that close — so a rider in Denver isn't
   planned a day in Tahoe.
-- **No official resort feeds, no crowds, no pricing** — see the sections
-  above for why each is `unavailable` by design rather than by gap.
+- **No crowds, no pricing** — see the sections above for why each is
+  `unavailable` by design rather than by gap.
 
 Not built, by design: accounts, saved mountains, notifications, a service
 worker (the manifest is in place but nothing is cached offline), webcams,
-parking, multi-day trips.
+live parking availability (the parking panel is researched reference, not a
+feed), multi-day trips.

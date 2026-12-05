@@ -11,8 +11,8 @@ import { isNotSkiable } from './plan';
  * mountains whose uncertainty band reaches it, and no others: at most
  * LIVE_CHECK_CONTENDERS, one Google call each, only when the rider asks.
  *
- * The band is Track B's (src/engine/contenderEval.test.ts chose it on
- * simulated days; it is not real-world validated): a base, plus what the road
+ * The band was chosen on simulated days by an evaluation on a branch that
+ * was never merged (Track B); it is not real-world validated: a base, plus what the road
  * report says about how far live traffic may move an estimated drive, plus a
  * share for every hour of driving, since an estimate's error grows with the
  * length of the drive. Scores are in raw points (0..100).

@@ -1,4 +1,4 @@
-# Road and routing data: coverage, permissions, caching
+# Outside data: coverage, permissions, caching
 
 The record of which outside data POW NOW shows, on what published terms, how
 long it is kept, and what is still unconfirmed. Update it whenever a feed is
@@ -180,6 +180,30 @@ terms first.
   (open-meteo.com/en/docs). A forecast reads LIVE for 90 minutes after Open-Meteo
   answered (180 for a future day), STALE after.
 
+### NRCS SNOTEL (measured snowpack)
+
+- Source: the NRCS National Water and Climate Center's Air and Water Database
+  REST API, `wcc.sc.egov.usda.gov/awdbRestApi/services/v1` (`/data` and
+  `/stations`). No key, no registration.
+- Terms: USDA's site policy, usda.gov/policies-and-links: "Information
+  presented on the USDA website is considered public information and may be
+  distributed or copied. Use of appropriate byline/photo/image credits is
+  requested." SNOTEL is collected and published by NRCS, a USDA agency, so
+  the readings are US Government work (17 U.S.C. 105). Read 2026-12-05.
+- Attribution: every reading names the station and says "NRCS SNOTEL
+  station, not the resort's own snow stake", linking the station's NRCS page.
+- CORS: as of 2026-12-05 AWDB answers with `access-control-allow-origin: *`.
+  The browser still goes through the proxy, which batches every station into
+  one upstream request and shares the answer with every rider.
+- Reliability: AWDB normally answers a 33-station batch in 1 to 3 seconds
+  (probed from outside Vercel, 2026-12-05). It has also failed to answer
+  within 6 seconds for at least half a minute (production, 2026-12-05 08:52
+  UTC). `server/snotel.mjs` gives the data request 10 seconds, keeps station
+  metadata for a day and the last good answer for 12 hours, and logs each
+  failure.
+- Values carry NRCS quality flags (`qcFlag`, `qaFlag`) when asked for; most
+  recent days are provisional and can be revised.
+
 ## Caching and request volume
 
 | Source | Server | CDN | Browser | Upstream requests |
@@ -188,6 +212,7 @@ terms first.
 | Caltrans | 5 min (same setting) | same | 5 min | 7 district files per 5 min per warm instance at most |
 | UDOT | 5 min (same setting) | same | 5 min | 1 call per 5 min per warm instance at most; 0 without a key |
 | Open-Meteo | one copy per point: 1 hour for today through day 5, 2 hours for days 6 to 14, kept in memory and the shared `weather_cache` table; a stale copy up to 6 hours old when Open-Meteo fails | `s-maxage=300` on an all-fresh answer, none otherwise | 10 min (today), 30 min (another day) | per point per window, whoever asks: a cold Denver Today is 1 request covering 28 forecast points and 2 covering 56 base and summit points; warm, 0 |
+| SNOTEL | 30 min per station set; station metadata 24 hours; the last good answer up to 12 hours when NRCS fails, never re-cached by the CDN | `s-maxage=1800` on a fresh answer, none on a last-good copy | 30 min | 2 calls (data, metadata) per 30 min per warm instance at most; metadata once a day |
 | Google Routes | never cached (`no-store`) | none | none | 0 on the default path; at most 3 per rider tap, one tap per rider per 3 minutes, capped by `ROUTES_DAILY_BUDGET` (150 Today + 40 Plan) |
 
 The cached road data is the agencies' own public reports, used to show the
@@ -201,12 +226,13 @@ current report; nothing is stored beyond these windows.
 | Caltrans | none stated | 7 calls per 5 minutes per instance |
 | UDOT | 10 calls per 60 seconds per key | 1 call per 5 minutes per instance |
 | Open-Meteo (free tier) | under 10,000 calls a day, 5,000 an hour, 600 a minute, per IP and application | worst case, every mountain's every forecast kept warm all day: 211 calls an hour for today through day 5 (68 forecast points × 1.1, 136 base and summit points × 1) and 259 every two hours further out, about 8,200 a day; a cold burst of everything at once is 470, under 600 a minute |
+| NRCS AWDB | none published | at most 2 calls per 30 minutes per instance |
 | Google Routes | 3,000 queries a minute per project; Compute Routes Pro billed per request (5,000 free a month, then $10 per 1,000) | 0 by default; rider-initiated checks only, within the daily ceiling |
 
 ## Accuracy: simulated only
 
 Every accuracy figure in this repository (README, PR descriptions,
-`src/engine/estimateEval.test.ts`, `src/engine/contenderEval.test.ts`) compares
+`src/engine/estimateEval.test.ts`, and the unmerged Track B contender evaluation) compares
 rankings against the **demo traffic model**, a simulation that shares structure
 with the route estimate. They are simulation results, not real-world
 validation. No real-world validation has been run, and none using Google
