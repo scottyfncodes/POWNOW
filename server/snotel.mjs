@@ -1,0 +1,252 @@
+/**
+ * Measured snowpack from the NRCS SNOTEL network (the AWDB REST API), shared by
+ * the proxy's `/api/snotel` and the history ingestion.
+ *
+ * Why this is its own module: production answered `502 This operation was
+ * aborted` for every SNOTEL request on 2026-12-05 around 08:52 UTC. That text
+ * is Node's AbortError from the proxy's own 6 s timer: AWDB had not answered
+ * within 6 s. AWDB normally answers in 0.3 to 2 s, so the timer was not the
+ * problem on its own; three things turned a slow upstream into an outage:
+ *
+ *   1. The station-metadata request (only needed to confirm each station's
+ *      name) was a hard dependency: if it hung, the readings that had already
+ *      arrived were thrown away.
+ *   2. Every mapped mountain rides on one batch request, and nothing was kept
+ *      to fall back on, so one slow answer blanked snowpack everywhere.
+ *   3. The failure was never logged, so the only trace was the 502 itself.
+ *
+ * Here metadata is fetched separately and kept for a day (a station's name and
+ * elevation do not change), the data request gets a 10 s budget (the browser
+ * waits 15 s), the last good answer is served for up to 12 hours with the time
+ * it was really fetched, and every upstream failure is logged with which
+ * request failed, how long it took and why.
+ *
+ * Station names are still never guessed: a station whose metadata has never
+ * been fetched gets no reading at all, so the client's name check cannot be
+ * skipped by a metadata outage.
+ */
+
+export const SNOTEL_ENDPOINT = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1';
+/** At most this many stations in one batch: one AWDB request, a bounded response. */
+export const SNOTEL_BATCH_MAX = 60;
+export const DATA_TIMEOUT_MS = 10_000;
+export const META_TIMEOUT_MS = 6_000;
+/** A station's name, elevation and position: refreshed daily, usable for a week if NRCS is down. */
+export const META_TTL_MS = 24 * 60 * 60 * 1000;
+export const META_STALE_LIMIT_MS = 7 * 24 * 60 * 60 * 1000;
+/** SNOTEL publishes daily values; a copy this old is still the latest day, labelled with its real fetch time. */
+export const LAST_GOOD_LIMIT_MS = 12 * 60 * 60 * 1000;
+
+const DAY_MS = 86_400_000;
+
+export function isTriplet(value) {
+  return typeof value === 'string' && /^\d{1,5}:[A-Z]{2}:SNTL$/.test(value);
+}
+
+/** UTC date `days` before `nowMs`, as YYYY-MM-DD (negative `days` is the future). */
+export function isoDateDaysAgo(days, nowMs = Date.now()) {
+  return new Date(nowMs - days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Thrown when AWDB gives nothing usable; `kind` says which request and how it failed. */
+export class SnotelUpstreamError extends Error {
+  constructor(request, kind, detail) {
+    super(
+      kind === 'timeout'
+        ? `NRCS SNOTEL (${request}) did not answer within ${detail} ms.`
+        : `NRCS SNOTEL (${request}) failed: ${detail}.`,
+    );
+    this.name = 'SnotelUpstreamError';
+    this.request = request;
+    this.kind = kind;
+  }
+}
+
+const finiteOrNull = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+const stringOrNull = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
+/**
+ * `fetchImpl(url, { signal, headers })` is injectable for tests. `log` gets one
+ * `warn` line per upstream failure. `now` is injectable for tests.
+ */
+export function createSnotelService({
+  fetchImpl = (...args) => fetch(...args),
+  baseUrl = SNOTEL_ENDPOINT,
+  log = console,
+  now = () => Date.now(),
+} = {}) {
+  /** triplet -> { station, fetchedAt } */
+  const metadata = new Map();
+  /** batch key -> { readings: Object<triplet, reading|null>, fetchedAt } */
+  const lastGood = new Map();
+  const stats = { dataRequests: 0, metaRequests: 0, failures: 0, servedStale: 0, lastFailure: null };
+
+  async function getJson(request, url, timeoutMs) {
+    const started = now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      let response;
+      try {
+        response = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+      } catch (error) {
+        const aborted = controller.signal.aborted || (error && error.name === 'AbortError');
+        throw aborted
+          ? new SnotelUpstreamError(request, 'timeout', timeoutMs)
+          : new SnotelUpstreamError(request, 'network', error instanceof Error ? error.message : 'network error');
+      }
+      if (!response.ok) throw new SnotelUpstreamError(request, 'status', `HTTP ${response.status}`);
+      try {
+        return await response.json();
+      } catch {
+        throw new SnotelUpstreamError(request, controller.signal.aborted ? 'timeout' : 'shape', controller.signal.aborted ? timeoutMs : 'not JSON');
+      }
+    } catch (error) {
+      stats.failures += 1;
+      stats.lastFailure = {
+        at: new Date(started).toISOString(),
+        request,
+        kind: error.kind ?? 'unknown',
+        elapsedMs: now() - started,
+      };
+      log.warn(
+        `[snotel] ${request} request failed: kind=${stats.lastFailure.kind} elapsedMs=${stats.lastFailure.elapsedMs} ` +
+          `reason=${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Station metadata for `triplets`, from the day-long cache where possible. Never throws. */
+  async function stationsFor(triplets) {
+    const nowMs = now();
+    const missing = triplets.filter((triplet) => {
+      const known = metadata.get(triplet);
+      return !known || nowMs - known.fetchedAt > META_TTL_MS;
+    });
+    if (missing.length > 0) {
+      stats.metaRequests += 1;
+      try {
+        const list = missing.map(encodeURIComponent).join(',');
+        const body = await getJson('metadata', `${baseUrl}/stations?stationTriplets=${list}`, META_TIMEOUT_MS);
+        if (Array.isArray(body)) {
+          const fetchedAt = now();
+          for (const station of body) {
+            if (isTriplet(station?.stationTriplet)) metadata.set(station.stationTriplet, { station, fetchedAt });
+          }
+        }
+      } catch {
+        // Logged in getJson. Older metadata (up to a week) still serves below.
+      }
+    }
+    const out = new Map();
+    for (const triplet of triplets) {
+      const known = metadata.get(triplet);
+      out.set(triplet, known && now() - known.fetchedAt <= META_STALE_LIMIT_MS ? known.station : null);
+    }
+    return out;
+  }
+
+  /**
+   * Daily values for `triplets` straight from AWDB: `{ triplet: [{ elementCode, date, value, qcFlag, qaFlag }] }`.
+   * Throws SnotelUpstreamError. Used by the proxy (via `readings`) and by history ingestion.
+   */
+  async function daily(triplets, { beginDate, endDate, elements = ['SNWD', 'WTEQ'], flags = false }) {
+    stats.dataRequests += 1;
+    const list = triplets.map(encodeURIComponent).join(',');
+    const url =
+      `${baseUrl}/data?stationTriplets=${list}&elements=${elements.join(',')}&duration=DAILY` +
+      `&beginDate=${beginDate}&endDate=${endDate}&returnFlags=${flags}&returnOriginalValues=false`;
+    const body = await getJson('data', url, DATA_TIMEOUT_MS);
+    if (!Array.isArray(body)) throw new SnotelUpstreamError('data', 'shape', 'not a list of stations');
+    const out = {};
+    for (const triplet of triplets) {
+      // A single-station answer may omit the triplet; a batch must match it exactly.
+      const station = body.find((entry) => entry?.stationTriplet === triplet) ?? (triplets.length === 1 ? body[0] : null);
+      if (!station || !Array.isArray(station.data)) continue;
+      const values = [];
+      for (const series of station.data) {
+        const elementCode = series?.stationElement?.elementCode;
+        if (!elements.includes(elementCode)) continue;
+        for (const point of series.values ?? []) {
+          const date = typeof point?.date === 'string' ? point.date.slice(0, 10) : null;
+          if (!date) continue;
+          values.push({
+            elementCode,
+            date,
+            value: finiteOrNull(point.value),
+            qcFlag: stringOrNull(point.qcFlag),
+            qaFlag: stringOrNull(point.qaFlag),
+          });
+        }
+      }
+      out[triplet] = values;
+    }
+    return out;
+  }
+
+  /**
+   * What `/api/snotel` serves: a reading (or null) per triplet, plus whether
+   * the answer is a last-good copy. Throws when AWDB fails and there is no
+   * copy younger than LAST_GOOD_LIMIT_MS.
+   */
+  async function readings(triplets, days) {
+    const key = `${[...triplets].sort().join(',')}:${days}`;
+    const nowMs = now();
+    try {
+      const [values, stations] = await Promise.all([
+        daily(triplets, { beginDate: isoDateDaysAgo(days, nowMs), endDate: isoDateDaysAgo(-1, nowMs) }),
+        stationsFor(triplets),
+      ]);
+      const fetchedAt = now();
+      const out = {};
+      for (const triplet of triplets) {
+        out[triplet] = readingFrom(triplet, values[triplet], stations.get(triplet), fetchedAt);
+      }
+      lastGood.set(key, { readings: out, fetchedAt });
+      return { readings: out, stale: false };
+    } catch (error) {
+      const copy = lastGood.get(key);
+      if (copy && now() - copy.fetchedAt <= LAST_GOOD_LIMIT_MS) {
+        stats.servedStale += 1;
+        return { readings: copy.readings, stale: true };
+      }
+      throw error;
+    }
+  }
+
+  return { readings, daily, stationsFor, stats };
+}
+
+/**
+ * One station's proxy reading: daily depth and SWE, oldest first. Null when
+ * AWDB sent nothing for it, or when the station's identity can't be confirmed
+ * (no metadata, ever): a reading is never shown under a name nobody checked.
+ */
+export function readingFrom(triplet, values, station, fetchedAt) {
+  if (!Array.isArray(values) || values.length === 0 || !station) return null;
+  const byDate = new Map();
+  for (const point of values) {
+    if (point.elementCode !== 'SNWD' && point.elementCode !== 'WTEQ') continue;
+    const entry = byDate.get(point.date) ?? { date: point.date, snowDepthIn: null, sweIn: null };
+    if (point.value !== null) {
+      if (point.elementCode === 'SNWD') entry.snowDepthIn = point.value;
+      else entry.sweIn = point.value;
+    }
+    byDate.set(point.date, entry);
+  }
+  const series = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (series.length === 0) return null;
+  return {
+    stationId: triplet,
+    stationName: stringOrNull(station.name),
+    elevationFt: finiteOrNull(station.elevation),
+    latitude: finiteOrNull(station.latitude),
+    longitude: finiteOrNull(station.longitude),
+    series,
+    // When NRCS answered, not when this copy was served: a last-good copy keeps its age.
+    sourceTimestamp: new Date(fetchedAt).toISOString(),
+  };
+}

@@ -23,9 +23,9 @@ export const ESTIMATE_PROVIDER_ID = ROUTE_ESTIMATE_PROVIDER;
  * whether it's a weekday, weekend or holiday. Nothing is simulated: no storm,
  * no incident. Road state comes from the road-condition feed, as before.
  *
- * It ranks every mountain on the same footing, so the best few can be
- * picked for live Google curves (stage two, `contenderTraffic.ts`). A score
- * built on it says so: the plan's `travelBasis` is "estimate".
+ * It ranks every mountain on the same footing; when a rider taps "Check live
+ * traffic", the pick and its close rivals get one live Google time each
+ * (`engine/liveCheck.ts`), shown beside the estimate. A score built on it says so: the plan's `travelBasis` is "estimate".
  */
 export class EstimateTrafficProvider implements TrafficProvider {
   readonly id = ESTIMATE_PROVIDER_ID;

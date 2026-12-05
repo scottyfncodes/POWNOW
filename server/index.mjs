@@ -43,6 +43,7 @@ import { neon } from '@neondatabase/serverless';
 import { outlookOf, parsePointKey } from './openMeteo.mjs';
 import { createMemoryStore, createNeonStore } from './routesStore.mjs';
 import { SUPPORTED_DESTINATIONS, SUPPORTED_WEATHER_POINTS } from './supported.mjs';
+import { createSnotelService, isTriplet, SNOTEL_BATCH_MAX, SNOTEL_ENDPOINT as NRCS_AWDB_ENDPOINT } from './snotel.mjs';
 import { createNeonWeatherStore, createWeatherService } from './weather.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -80,7 +81,7 @@ const RATE_LIMIT_PER_MINUTE = Number(process.env.RATE_LIMIT_PER_MINUTE ?? 90);
 
 const ROUTES_ENDPOINT = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 const COTRIP_ENDPOINT = process.env.COTRIP_BASE_URL ?? 'https://data.cotrip.org/api/v1';
-const SNOTEL_ENDPOINT = process.env.SNOTEL_BASE_URL ?? 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1';
+const SNOTEL_ENDPOINT = process.env.SNOTEL_BASE_URL ?? NRCS_AWDB_ENDPOINT;
 const REQUEST_TIMEOUT_MS = 6000;
 
 /* ------------------------------------------------------------------ cache */
@@ -1294,96 +1295,36 @@ async function buildRoadEvents() {
 
 /* ----------------------------------------------------------------- SNOTEL */
 
-/**
- * NRCS AWDB REST API — the SNOTEL network's own public interface. No key.
- * Returns daily snow depth (SNWD, inches) and snow water equivalent (WTEQ,
- * inches) for one station over the last `days`, plus the station's metadata
- * so the client can confirm the id it asked for is the station it meant.
- */
-function isTriplet(value) {
-  return typeof value === 'string' && /^\d{1,5}:[A-Z]{2}:SNTL$/.test(value);
-}
+/** NRCS AWDB, behind one shared service (server/snotel.mjs): metadata kept a day, last good copy kept 12 hours. */
+let snotelService = createSnotelService({ baseUrl: SNOTEL_ENDPOINT });
 
-function isoDateDaysAgo(days) {
-  const d = new Date(Date.now() - days * 86_400_000);
-  return d.toISOString().slice(0, 10);
-}
-
-/** At most this many stations in one batch: one AWDB request, a bounded response. */
-export const SNOTEL_BATCH_MAX = 60;
-
-async function buildSnotelReading(triplet, days) {
-  const readings = await buildSnotelReadings([triplet], days);
-  return readings.get(triplet) ?? null;
+/** Tests swap in a service with a fake upstream. */
+export function configureSnotelForTest(service) {
+  snotelService = service;
 }
 
 /**
- * Several stations in one AWDB request each for data and metadata (both take
- * comma-separated triplets). Returns a reading per triplet, or `null` for a
- * station AWDB sent nothing usable for; never a reading borrowed from
- * another station.
+ * One shared answer per station set: the in-memory/KV cache for fresh copies,
+ * the service's own last-good copy when NRCS fails. A stale copy is never put
+ * back into the shared cache, so the next request tries NRCS again.
  */
-export async function buildSnotelReadings(triplets, days) {
-  const list = triplets.map(encodeURIComponent).join(',');
-  const dataUrl =
-    `${SNOTEL_ENDPOINT}/data?stationTriplets=${list}` +
-    `&elements=SNWD,WTEQ&duration=DAILY&beginDate=${isoDateDaysAgo(days)}&endDate=${isoDateDaysAgo(-1)}` +
-    `&returnFlags=false&returnOriginalValues=false`;
-  const metaUrl = `${SNOTEL_ENDPOINT}/stations?stationTriplets=${list}`;
-
-  const [dataResponse, metaResponse] = await Promise.all([
-    fetchWithTimeout(dataUrl, { headers: { Accept: 'application/json' } }, REQUEST_TIMEOUT_MS),
-    fetchWithTimeout(metaUrl, { headers: { Accept: 'application/json' } }, REQUEST_TIMEOUT_MS),
-  ]);
-  if (!dataResponse.ok) throw new Error(`SNOTEL data returned ${dataResponse.status}`);
-  const data = await dataResponse.json();
-  const meta = metaResponse.ok ? await metaResponse.json() : null;
-
-  const out = new Map();
-  for (const triplet of triplets) {
-    // A single-station answer may omit the triplet; a batch must match it exactly.
-    const station = Array.isArray(data)
-      ? (data.find((s) => s?.stationTriplet === triplet) ?? (triplets.length === 1 ? data[0] : null))
-      : null;
-    const metaStation = Array.isArray(meta)
-      ? (meta.find((s) => s?.stationTriplet === triplet) ?? (triplets.length === 1 ? meta[0] : null))
-      : null;
-    out.set(triplet, snotelReadingFrom(triplet, station, metaStation));
-  }
-  return out;
-}
-
-function snotelReadingFrom(triplet, station, metaStation) {
-  if (!station || !Array.isArray(station.data)) return null;
-
-  const byDate = new Map();
-  for (const series of station.data) {
-    const code = series?.stationElement?.elementCode;
-    if (code !== 'SNWD' && code !== 'WTEQ') continue;
-    for (const point of series.values ?? []) {
-      const date = typeof point?.date === 'string' ? point.date.slice(0, 10) : null;
-      const value = point?.value;
-      if (!date) continue;
-      const entry = byDate.get(date) ?? { date, snowDepthIn: null, sweIn: null };
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        if (code === 'SNWD') entry.snowDepthIn = value;
-        else entry.sweIn = value;
-      }
-      byDate.set(date, entry);
+async function snotelReadings(stations, days) {
+  const key = `snotel-batch:${stations.join(',')}:${days}`;
+  const hit = await cacheGet(key);
+  if (hit) return { readings: hit, stale: false };
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+  const promise = (async () => {
+    try {
+      const answer = await snotelService.readings(stations, days);
+      if (!answer.stale) await cacheSet(key, answer.readings, SNOTEL_CACHE_TTL_MS);
+      return answer;
+    } finally {
+      inFlight.delete(key);
     }
-  }
-  const series = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
-  if (series.length === 0) return null;
-
-  return {
-    stationId: triplet,
-    stationName: pickString(metaStation, ['name']) ?? null,
-    elevationFt: pickNumber(metaStation, ['elevation']),
-    latitude: pickNumber(metaStation, ['latitude']),
-    longitude: pickNumber(metaStation, ['longitude']),
-    series,
-    sourceTimestamp: new Date().toISOString(),
-  };
+  })();
+  inFlight.set(key, promise);
+  return promise;
 }
 
 /* ------------------------------------------------- official resort feeds */
@@ -1884,6 +1825,8 @@ async function handle(req, res) {
       googleRoutes: await budgetStatus(),
       // This instance's own Open-Meteo traffic since it started: requests, locations asked for, failures, stale copies served.
       weather: { ...weatherService.stats },
+      // This instance's NRCS SNOTEL traffic: requests, failures (with the last one's kind and timing), last-good copies served.
+      snotel: { ...snotelService.stats },
     });
     return;
   }
@@ -2110,48 +2053,39 @@ async function handle(req, res) {
     return;
   }
 
-  if (req.method === 'GET' && url.pathname === '/api/snotel' && url.searchParams.has('stations')) {
+  if (req.method === 'GET' && url.pathname === '/api/snotel') {
     const days = Math.min(14, Math.max(2, Number(url.searchParams.get('days') ?? 8)));
-    const stations = [...new Set((url.searchParams.get('stations') ?? '').split(',').filter(Boolean))].sort();
+    const batch = url.searchParams.has('stations');
+    const stations = batch
+      ? [...new Set((url.searchParams.get('stations') ?? '').split(',').filter(Boolean))].sort()
+      : [url.searchParams.get('station')];
     if (stations.length === 0 || stations.length > SNOTEL_BATCH_MAX || !stations.every(isTriplet)) {
       sendJson(req, res, 400, {
-        error: `stations must be 1 to ${SNOTEL_BATCH_MAX} comma-separated SNOTEL triplets like "842:CO:SNTL".`,
+        error: batch
+          ? `stations must be 1 to ${SNOTEL_BATCH_MAX} comma-separated SNOTEL triplets like "842:CO:SNTL".`
+          : 'station must be a SNOTEL triplet like "842:CO:SNTL".',
       });
       return;
     }
-    let readings;
+    let answer;
     try {
-      // Sorted and de-duplicated above, so the same set of stations shares one cache entry.
-      readings = await cachedOrCompute(`snotel-batch:${stations.join(',')}:${days}`, SNOTEL_CACHE_TTL_MS, async () =>
-        Object.fromEntries(await buildSnotelReadings(stations, days)),
-      );
+      answer = await snotelReadings(stations, days);
     } catch (error) {
       sendJson(req, res, 502, { error: error instanceof Error ? error.message : 'SNOTEL request failed.' });
       return;
     }
-    sendJson(req, res, 200, { readings }, cdnCache(Math.round(SNOTEL_CACHE_TTL_MS / 1000)));
-    return;
-  }
-
-  if (req.method === 'GET' && url.pathname === '/api/snotel') {
-    const station = url.searchParams.get('station');
-    const days = Math.min(14, Math.max(2, Number(url.searchParams.get('days') ?? 8)));
-    if (!isTriplet(station)) {
-      sendJson(req, res, 400, { error: 'station must be a SNOTEL triplet like "842:CO:SNTL".' });
+    // A last-good copy is served without CDN caching, so the CDN never extends its life.
+    const headers = answer.stale ? {} : cdnCache(Math.round(SNOTEL_CACHE_TTL_MS / 1000));
+    if (batch) {
+      sendJson(req, res, 200, { readings: answer.readings, stale: answer.stale }, headers);
       return;
     }
-    let reading;
-    try {
-      reading = await cachedOrCompute(`snotel:${station}:${days}`, SNOTEL_CACHE_TTL_MS, () => buildSnotelReading(station, days));
-    } catch (error) {
-      sendJson(req, res, 502, { error: error instanceof Error ? error.message : 'SNOTEL request failed.' });
-      return;
-    }
+    const reading = answer.readings[stations[0]];
     if (!reading) {
-      sendJson(req, res, 502, { error: 'SNOTEL returned no readings this proxy recognizes for that station.' });
+      sendJson(req, res, 502, { error: 'SNOTEL returned no reading this proxy can confirm for that station.' });
       return;
     }
-    sendJson(req, res, 200, reading, cdnCache(Math.round(SNOTEL_CACHE_TTL_MS / 1000)));
+    sendJson(req, res, 200, { ...reading, stale: answer.stale }, headers);
     return;
   }
 

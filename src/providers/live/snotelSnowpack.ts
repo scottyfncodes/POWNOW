@@ -18,7 +18,7 @@ interface SnotelProxyResponse {
 }
 
 export interface SnotelSnowpackOptions {
-  /** The proxy's base URL — SNOTEL's API does not serve CORS, so the browser can't ask it directly. */
+  /** The proxy's base URL: one shared, cached copy per station set, with a last-good fallback when NRCS is slow. */
   apiBaseUrl: string;
 }
 
@@ -159,6 +159,10 @@ export class SnotelSnowpackProvider implements SnowpackProvider {
       newSnow5dIn = round1(newSnow5dIn);
     }
 
+    // When NRCS answered the proxy, if earlier than this browser's fetch: a CDN or last-good copy keeps its real age.
+    const sourceMs = typeof payload.sourceTimestamp === 'string' ? Date.parse(payload.sourceTimestamp) : Number.NaN;
+    const answeredAt = Number.isFinite(sourceMs) ? Math.min(fetchedAt, sourceMs) : fetchedAt;
+
     const stationPoint =
       typeof payload.latitude === 'number' && typeof payload.longitude === 'number'
         ? { lat: payload.latitude, lon: payload.longitude }
@@ -184,9 +188,9 @@ export class SnotelSnowpackProvider implements SnowpackProvider {
         confidence: 'high',
         provider: this.id,
         horizonDays: context.horizonDays,
-        fetchedAt: new Date(fetchedAt).toISOString(),
+        fetchedAt: new Date(answeredAt).toISOString(),
         // SNOTEL posts hourly; the daily value this reads settles once a day.
-        validUntil: new Date(fetchedAt + 3 * 60 * 60 * 1000).toISOString(),
+        validUntil: new Date(answeredAt + 3 * 60 * 60 * 1000).toISOString(),
         attribution: `NRCS SNOTEL station, not the resort's own snow stake.`,
       },
     );
