@@ -11,11 +11,33 @@
     }
   },
   "functions": {
-    "api/**/*.mjs": {
+    "api/*.mjs": {
       "maxDuration": 30,
       "memory": 512
+    },
+    "api/cron/*.mjs": {
+      "maxDuration": 300,
+      "memory": 1024
     }
   },
+  "crons": [
+    {
+      "path": "/api/cron/forecasts-near",
+      "schedule": "50 */3 * * *"
+    },
+    {
+      "path": "/api/cron/forecasts-far",
+      "schedule": "55 5,17 * * *"
+    },
+    {
+      "path": "/api/cron/observations",
+      "schedule": "20 15,21 * * *"
+    },
+    {
+      "path": "/api/cron/recommendations",
+      "schedule": "35 11 * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

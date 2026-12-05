@@ -198,6 +198,9 @@ is needed and the app never has to apologise for a sleeping proxy.
    - `GOOGLE_ROUTES_API_KEY` only for the rider-initiated "Check live
      traffic"; rankings never need it.
    - `POWNOW_OPS_TOKEN` to read the full `/api/health` report.
+   - `CRON_SECRET` (Production only): Vercel sends it to the history jobs
+     scheduled in `vercel.json`; without it they answer 401. See
+     [docs/historical-record.md](docs/historical-record.md).
    - Optionally a Redis-compatible REST store (`KV_REST_API_URL` /
      `KV_REST_API_TOKEN`, from an Upstash integration) for the shared
      public-feed cache described below. Production runs without one today.
@@ -238,6 +241,7 @@ function. Endpoints:
 | `GET /api/snotel?stations=842:CO:SNTL,...` (or `?station=`) | NRCS AWDB daily depth + SWE, plus station metadata (`server/snotel.mjs`) | 30 min; station metadata 24 hours; the last good answer up to 12 hours when NRCS fails, marked `stale` |
 | `GET /api/resort-status?feed=mtnpowder&id=93` | A resort's own lift and trail board (MtnPowder, POWDR, Aspen, Boyne, or a resort page), allowlisted ids only | 5 to 10 min |
 | `GET /api/health` | `{ ok: true }`; the full report needs `POWNOW_OPS_TOKEN` | — |
+| `GET /api/cron/<job>` | The historical record: `forecasts-near`, `forecasts-far`, `observations`, `recommendations`. Vercel Cron only (`CRON_SECRET`), Production only | Writes Neon; see docs/historical-record.md |
 | `GET /api/test-drive` | Local development only (404 on Vercel) | — |
 
 Guard rails: an origin allowlist (`CORS_ORIGIN`, moot when same-origin), a
@@ -513,7 +517,16 @@ server/
   weather.mjs   The shared Open-Meteo copy per forecast point (Neon weather_cache)
   snotel.mjs    NRCS SNOTEL: batch readings, day-long station metadata, last-good fallback
   routesStore.mjs  The Google budget and breaker, in Neon
+  history.mjs   The historical record: forecast, observation and recommendation jobs
+  internalFetch.mjs  Lets the history job run the app's engine against this router in-process
   schema.mjs    Every table, applied by `npm run db:migrate`, never by a request
+  generated/    history-engine.mjs, the engine built for the history job (`npm run build`)
+
+api/
+  [...path].mjs   Vercel: every /api request to server/index.mjs
+  cron/[job].mjs  Vercel Cron: one history job
+
+src/history/    The recommendation snapshot the history job runs (the app's own recommend())
 ```
 
 **The rule that shapes everything:** the UI never talks to a provider, and the
@@ -724,6 +737,20 @@ shared by every instance and reset at midnight Pacific:
 - It fails closed: with no database, or one that can't be reached, no Google
   call is made. Preview deployments have no budget at all.
 - Google drive times, wherever shown, carry the Google Maps logo.
+
+## The historical record
+
+Production keeps an append-only record of what POW NOW forecast, what NRCS
+measured and what the engine recommended, so its calls can later be checked
+against what happened: every mountain's Open-Meteo forecast eight times a
+day as issued, SNOTEL daily values with their quality flags (missing stays
+missing, never zero), and every city's ranked field for today and the next
+three days with each contender's scoring factors. It reads the same shared
+caches riders use, stores only sources whose terms allow it (Open-Meteo,
+SNOTEL; never Google, road-report or resort content), and runs on Vercel Cron
+(`api/cron/[job].mjs`). Nothing is recalibrated from it and no accuracy is
+published yet. Schema, schedule, storage and the validation plan:
+[docs/historical-record.md](docs/historical-record.md).
 
 ## Data sources and permissions
 

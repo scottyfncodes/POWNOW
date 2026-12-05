@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MOUNTAINS } from '@/data/mountains';
 import { ORIGINS } from '@/data/origins';
+import { SNOTEL_STATIONS } from '@/data/snotelStations';
 import { mountainsInReach, resolveAccessRoutes } from '@/engine/routing';
 import { elevationPointsOf, forecastPointOf } from '@/providers/live/openMeteoWeather';
 import { pointKey } from '../../server/openMeteo.mjs';
@@ -14,7 +15,9 @@ import { pointKey } from '../../server/openMeteo.mjs';
  * plus every mountain end point (an opened mountain is routed from a GPS fix to
  * the mountain itself, or along a city's authored route). The weather proxy
  * serves only the forecast points the app reads: each mountain's mid-mountain
- * forecast point, and its base and summit.
+ * forecast point, and its base and summit. The historical record
+ * (server/history.mjs) reads the last two lists: which mountains each forecast
+ * point stands for, and which SNOTEL stations to record and under what name.
  *
  * When cities or mountains change, regenerate it:
  *   UPDATE_SUPPORTED=1 npx vitest run src/server/supported.test.ts
@@ -45,6 +48,8 @@ function expected(): string {
     `export const SUPPORTED_CITIES = ${JSON.stringify(cities, null, 2)};`,
     `export const SUPPORTED_DESTINATIONS = ${JSON.stringify([...all].sort(), null, 2)};`,
     `export const SUPPORTED_WEATHER_POINTS = ${JSON.stringify(weatherPoints(), null, 2)};`,
+    `export const FORECAST_POINT_MOUNTAINS = ${JSON.stringify(forecastPointMountains(), null, 2)};`,
+    `export const SNOTEL_HISTORY_STATIONS = ${JSON.stringify(snotelHistoryStations(), null, 2)};`,
     '',
   ].join('\n');
 }
@@ -58,6 +63,25 @@ function weatherPoints(): { forecast: string[]; point: string[] } {
     }),
   );
   return { forecast: [...forecast].sort(), point: [...point].sort() };
+}
+
+/** Forecast point key -> the mountains whose forecast it is. */
+function forecastPointMountains(): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const mountain of MOUNTAINS) (out[pointKey(forecastPointOf(mountain))] ??= []).push(mountain.id);
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, ids]) => [key, ids.sort()]));
+}
+
+/** SNOTEL triplet -> the name NRCS must answer with, and the mountains it stands witness for. */
+function snotelHistoryStations(): Record<string, { expectedName: string; mountainIds: string[] }> {
+  const out: Record<string, { expectedName: string; mountainIds: string[] }> = {};
+  for (const [mountainId, station] of Object.entries(SNOTEL_STATIONS)) {
+    const entry = (out[station.triplet] ??= { expectedName: station.expectedName, mountainIds: [] });
+    if (entry.expectedName !== station.expectedName) throw new Error(`${station.triplet}: two expected names`);
+    entry.mountainIds.push(mountainId);
+  }
+  for (const entry of Object.values(out)) entry.mountainIds.sort();
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 describe('server/supported.mjs', () => {

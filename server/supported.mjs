@@ -608,3 +608,423 @@ export const SUPPORTED_WEATHER_POINTS = {
     "41.9682,-111.5426,2682"
   ]
 };
+export const FORECAST_POINT_MOUNTAINS = {
+  "33.3935,-105.7985,3200": [
+    "ski-apache"
+  ],
+  "34.2205,-117.0395,2225": [
+    "snow-valley"
+  ],
+  "34.2215,-116.8660,2408": [
+    "bear-mountain"
+  ],
+  "34.2295,-116.8920,2316": [
+    "snow-summit"
+  ],
+  "34.2745,-117.6305,2377": [
+    "mt-baldy"
+  ],
+  "34.3735,-117.6955,2256": [
+    "mountain-high"
+  ],
+  "35.7905,-105.7985,3414": [
+    "ski-santa-fe"
+  ],
+  "35.8875,-106.4020,2987": [
+    "pajarito"
+  ],
+  "36.1475,-105.5475,2652": [
+    "sipapu"
+  ],
+  "36.3875,-105.2985,2926": [
+    "angel-fire"
+  ],
+  "36.5795,-105.4575,3292": [
+    "taos"
+  ],
+  "36.6965,-105.4185,2926": [
+    "red-river"
+  ],
+  "37.2305,-119.1630,2408": [
+    "china-peak"
+  ],
+  "37.4722,-106.7933,3414": [
+    "wolf-creek"
+  ],
+  "37.6303,-107.8145,3018": [
+    "purgatory"
+  ],
+  "37.6395,-119.0435,2926": [
+    "mammoth"
+  ],
+  "37.6610,-119.6660,2316": [
+    "badger-pass"
+  ],
+  "37.6950,-112.8430,3109": [
+    "brian-head"
+  ],
+  "37.7635,-119.0995,2743": [
+    "june-mountain"
+  ],
+  "37.8880,-107.6800,3505": [
+    "silverton"
+  ],
+  "37.9364,-107.8203,3200": [
+    "telluride"
+  ],
+  "38.1855,-119.9625,2256": [
+    "dodge-ridge"
+  ],
+  "38.4865,-120.0185,2316": [
+    "bear-valley"
+  ],
+  "38.5125,-106.3325,3414": [
+    "monarch"
+  ],
+  "38.6775,-120.0745,2682": [
+    "kirkwood"
+  ],
+  "38.7955,-120.0915,2347": [
+    "sierra-at-tahoe"
+  ],
+  "38.9000,-106.9647,3292": [
+    "crested-butte"
+  ],
+  "38.9246,-119.9116,2682": [
+    "heavenly"
+  ],
+  "39.0580,-108.1530,2743": [
+    "powderhorn"
+  ],
+  "39.1580,-106.8570,3109": [
+    "aspen-highlands"
+  ],
+  "39.1720,-106.8190,2926": [
+    "aspen-mountain"
+  ],
+  "39.1878,-120.2581,2347": [
+    "palisades-tahoe"
+  ],
+  "39.1920,-106.8740,2713": [
+    "buttermilk"
+  ],
+  "39.1920,-106.9660,3139": [
+    "snowmass"
+  ],
+  "39.2625,-120.1335,2286": [
+    "northstar"
+  ],
+  "39.2985,-120.3445,2316": [
+    "sugar-bowl"
+  ],
+  "39.3145,-120.3850,2134": [
+    "soda-springs"
+  ],
+  "39.3155,-120.3275,2256": [
+    "donner-ski-ranch"
+  ],
+  "39.3345,-120.3525,2271": [
+    "boreal"
+  ],
+  "39.3530,-120.2660,2149": [
+    "tahoe-donner"
+  ],
+  "39.3640,-106.2940,3383": [
+    "ski-cooper"
+  ],
+  "39.3850,-107.3530,2713": [
+    "sunlight"
+  ],
+  "39.4783,-106.0669,3353": [
+    "breckenridge"
+  ],
+  "39.4817,-106.1553,3353": [
+    "copper"
+  ],
+  "39.5847,-106.5164,3109": [
+    "beaver-creek"
+  ],
+  "39.6000,-105.9542,3292": [
+    "keystone"
+  ],
+  "39.6061,-106.3556,3155": [
+    "vail"
+  ],
+  "39.6425,-105.8719,3658": [
+    "arapahoe-basin"
+  ],
+  "39.6803,-105.8974,3505": [
+    "loveland"
+  ],
+  "39.6845,-105.5195,3155": [
+    "echo-mountain"
+  ],
+  "39.8672,-105.7714,3261": [
+    "winter-park"
+  ],
+  "39.9375,-105.5828,3109": [
+    "eldora"
+  ],
+  "40.0380,-105.9100,2652": [
+    "granby-ranch"
+  ],
+  "40.3970,-111.5960,2195": [
+    "sundance"
+  ],
+  "40.4572,-106.8045,2987": [
+    "steamboat"
+  ],
+  "40.4815,-106.8385,2103": [
+    "howelsen-hill"
+  ],
+  "40.5675,-111.6575,2865": [
+    "snowbird"
+  ],
+  "40.5795,-111.6325,2957": [
+    "alta"
+  ],
+  "40.5935,-111.5815,2926": [
+    "brighton"
+  ],
+  "40.6085,-111.5955,2804": [
+    "solitude"
+  ],
+  "40.6235,-111.4955,2469": [
+    "deer-valley"
+  ],
+  "40.6385,-111.5375,2591": [
+    "park-city"
+  ],
+  "41.2050,-111.8650,2408": [
+    "snowbasin"
+  ],
+  "41.3095,-122.2080,1920": [
+    "mt-shasta"
+  ],
+  "41.3150,-111.8700,1890": [
+    "nordic-valley"
+  ],
+  "41.3720,-111.7700,2530": [
+    "powder-mountain"
+  ],
+  "41.9300,-111.7480,1951": [
+    "cherry-peak"
+  ],
+  "41.9700,-111.5500,2438": [
+    "beaver-mountain"
+  ]
+};
+export const SNOTEL_HISTORY_STATIONS = {
+  "1034:NM:SNTL": {
+    "expectedName": "Sierra Blanca",
+    "mountainIds": [
+      "ski-apache"
+    ]
+  },
+  "1168:NM:SNTL": {
+    "expectedName": "Taos Powderhorn",
+    "mountainIds": [
+      "red-river",
+      "taos"
+    ]
+  },
+  "332:UT:SNTL": {
+    "expectedName": "Ben Lomond Peak",
+    "mountainIds": [
+      "nordic-valley",
+      "powder-mountain",
+      "snowbasin"
+    ]
+  },
+  "335:CO:SNTL": {
+    "expectedName": "Berthoud Summit",
+    "mountainIds": [
+      "winter-park"
+    ]
+  },
+  "356:CA:SNTL": {
+    "expectedName": "Blue Lakes",
+    "mountainIds": [
+      "bear-valley",
+      "kirkwood"
+    ]
+  },
+  "366:UT:SNTL": {
+    "expectedName": "Brighton",
+    "mountainIds": [
+      "brighton",
+      "solitude"
+    ]
+  },
+  "380:CO:SNTL": {
+    "expectedName": "Butte",
+    "mountainIds": [
+      "crested-butte"
+    ]
+  },
+  "387:CO:SNTL": {
+    "expectedName": "Cascade #2",
+    "mountainIds": [
+      "purgatory"
+    ]
+  },
+  "415:CO:SNTL": {
+    "expectedName": "Copper Mountain",
+    "mountainIds": [
+      "copper"
+    ]
+  },
+  "428:CA:SNTL": {
+    "expectedName": "Css Lab",
+    "mountainIds": [
+      "boreal",
+      "donner-ski-ranch",
+      "soda-springs",
+      "sugar-bowl"
+    ]
+  },
+  "457:CO:SNTL": {
+    "expectedName": "Dry Lake",
+    "mountainIds": [
+      "howelsen-hill"
+    ]
+  },
+  "463:CA:SNTL": {
+    "expectedName": "Echo Peak",
+    "mountainIds": [
+      "sierra-at-tahoe"
+    ]
+  },
+  "485:CO:SNTL": {
+    "expectedName": "Fremont Pass",
+    "mountainIds": [
+      "ski-cooper"
+    ]
+  },
+  "505:CO:SNTL": {
+    "expectedName": "Grizzly Peak",
+    "mountainIds": [
+      "arapahoe-basin",
+      "keystone"
+    ]
+  },
+  "518:CA:SNTL": {
+    "expectedName": "Heavenly Valley",
+    "mountainIds": [
+      "heavenly"
+    ]
+  },
+  "531:CO:SNTL": {
+    "expectedName": "Hoosier Pass",
+    "mountainIds": [
+      "breckenridge"
+    ]
+  },
+  "564:CO:SNTL": {
+    "expectedName": "Lake Eldora",
+    "mountainIds": [
+      "eldora"
+    ]
+  },
+  "586:CO:SNTL": {
+    "expectedName": "Lizard Head Pass",
+    "mountainIds": [
+      "telluride"
+    ]
+  },
+  "602:CO:SNTL": {
+    "expectedName": "Loveland Basin",
+    "mountainIds": [
+      "loveland"
+    ]
+  },
+  "622:CO:SNTL": {
+    "expectedName": "Mesa Lakes",
+    "mountainIds": [
+      "powderhorn"
+    ]
+  },
+  "701:CO:SNTL": {
+    "expectedName": "Porphyry Creek",
+    "mountainIds": [
+      "monarch"
+    ]
+  },
+  "708:NM:SNTL": {
+    "expectedName": "Quemazon",
+    "mountainIds": [
+      "pajarito"
+    ]
+  },
+  "709:CO:SNTL": {
+    "expectedName": "Rabbit Ears",
+    "mountainIds": [
+      "steamboat"
+    ]
+  },
+  "713:CO:SNTL": {
+    "expectedName": "Red Mountain Pass",
+    "mountainIds": [
+      "silverton"
+    ]
+  },
+  "766:UT:SNTL": {
+    "expectedName": "Snowbird",
+    "mountainIds": [
+      "alta",
+      "snowbird"
+    ]
+  },
+  "784:CA:SNTL": {
+    "expectedName": "Palisades Tahoe",
+    "mountainIds": [
+      "palisades-tahoe"
+    ]
+  },
+  "814:UT:SNTL": {
+    "expectedName": "Thaynes Canyon",
+    "mountainIds": [
+      "deer-valley",
+      "park-city"
+    ]
+  },
+  "820:UT:SNTL": {
+    "expectedName": "Timpanogos Divide",
+    "mountainIds": [
+      "sundance"
+    ]
+  },
+  "823:UT:SNTL": {
+    "expectedName": "Tony Grove Lake",
+    "mountainIds": [
+      "beaver-mountain",
+      "cherry-peak"
+    ]
+  },
+  "834:CA:SNTL": {
+    "expectedName": "Truckee #2",
+    "mountainIds": [
+      "northstar",
+      "tahoe-donner"
+    ]
+  },
+  "842:CO:SNTL": {
+    "expectedName": "Vail Mountain",
+    "mountainIds": [
+      "beaver-creek",
+      "vail"
+    ]
+  },
+  "874:CO:SNTL": {
+    "expectedName": "Wolf Creek Summit",
+    "mountainIds": [
+      "wolf-creek"
+    ]
+  },
+  "922:NM:SNTL": {
+    "expectedName": "Santa Fe",
+    "mountainIds": [
+      "ski-santa-fe"
+    ]
+  }
+};
