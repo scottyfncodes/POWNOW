@@ -66,6 +66,12 @@ export const VAIL_PAGES: Record<string, string>;
 export function parseMarkupPage(id: string, html: string): ResortStatusPayload | null;
 export const MARKUP_PAGES: Record<string, { url: string }>;
 export type { SnotelReading } from './snotel.mjs';
+export function configureHistoryForTest(store: unknown): void;
+export function handleHistoryCron(
+  req: import('node:http').IncomingMessage,
+  res: import('node:http').ServerResponse,
+  options: { job: string; loadEngine: () => Promise<unknown>; apiBaseUrl: string },
+): Promise<void>;
 export function configureSnotelForTest(service: import('./snotel.mjs').SnotelService): void;
 export interface RoutesConfig {
   serverless: boolean;

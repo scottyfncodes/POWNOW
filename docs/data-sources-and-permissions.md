@@ -174,6 +174,10 @@ terms first.
   A base or summit point (3 variables) is at most 1.
 - Caching: the data is CC BY 4.0, which allows redistribution with credit.
   The proxy keeps one copy per point (`weather_cache`, `server/weather.mjs`).
+- Stored history: CC BY 4.0 also covers keeping copies. Production records
+  each forecast point's forecast as issued (`forecast_snapshots`,
+  docs/historical-record.md), read from the same shared copy, so it adds no
+  refresh beyond the windows above.
 - Attribution: "Weather & snowfall: Open-Meteo · CC BY 4.0, converted to US
   units and summarized" under "Where the data comes from", linking to both.
 - Freshness: NOAA's GFS and RRFS, the North American models, update every hour
@@ -203,6 +207,10 @@ terms first.
   failure.
 - Values carry NRCS quality flags (`qcFlag`, `qaFlag`) when asked for; most
   recent days are provisional and can be revised.
+- Stored history: Production records each mapped station's daily depth, SWE,
+  accumulated precipitation and temperature with those flags
+  (`snow_observations`, docs/historical-record.md), twice a day. Every mapped
+  station reports on fixed UTC-8 (checked for all 33, 2026-12-05).
 
 ## Caching and request volume
 
@@ -216,7 +224,9 @@ terms first.
 | Google Routes | never cached (`no-store`) | none | none | 0 on the default path; at most 3 per rider tap, one tap per rider per 3 minutes, capped by `ROUTES_DAILY_BUDGET` (150 Today + 40 Plan) |
 
 The cached road data is the agencies' own public reports, used to show the
-current report; nothing is stored beyond these windows.
+current report; nothing is stored beyond these windows. The historical record
+keeps only Open-Meteo and SNOTEL data, plus POW NOW's own recommendation
+numbers with each feed's status (docs/historical-record.md).
 
 ## Rate limits
 

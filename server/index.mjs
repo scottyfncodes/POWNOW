@@ -43,6 +43,8 @@ import { neon } from '@neondatabase/serverless';
 import { outlookOf, parsePointKey } from './openMeteo.mjs';
 import { createMemoryStore, createNeonStore } from './routesStore.mjs';
 import { SUPPORTED_DESTINATIONS, SUPPORTED_WEATHER_POINTS } from './supported.mjs';
+import { createHistoryStore, HISTORY_JOBS, historyAllowed, historyCaller, runHistoryJob } from './history.mjs';
+import { INTERNAL_CALLER } from './internalFetch.mjs';
 import { createSnotelService, isTriplet, SNOTEL_BATCH_MAX, SNOTEL_ENDPOINT as NRCS_AWDB_ENDPOINT } from './snotel.mjs';
 import { createNeonWeatherStore, createWeatherService } from './weather.mjs';
 
@@ -548,6 +550,71 @@ let weatherService = createWeatherService({
   store: ROUTES.databaseUrl ? createNeonWeatherStore(neon(ROUTES.databaseUrl)) : null,
   baseUrl: process.env.OPEN_METEO_BASE_URL || undefined,
 });
+
+/* The historical record (server/history.mjs): its own store over the same database, Production only. */
+let historyStore = ROUTES.databaseUrl ? createHistoryStore(neon(ROUTES.databaseUrl)) : null;
+const CRON_SECRET = process.env.CRON_SECRET || '';
+/** The code the record was made with: the deployed commit, or "local". */
+const DEPLOYMENT = process.env.VERCEL_GIT_COMMIT_SHA ? `git:${process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 12)}` : 'local';
+
+/** Tests swap in their own history store; production never calls this. */
+export function configureHistoryForTest(store) {
+  historyStore = store;
+}
+
+/** The latest run of each history job, for the ops health report. */
+async function historyStatus() {
+  if (!historyStore) return { recording: false, reason: 'No database configured.' };
+  if (!historyAllowed(ROUTES)) return { recording: false, reason: 'Only Production records history.' };
+  try {
+    return { recording: true, latestRuns: await historyStore.latestRuns() };
+  } catch (error) {
+    return { recording: true, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * `GET /api/cron/<job>`: one history job (api/cron/[job].mjs). Vercel's scheduler sends
+ * `Authorization: Bearer <CRON_SECRET>`; the ops token may run a job by hand. Answers 200 for an ok or
+ * partial run and 502 for a failed one, so the cron dashboard shows failures as failures.
+ */
+export async function handleHistoryCron(req, res, { job, loadEngine, apiBaseUrl }) {
+  const caller = historyCaller(req, { cronSecret: CRON_SECRET, opsToken: ROUTES.opsToken });
+  if (!caller) {
+    sendJson(req, res, 401, { error: 'Not authorized.' });
+    return;
+  }
+  if (!historyAllowed(ROUTES)) {
+    sendJson(req, res, 403, { error: 'Only Production records history: Preview shares its database.' });
+    return;
+  }
+  if (!HISTORY_JOBS.includes(job)) {
+    sendJson(req, res, 404, { error: `Unknown history job. Known: ${HISTORY_JOBS.join(', ')}.` });
+    return;
+  }
+  if (!historyStore) {
+    sendJson(req, res, 503, { error: 'No database configured.' });
+    return;
+  }
+  let run;
+  try {
+    run = await runHistoryJob(job, {
+      trigger: caller,
+      deployment: DEPLOYMENT,
+      store: historyStore,
+      weather: weatherService,
+      snotel: snotelService,
+      loadEngine,
+      apiBaseUrl,
+    });
+  } catch (error) {
+    // Only the run's own bookkeeping row can fail this way: the database is unreachable.
+    console.error(`[history] ${job}: could not start: ${error instanceof Error ? error.message : String(error)}`);
+    sendJson(req, res, 503, { error: 'The history database is unreachable.' });
+    return;
+  }
+  sendJson(req, res, run.status === 'failed' ? 502 : 200, run);
+}
 
 /** Tests swap in their own weather service; production never calls this. */
 export function configureWeatherForTest(service) {
@@ -1827,11 +1894,14 @@ async function handle(req, res) {
       weather: { ...weatherService.stats },
       // This instance's NRCS SNOTEL traffic: requests, failures (with the last one's kind and timing), last-good copies served.
       snotel: { ...snotelService.stats },
+      // The historical record: the latest run of each job, with its counts (server/history.mjs).
+      history: await historyStatus(),
     });
     return;
   }
 
-  if (rateLimited(clientIp(req))) {
+  // The history job's in-process requests (server/internalFetch.mjs) are not a browser's and skip the limit.
+  if (!req[INTERNAL_CALLER] && rateLimited(clientIp(req))) {
     sendJson(req, res, 429, { error: 'Too many requests. Try again in a minute.' });
     return;
   }

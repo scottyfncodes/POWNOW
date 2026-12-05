@@ -1,6 +1,8 @@
 node_modules
 dist
 dist-ssr
+# Built by `npm run build` for the history job (vite.history.config.ts).
+server/generated
 coverage
 *.local
 .DS_Store
