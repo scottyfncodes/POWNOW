@@ -19,13 +19,24 @@ export interface RoutesFailure {
   reason: string | null;
   /** Google's free text: for the server log only, never sent to a client. */
   message: string | null;
+  /** Every detail Google sent (type, ErrorInfo domain and metadata, Help links): server log only. */
+  details?: RoutesErrorDetail[];
 }
+export interface RoutesErrorDetail {
+  type: string;
+  reason?: string;
+  domain?: string;
+  metadata?: Record<string, string | undefined>;
+  links?: string[];
+  message?: string;
+}
+export function routesErrorDetails(details: unknown): RoutesErrorDetail[] | null;
 export function classifyRoutesFailure(upstreamStatus: number, body: unknown): RoutesFailure;
 export function publicRoutesFailure(failure: RoutesFailure): {
   error: string;
   upstream: { service: 'google-routes'; kind: string; status: number | null; googleStatus: string | null; reason: string | null };
 };
-export function redactForLog(text: unknown, secrets?: string[]): string | null;
+export function redactForLog(text: unknown, secrets?: string[], limit?: number): string | null;
 export function dominantFailure(failures: RoutesFailure[]): RoutesFailure;
 export class RoutesUnavailableError extends Error {
   failure: RoutesFailure;
