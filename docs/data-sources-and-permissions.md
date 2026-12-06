@@ -207,7 +207,8 @@ terms first.
   metadata for a day, logs each failure, and fills each station NRCS does not
   answer for with its newest saved reading (this instance's memory or the
   stored observations in Neon), marked stale. After a failure NRCS is not
-  asked again for 3 minutes. Serving stored readings is covered by the same
+  asked again for 3 minutes, then by one request at a time that waits 3
+  seconds at most. Serving stored readings is covered by the same
   storage basis as recording them (USDA site policy, above).
 - Values carry NRCS quality flags (`qcFlag`, `qaFlag`) when asked for; most
   recent days are provisional and can be revised.

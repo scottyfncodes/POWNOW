@@ -50,6 +50,12 @@ export const META_STALE_LIMIT_MS = 7 * 24 * 60 * 60 * 1000;
 export const LAST_GOOD_LIMIT_MS = 12 * 60 * 60 * 1000;
 /** After a failed data request, NRCS is not asked again for this long; stored readings are served meanwhile. */
 export const BREAKER_MS = 3 * 60 * 1000;
+/**
+ * While NRCS is known to be failing, a rider waits this long for its answer at most, not DATA_TIMEOUT_MS:
+ * a healthy NRCS answers a 33-station batch in 1 to 4 s. A slower answer still lands in memory for the
+ * next rider if this instance stays up.
+ */
+export const RETRY_WAIT_MS = 3_000;
 
 const DAY_MS = 86_400_000;
 
@@ -96,12 +102,17 @@ export function createSnotelService({
   const lastGood = new Map();
   /** NRCS is not asked for data before this time (ms); 0 when it answered last time. */
   let breakerUntil = 0;
+  /** True from a failed data request until NRCS answers one again. */
+  let nrcsDown = false;
+  /** The one request asking NRCS whether it is back, while it is in flight. */
+  let retry = null;
   const stats = {
     dataRequests: 0,
     metaRequests: 0,
     failures: 0,
     servedStale: 0,
     skippedWhileDown: 0,
+    retriesOutwaited: 0,
     storedReadings: 0,
     breakerOpenUntil: null,
     lastFailure: null,
@@ -229,39 +240,88 @@ export function createSnotelService({
    * NRCS's answer to this request, plus `stale` when any is. Throws only when NRCS failed and no station
    * has anything to fall back on.
    */
-  async function readings(triplets, days) {
-    const nowMs = now();
+  /** NRCS's own readings for `triplets`, remembered as each station's last good copy. */
+  async function liveReadings(triplets, days, nowMs) {
+    const [values, stations] = await Promise.all([
+      daily(triplets, { beginDate: isoDateDaysAgo(days, nowMs), endDate: isoDateDaysAgo(-1, nowMs) }),
+      stationsFor(triplets),
+    ]);
+    // A station NRCS answered for but whose name this instance has never confirmed: the identity NRCS
+    // gave the history job, stored in Neon, is just as much NRCS's own.
+    const unnamed = triplets.filter((triplet) => !stations.get(triplet) && values[triplet]?.length);
+    const storedStations = await fromFallback('stations', unnamed);
+    const fetchedAt = now();
     const live = {};
-    let failure = null;
-    if (nowMs < breakerUntil) {
-      stats.skippedWhileDown += 1;
-      failure = new SnotelUpstreamError('data', 'unavailable', 'not answering; retrying after a short pause');
-    } else {
-      try {
-        const [values, stations] = await Promise.all([
-          daily(triplets, { beginDate: isoDateDaysAgo(days, nowMs), endDate: isoDateDaysAgo(-1, nowMs) }),
-          stationsFor(triplets),
-        ]);
+    for (const triplet of triplets) {
+      const reading = readingFrom(triplet, values[triplet], stations.get(triplet) ?? storedStations[triplet], fetchedAt);
+      if (reading) {
+        live[triplet] = { ...reading, stale: false };
+        lastGood.set(triplet, { reading: live[triplet], fetchedAt });
+      }
+    }
+    return live;
+  }
+
+  /** Asks NRCS, keeping the breaker in step with how it answers (also when the asker stopped waiting). */
+  function askNrcs(triplets, days, nowMs) {
+    return liveReadings(triplets, days, nowMs).then(
+      (live) => {
+        nrcsDown = false;
         breakerUntil = 0;
         stats.breakerOpenUntil = null;
-        // A station NRCS answered for but whose name this instance has never confirmed: the identity NRCS
-        // gave the history job, stored in Neon, is just as much NRCS's own.
-        const unnamed = triplets.filter((triplet) => !stations.get(triplet) && values[triplet]?.length);
-        const storedStations = await fromFallback('stations', unnamed);
-        const fetchedAt = now();
-        for (const triplet of triplets) {
-          const reading = readingFrom(triplet, values[triplet], stations.get(triplet) ?? storedStations[triplet], fetchedAt);
-          if (reading) {
-            live[triplet] = { ...reading, stale: false };
-            lastGood.set(triplet, { reading: live[triplet], fetchedAt });
-          }
-        }
-      } catch (error) {
-        failure = error;
+        return live;
+      },
+      (error) => {
         if (error?.request === 'data') {
+          nrcsDown = true;
           breakerUntil = now() + BREAKER_MS;
           stats.breakerOpenUntil = new Date(breakerUntil).toISOString();
         }
+        throw error;
+      },
+    );
+  }
+
+  /**
+   * What `/api/snotel` serves: a reading (or null) per triplet, each marked `stale: true` when it is not
+   * NRCS's answer to this request, plus `stale` when any is. Throws only when NRCS failed and no station
+   * has anything to fall back on.
+   *
+   * NRCS is asked normally while it is healthy. Once it has failed: not at all for BREAKER_MS, then by one
+   * request at a time that waits RETRY_WAIT_MS at most; everyone else gets stored readings at once.
+   */
+  async function readings(triplets, days) {
+    const nowMs = now();
+    let live = {};
+    let failure = null;
+    if (nowMs < breakerUntil || retry) {
+      stats.skippedWhileDown += 1;
+      failure = new SnotelUpstreamError('data', 'unavailable', 'not answering; retrying after a short pause');
+    } else if (nrcsDown) {
+      const attempt = askNrcs(triplets, days, nowMs);
+      retry = attempt.finally(() => {
+        retry = null;
+      });
+      retry.catch(() => {}); // its failure is handled by askNrcs and, if still waiting, below
+      let timer;
+      const outwaited = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          stats.retriesOutwaited += 1;
+          reject(new SnotelUpstreamError('data', 'timeout', `still not answering after ${RETRY_WAIT_MS} ms`));
+        }, RETRY_WAIT_MS);
+      });
+      try {
+        live = await Promise.race([attempt, outwaited]);
+      } catch (error) {
+        failure = error;
+      } finally {
+        clearTimeout(timer);
+      }
+    } else {
+      try {
+        live = await askNrcs(triplets, days, nowMs);
+      } catch (error) {
+        failure = error;
       }
     }
 
