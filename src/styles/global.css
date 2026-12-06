@@ -282,6 +282,12 @@ a {
   border-color: rgba(124, 231, 255, 0.3);
 }
 
+/* A measurement saved earlier because its source isn't answering: real, not current, nothing to worry about. */
+.chip-saved {
+  color: var(--ink-dim);
+  border-color: var(--line-strong);
+}
+
 /* A live value past its freshness window: still real, no longer current. */
 .chip-stale {
   color: var(--stop);

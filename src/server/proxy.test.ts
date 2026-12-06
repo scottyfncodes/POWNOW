@@ -375,9 +375,19 @@ describe('the /api/snotel route', () => {
   });
 
   it('serves a last-good copy marked stale, and never lets the CDN extend it', async () => {
-    const { status, json, cacheControl } = await get('/api/snotel?station=1:CO:SNTL', async () => ({ readings: { '1:CO:SNTL': reading }, stale: true }));
+    const { status, json, cacheControl } = await get('/api/snotel?station=1:CO:SNTL', async () => ({ readings: { '1:CO:SNTL': { ...reading, stale: true } }, stale: true }));
     expect(status).toBe(200);
     expect(json).toMatchObject({ stationName: 'Alpha', stale: true, sourceTimestamp: reading.sourceTimestamp });
+    expect(cacheControl).not.toContain('s-maxage');
+  });
+
+  it('marks each stored reading in a batch, so one silent station does not make the rest stale', async () => {
+    const { json, cacheControl } = await get('/api/snotel?stations=1:CO:SNTL,2:UT:SNTL', async () => ({
+      readings: { '1:CO:SNTL': { ...reading, stale: false }, '2:UT:SNTL': { ...reading, stationId: '2:UT:SNTL', stale: true } },
+      stale: true,
+    }));
+    expect(json.readings['1:CO:SNTL'].stale).toBe(false);
+    expect(json.readings['2:UT:SNTL'].stale).toBe(true);
     expect(cacheControl).not.toContain('s-maxage');
   });
 

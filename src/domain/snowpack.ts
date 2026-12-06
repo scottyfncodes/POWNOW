@@ -40,6 +40,11 @@ export interface SnowpackObservation {
   newSnow5dIn: number | null;
   /** The observation date this reading is for, as the network reports it (local calendar date). */
   observedOn: string;
+  /**
+   * True when the network didn't answer just now and this is the last reading POW NOW saved from it
+   * (still within three days, still the station's own measurement). Shown as saved, never as current.
+   */
+  stale: boolean;
   /** Where a person can see the same numbers. */
   sourceUrl: string;
 }

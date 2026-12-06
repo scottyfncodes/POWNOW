@@ -34,6 +34,11 @@ describe('Fallen: where the snow fell', () => {
     expect(row).toMatchObject({ value: 6.2, kind: 'modeled', station: null });
   });
 
+  it('never reads a saved station reading as the last 24 hours: the model answers until NRCS is back', () => {
+    const stations = { alpha: ok(testSnowpack({ depthChange24hIn: 7, stale: true }), PROVENANCE) };
+    expect(snowRow('fallen', alpha, outlooks, stations)).toMatchObject({ value: 3.1, kind: 'modeled', station: null });
+  });
+
   it('reads a settling pack as no new snow, not negative snow', () => {
     const stations = { alpha: ok(testSnowpack({ depthChange24hIn: -2 }), PROVENANCE) };
     expect(snowRow('fallen', alpha, outlooks, stations).value).toBe(0);

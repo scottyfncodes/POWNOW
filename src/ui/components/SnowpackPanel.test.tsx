@@ -36,4 +36,20 @@ describe('SnowpackPanel — the two kinds of depth never wear the same label', (
     expect(screen.getByText('9.0"+')).toBeInTheDocument();
     expect(screen.getByText(/undercount new snow/)).toBeInTheDocument();
   });
+
+  it('names the day the station measured, not when it was fetched', () => {
+    render(<SnowpackPanel snowpack={testSnowpack({ observedOn: '2026-12-04' })} modelSnowDepthIn={null} />);
+    expect(screen.getByText(/Station reading for Dec 4\./)).toBeInTheDocument();
+  });
+
+  it('marks a saved reading SAVED, quietly, and never as MEASURED or current', () => {
+    render(<SnowpackPanel snowpack={testSnowpack({ stale: true, observedOn: '2026-12-04' })} modelSnowDepthIn={null} />);
+    const chip = screen.getByText('SAVED');
+    expect(chip).toHaveClass('chip-saved');
+    expect(chip).toHaveAttribute('title', expect.stringMatching(/isn't answering/));
+    expect(screen.queryByText('MEASURED')).not.toBeInTheDocument();
+    expect(screen.getByText(/Saved station reading for Dec 4; NRCS isn't answering right now\./)).toBeInTheDocument();
+    // Its numbers are still the station's own: shown, not zeroed.
+    expect(screen.getByText('48"')).toBeInTheDocument();
+  });
 });

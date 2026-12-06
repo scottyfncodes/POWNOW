@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  BREAKER_MS,
+  createNeonSnotelFallback,
   createSnotelService,
   DATA_TIMEOUT_MS,
   LAST_GOOD_LIMIT_MS,
@@ -35,7 +37,7 @@ type Behaviour = 'ok' | 'hang' | 'error';
 
 /** A fake AWDB whose data and metadata requests can each answer, hang until aborted, or fail. */
 function fakeAwdb() {
-  const state = { data: 'ok' as Behaviour, meta: 'ok' as Behaviour, calls: [] as string[] };
+  const state = { data: 'ok' as Behaviour, meta: 'ok' as Behaviour, calls: [] as string[], silent: [] as string[] };
   const answer = (behaviour: Behaviour, body: unknown, signal: AbortSignal) => {
     if (behaviour === 'error') return Promise.resolve(new Response('{}', { status: 503 }));
     if (behaviour === 'hang')
@@ -48,18 +50,40 @@ function fakeAwdb() {
     state.calls.push(url);
     if (url.includes('/data?')) {
       // Out of order on purpose: matching is by triplet, not position.
-      return answer(state.data, [depthSeries('2:UT:SNTL', [60, 66]), depthSeries('1:CO:SNTL', [40, 41])], init.signal);
+      const stations = [depthSeries('2:UT:SNTL', [60, 66]), depthSeries('1:CO:SNTL', [40, 41])];
+      return answer(state.data, stations.filter((station) => !state.silent.includes(station.stationTriplet)), init.signal);
     }
     return answer(state.meta, STATIONS, init.signal);
   });
   return { state, fetchImpl };
 }
 
-function setup() {
+/** What the history job stored in Neon, as the fallback serves it: observed on 12-04, fetched the evening before T0. */
+const STORED_AT = '2026-12-04T21:20:00.000Z';
+const storedReading = (triplet: string, depth: number | null) => ({
+  stationId: triplet,
+  stationName: triplet === '1:CO:SNTL' ? 'Alpha' : 'Bravo',
+  elevationFt: 9000,
+  latitude: 39.6,
+  longitude: -106.4,
+  series: [{ date: '2026-12-04', snowDepthIn: depth, sweIn: null }],
+  sourceTimestamp: STORED_AT,
+});
+
+function fakeFallback(stored: Record<string, ReturnType<typeof storedReading>> = {}) {
+  return {
+    readings: vi.fn(async (triplets: string[]) => Object.fromEntries(triplets.filter((t) => stored[t]).map((t) => [t, stored[t]!]))),
+    stations: vi.fn(async (triplets: string[]) =>
+      Object.fromEntries(triplets.map((t) => [t, STATIONS.find((station) => station.stationTriplet === t)!]).filter(([, v]) => v)),
+    ),
+  };
+}
+
+function setup(fallback: ReturnType<typeof fakeFallback> | null = null) {
   const clock = { now: T0 };
   const awdb = fakeAwdb();
   const log = { warn: vi.fn() };
-  const service = createSnotelService({ fetchImpl: awdb.fetchImpl, log, now: () => clock.now });
+  const service = createSnotelService({ fetchImpl: awdb.fetchImpl, log, now: () => clock.now, fallback });
   return { clock, awdb, log, service };
 }
 
@@ -158,6 +182,151 @@ describe('SNOTEL service: a slow or failing NRCS', () => {
     clock.now += LAST_GOOD_LIMIT_MS + 1;
     awdb.state.data = 'error';
     await expect(service.readings(['1:CO:SNTL'], 8)).rejects.toBeInstanceOf(SnotelUpstreamError);
+  });
+});
+
+describe('SNOTEL service: stored readings when NRCS fails (Neon fallback)', () => {
+  const dataCalls = (calls: string[]) => calls.filter((url) => url.includes('/data?')).length;
+
+  it('healthy: NRCS answers, every reading is live, and Neon is never read', async () => {
+    const fallback = fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', 38) });
+    const { service } = setup(fallback);
+    const { readings, stale } = await service.readings(['1:CO:SNTL', '2:UT:SNTL'], 8);
+    expect(stale).toBe(false);
+    expect(readings['1:CO:SNTL']).toMatchObject({ stale: false, series: [{ snowDepthIn: 40 }, { snowDepthIn: 41 }] });
+    expect(fallback.readings).not.toHaveBeenCalled();
+  });
+
+  it('degraded: NRCS times out, and a cold instance serves the stored reading, stale, with its real age', async () => {
+    vi.useFakeTimers();
+    try {
+      const fallback = fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', 38) });
+      const { awdb, service } = setup(fallback);
+      awdb.state.data = 'hang';
+      const pending = service.readings(['1:CO:SNTL'], 8);
+      await vi.advanceTimersByTimeAsync(DATA_TIMEOUT_MS);
+      const { readings, stale } = await pending;
+      expect(stale).toBe(true);
+      expect(readings['1:CO:SNTL']).toMatchObject({ stale: true, sourceTimestamp: STORED_AT, series: [{ date: '2026-12-04', snowDepthIn: 38 }] });
+      expect(service.stats.storedReadings).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('partial: a station NRCS sends nothing for is filled from storage; the others stay live', async () => {
+    const fallback = fakeFallback({ '2:UT:SNTL': storedReading('2:UT:SNTL', 58) });
+    const { awdb, service } = setup(fallback);
+    awdb.state.silent = ['2:UT:SNTL'];
+    const { readings, stale } = await service.readings(['1:CO:SNTL', '2:UT:SNTL', '3:NM:SNTL'], 8);
+    expect(stale).toBe(true);
+    expect(readings['1:CO:SNTL']).toMatchObject({ stale: false });
+    expect(readings['2:UT:SNTL']).toMatchObject({ stale: true, series: [{ snowDepthIn: 58 }] });
+    // Nothing anywhere for the third: null, never zero and never a neighbour's reading.
+    expect(readings['3:NM:SNTL']).toBeNull();
+    expect(fallback.readings).toHaveBeenCalledWith(['2:UT:SNTL', '3:NM:SNTL'], 8);
+  });
+
+  it('a value stored as missing is served as missing, never as zero', async () => {
+    const { awdb, service } = setup(fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', null) }));
+    awdb.state.data = 'error';
+    const { readings } = await service.readings(['1:CO:SNTL'], 8);
+    expect(readings['1:CO:SNTL']!.series).toEqual([{ date: '2026-12-04', snowDepthIn: null, sweIn: null }]);
+  });
+
+  it('a metadata outage no longer costs a reading: the station name NRCS gave the history job is used', async () => {
+    const { awdb, service } = setup(fakeFallback());
+    awdb.state.meta = 'error';
+    const { readings, stale } = await service.readings(['1:CO:SNTL'], 8);
+    expect(stale).toBe(false);
+    expect(readings['1:CO:SNTL']).toMatchObject({ stationName: 'Alpha', stale: false });
+  });
+
+  it('serves whichever is observed later: this instance’s last good copy or the stored reading', async () => {
+    const { awdb, clock, service } = setup(fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', 38) }));
+    await service.readings(['1:CO:SNTL'], 8); // live, observed through 12-02
+    clock.now += BREAKER_MS * 2;
+    awdb.state.data = 'error';
+    const { readings } = await service.readings(['1:CO:SNTL'], 8);
+    // Stored is observed 12-04, later than memory's 12-02.
+    expect(readings['1:CO:SNTL']).toMatchObject({ stale: true, series: [{ date: '2026-12-04' }] });
+  });
+
+  it('unavailable: NRCS down and nothing stored is an error with the reason, not an empty reading', async () => {
+    const { awdb, service } = setup(fakeFallback());
+    awdb.state.data = 'error';
+    await expect(service.readings(['1:CO:SNTL'], 8)).rejects.toThrow('HTTP 503');
+  });
+
+  it('a broken fallback never makes things worse than no fallback', async () => {
+    const fallback = { readings: vi.fn(async () => Promise.reject(new Error('Neon unreachable'))), stations: vi.fn(async () => ({})) };
+    const { awdb, log, service } = setup(fallback as never);
+    awdb.state.data = 'error';
+    await expect(service.readings(['1:CO:SNTL'], 8)).rejects.toThrow('HTTP 503');
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('stored readings unavailable: Neon unreachable'));
+  });
+
+  it('after a failure, riders get the stored reading at once instead of each waiting out the timeout', async () => {
+    const { awdb, clock, service } = setup(fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', 38) }));
+    awdb.state.data = 'error';
+    await service.readings(['1:CO:SNTL'], 8);
+    expect(dataCalls(awdb.state.calls)).toBe(1);
+    clock.now += BREAKER_MS - 1000;
+    const { readings } = await service.readings(['1:CO:SNTL'], 8);
+    expect(readings['1:CO:SNTL']).toMatchObject({ stale: true });
+    expect(dataCalls(awdb.state.calls)).toBe(1); // NRCS left alone
+    expect(service.stats.skippedWhileDown).toBe(1);
+  });
+
+  it('recovery: once the pause is over NRCS is asked again, and its answer is live', async () => {
+    const { awdb, clock, service } = setup(fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', 38) }));
+    awdb.state.data = 'error';
+    await service.readings(['1:CO:SNTL'], 8);
+    awdb.state.data = 'ok';
+    clock.now += BREAKER_MS + 1;
+    const { readings, stale } = await service.readings(['1:CO:SNTL'], 8);
+    expect(stale).toBe(false);
+    expect(readings['1:CO:SNTL']).toMatchObject({ stale: false, series: [{ snowDepthIn: 40 }, { snowDepthIn: 41 }] });
+    expect(service.stats.breakerOpenUntil).toBeNull();
+  });
+
+  it('the history job still reads NRCS directly while riders are on stored readings', async () => {
+    const { awdb, service } = setup(fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', 38) }));
+    awdb.state.data = 'error';
+    await service.readings(['1:CO:SNTL'], 8);
+    awdb.state.data = 'ok';
+    await service.daily(['1:CO:SNTL'], { beginDate: '2026-12-01', endDate: '2026-12-02', flags: true });
+    expect(dataCalls(awdb.state.calls)).toBe(2);
+  });
+});
+
+describe('the Neon fallback reader', () => {
+  it('builds a reading from the newest stored values, dated by when NRCS gave them out, keeping null as null', async () => {
+    const query = vi.fn(async (text: string) =>
+      text.includes('snotel_stations')
+        ? [{ triplet: '1:CO:SNTL', name: 'Alpha', elevation_ft: 10000, latitude: 39.6, longitude: -106.4 }]
+        : [
+            { station_triplet: '1:CO:SNTL', element: 'SNWD', date: '2026-12-03', value: 40, fetched_at: '2026-12-04T15:20:00Z' },
+            { station_triplet: '1:CO:SNTL', element: 'SNWD', date: '2026-12-04', value: null, fetched_at: '2026-12-04T21:20:00Z' },
+            { station_triplet: '1:CO:SNTL', element: 'WTEQ', date: '2026-12-04', value: 9.8, fetched_at: '2026-12-04T21:20:00Z' },
+          ],
+    );
+    const readings = await createNeonSnotelFallback({ query }).readings(['1:CO:SNTL', '2:UT:SNTL'], 8);
+    expect(readings).toEqual({
+      '1:CO:SNTL': {
+        stationId: '1:CO:SNTL',
+        stationName: 'Alpha',
+        elevationFt: 10000,
+        latitude: 39.6,
+        longitude: -106.4,
+        series: [
+          { date: '2026-12-03', snowDepthIn: 40, sweIn: null },
+          { date: '2026-12-04', snowDepthIn: null, sweIn: 9.8 },
+        ],
+        sourceTimestamp: '2026-12-04T21:20:00.000Z',
+      },
+    });
+    expect(query.mock.calls[0]![0]).toContain('snow_observations_latest');
   });
 });
 

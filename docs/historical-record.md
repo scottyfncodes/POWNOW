@@ -210,6 +210,15 @@ Mountain time; that hour is stated, not corrected.
 Only the newest published observation (`snow_observations_latest`) is
 used, unless the question is how much provisional values move.
 
+## Read back by the app
+
+One table is read by the live app: when NRCS fails, `/api/snotel` serves
+each station's newest stored depth and SWE from `snow_observations_latest`
+(with the station's stored name and position from `snotel_stations`),
+marked stale and dated by when NRCS gave the job those values
+(`createNeonSnotelFallback` in `server/snotel.mjs`). It only reads. Nothing
+else in the record feeds the app.
+
 ## Known limits
 
 - Liftie answers cloud servers with a Cloudflare challenge, so the seven
