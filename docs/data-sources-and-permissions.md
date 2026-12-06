@@ -202,9 +202,13 @@ terms first.
 - Reliability: AWDB normally answers a 33-station batch in 1 to 3 seconds
   (probed from outside Vercel, 2026-12-05). It has also failed to answer
   within 6 seconds for at least half a minute (production, 2026-12-05 08:52
-  UTC). `server/snotel.mjs` gives the data request 10 seconds, keeps station
-  metadata for a day and the last good answer for 12 hours, and logs each
-  failure.
+  UTC), and was down for longer from 20:05 UTC the same day.
+  `server/snotel.mjs` gives the data request 10 seconds, keeps station
+  metadata for a day, logs each failure, and fills each station NRCS does not
+  answer for with its newest saved reading (this instance's memory or the
+  stored observations in Neon), marked stale. After a failure NRCS is not
+  asked again for 3 minutes. Serving stored readings is covered by the same
+  storage basis as recording them (USDA site policy, above).
 - Values carry NRCS quality flags (`qcFlag`, `qaFlag`) when asked for; most
   recent days are provisional and can be revised.
 - Stored history: Production records each mapped station's daily depth, SWE,
@@ -220,7 +224,7 @@ terms first.
 | Caltrans | 5 min (same setting) | same | 5 min | 7 district files per 5 min per warm instance at most |
 | UDOT | 5 min (same setting) | same | 5 min | 1 call per 5 min per warm instance at most; 0 without a key |
 | Open-Meteo | one copy per point: 1 hour for today through day 5, 2 hours for days 6 to 14, kept in memory and the shared `weather_cache` table; a stale copy up to 6 hours old when Open-Meteo fails | `s-maxage=300` on an all-fresh answer, none otherwise | 10 min (today), 30 min (another day) | per point per window, whoever asks: a cold Denver Today is 1 request covering 28 forecast points and 2 covering 56 base and summit points; warm, 0 |
-| SNOTEL | 30 min per station set; station metadata 24 hours; the last good answer up to 12 hours when NRCS fails, never re-cached by the CDN | `s-maxage=1800` on a fresh answer, none on a last-good copy | 30 min | 2 calls (data, metadata) per 30 min per warm instance at most; metadata once a day |
+| SNOTEL | 30 min per station set; station metadata 24 hours; when NRCS fails, each station's newest saved reading (memory or Neon), never re-cached by the CDN | `s-maxage=1800` on a fresh answer, none on a saved one | 30 min; 2 min for a saved one | 2 calls (data, metadata) per 30 min per warm instance at most; metadata once a day |
 | Google Routes | never cached (`no-store`) | none | none | 0 on the default path; at most 3 per rider tap, one tap per rider per 3 minutes, capped by `ROUTES_DAILY_BUDGET` (150 Today + 40 Plan) |
 
 The cached road data is the agencies' own public reports, used to show the

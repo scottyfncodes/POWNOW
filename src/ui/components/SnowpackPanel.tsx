@@ -1,3 +1,4 @@
+import { monthDay } from '@/domain/dates';
 import type { SnowpackObservation } from '@/domain/snowpack';
 
 export interface SnowpackPanelProps {
@@ -19,15 +20,28 @@ export interface SnowpackPanelProps {
  * base of Vail. A **modeled** depth is a weather grid's estimate for a cell
  * several kilometres wide; it is shown only when no station reading exists,
  * and it says so.
+ *
+ * When NRCS isn't answering, the reading is the last one POW NOW saved: it
+ * says SAVED instead of MEASURED, in a neutral chip (green is for a reading
+ * that is current), and the note names the day the station measured it.
  */
 export function SnowpackPanel({ snowpack, modelSnowDepthIn, demo = false }: SnowpackPanelProps) {
   if (snowpack) {
     const change = snowpack.depthChange24hIn;
+    const saved = snowpack.stale && !demo;
+    const chip = demo
+      ? { className: 'chip-demo', label: 'DEMO', title: undefined }
+      : saved
+        ? { className: 'chip-saved', label: 'SAVED', title: "NRCS isn't answering right now. This is the last reading POW NOW saved from the station." }
+        : { className: 'chip-live', label: 'MEASURED', title: undefined };
     return (
       <div className="snowpack" role="group" aria-label="Measured snowpack">
         <div className="snowpack-head">
           <p className="snowpack-title">
-            Snowpack <span className={`chip ${demo ? 'chip-demo' : 'chip-live'} snowpack-chip`}>{demo ? 'DEMO' : 'MEASURED'}</span>
+            Snowpack{' '}
+            <span className={`chip ${chip.className} snowpack-chip`} title={chip.title}>
+              {chip.label}
+            </span>
           </p>
           <p className="snowpack-station">
             {snowpack.stationName} SNOTEL
@@ -54,8 +68,11 @@ export function SnowpackPanel({ snowpack, modelSnowDepthIn, demo = false }: Snow
           </div>
         </dl>
         <p className="snowpack-note">
-          {describePack(snowpack)} Station reading for {snowpack.observedOn}; depth changes undercount new snow as the
-          pack settles.
+          {describePack(snowpack)}{' '}
+          {saved
+            ? `Saved station reading for ${monthDay(snowpack.observedOn)}; NRCS isn't answering right now.`
+            : `Station reading for ${monthDay(snowpack.observedOn)}.`}{' '}
+          Depth changes undercount new snow as the pack settles.
         </p>
       </div>
     );

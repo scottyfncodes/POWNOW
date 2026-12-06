@@ -139,7 +139,8 @@ export function classifyOperationalState(inputs: DayInputs): OperationalStateRes
     return { state: 'UNKNOWN', reason: 'No lift report available.' };
   }
   const weather = inputs.weather.status === 'ok' ? inputs.weather.data : null;
-  const measured = inputs.snowpack.status === 'ok' ? inputs.snowpack.data.snowDepthIn : null;
+  const station = inputs.snowpack.status === 'ok' ? inputs.snowpack.data : null;
+  const measured = station?.snowDepthIn ?? null;
   const depth = measured ?? weather?.modelSnowDepthIn ?? null;
   const recentFall = weather?.snowHistory?.pastTotalIn
     ?? (inputs.snowpack.status === 'ok' ? inputs.snowpack.data.newSnow5dIn : null);
@@ -147,7 +148,9 @@ export function classifyOperationalState(inputs: DayInputs): OperationalStateRes
     return {
       state: 'NO_SNOW',
       reason: measured !== null
-        ? 'The nearest snow station reads next to no depth, and little has fallen recently.'
+        ? station?.stale
+          ? `The nearest snow station's last saved reading (${shortDate(station.observedOn)}) shows next to no depth, and little has fallen recently.`
+          : 'The nearest snow station reads next to no depth, and little has fallen recently.'
         : 'Modeled snow depth is negligible and little has fallen recently.',
     };
   }

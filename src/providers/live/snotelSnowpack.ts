@@ -6,7 +6,7 @@ import { haversineMiles } from '@/lib/geo';
 import type { ProviderContext, SnowpackProvider } from '@/providers/types';
 import { cachedJson } from './fetchCache';
 
-/** What the proxy's `/api/snotel` hands back — see `server/index.mjs`. */
+/** What the proxy's `/api/snotel` hands back (see `server/index.mjs`). */
 interface SnotelProxyResponse {
   stationId?: string;
   stationName?: string | null;
@@ -15,10 +15,12 @@ interface SnotelProxyResponse {
   longitude?: number | null;
   series?: { date?: string; snowDepthIn?: number | null; sweIn?: number | null }[];
   sourceTimestamp?: string;
+  /** True when NRCS didn't answer for this station just now: a remembered or stored reading. */
+  stale?: boolean;
 }
 
 export interface SnotelSnowpackOptions {
-  /** The proxy's base URL: one shared, cached copy per station set, with a last-good fallback when NRCS is slow. */
+  /** The proxy's base URL: one shared, cached copy per station set, with stored readings when NRCS is down. */
   apiBaseUrl: string;
 }
 
@@ -40,6 +42,12 @@ export interface SnotelSnowpackOptions {
  *  - the most recent reading must be recent. A SNOTEL site can go quiet for
  *    days (buried antenna, dead battery); a reading older than three days
  *    is unavailable, not "current".
+ *
+ * When NRCS is down the proxy serves the last reading POW NOW saved, marked
+ * stale. That reading keeps its own observation date and the time NRCS gave
+ * it out, is marked stale in its provenance and on the record, and is reused
+ * here for only a couple of minutes, so the page picks up NRCS's own answer
+ * soon after it comes back.
  */
 export class SnotelSnowpackProvider implements SnowpackProvider {
   readonly id = 'snotel';
@@ -55,7 +63,11 @@ export class SnotelSnowpackProvider implements SnowpackProvider {
     let payload: SnotelProxyResponse;
     let fetchedAt: number;
     try {
-      const result = await cachedJson<SnotelProxyResponse>(url, { timeoutMs: 12000, ttlMs: 30 * 60 * 1000 });
+      const result = await cachedJson<SnotelProxyResponse>(url, {
+        timeoutMs: 12000,
+        ttlMs: CACHE_TTL_MS,
+        ttlFor: (value) => (value.stale ? STALE_CACHE_TTL_MS : undefined),
+      });
       payload = result.value;
       fetchedAt = result.fetchedAt;
     } catch (error) {
@@ -89,9 +101,10 @@ export class SnotelSnowpackProvider implements SnowpackProvider {
         const url = `${this.options.apiBaseUrl}/api/snotel?stations=${batch.map(encodeURIComponent).join(',')}&days=8`;
         const inBatch = mapped.filter(({ station }) => batch.includes(station.triplet));
         try {
-          const { value, fetchedAt } = await cachedJson<{ readings?: Record<string, SnotelProxyResponse | null> }>(url, {
+          const { value, fetchedAt } = await cachedJson<{ readings?: Record<string, SnotelProxyResponse | null>; stale?: boolean }>(url, {
             timeoutMs: 15000,
-            ttlMs: 30 * 60 * 1000,
+            ttlMs: CACHE_TTL_MS,
+            ttlFor: (answer) => (answer.stale ? STALE_CACHE_TTL_MS : undefined),
           });
           for (const { mountain, station } of inBatch) {
             const payload = value.readings?.[station.triplet];
@@ -163,6 +176,8 @@ export class SnotelSnowpackProvider implements SnowpackProvider {
     const sourceMs = typeof payload.sourceTimestamp === 'string' ? Date.parse(payload.sourceTimestamp) : Number.NaN;
     const answeredAt = Number.isFinite(sourceMs) ? Math.min(fetchedAt, sourceMs) : fetchedAt;
 
+    const stale = payload.stale === true;
+
     const stationPoint =
       typeof payload.latitude === 'number' && typeof payload.longitude === 'number'
         ? { lat: payload.latitude, lon: payload.longitude }
@@ -180,18 +195,22 @@ export class SnotelSnowpackProvider implements SnowpackProvider {
         depthChange24hIn,
         newSnow5dIn,
         observedOn: latest.date,
+        stale,
         sourceUrl: snotelReportUrl(station.triplet),
       },
       {
         source: 'live',
         observation: 'observed',
-        confidence: 'high',
+        confidence: stale ? 'medium' : 'high',
         provider: this.id,
         horizonDays: context.horizonDays,
         fetchedAt: new Date(answeredAt).toISOString(),
-        // SNOTEL posts hourly; the daily value this reads settles once a day.
-        validUntil: new Date(answeredAt + 3 * 60 * 60 * 1000).toISOString(),
-        attribution: `NRCS SNOTEL station, not the resort's own snow stake.`,
+        // SNOTEL posts hourly; the daily value this reads settles once a day. A saved reading is past its
+        // window from the start, so every badge built on it reads stale.
+        validUntil: new Date(stale ? answeredAt : answeredAt + 3 * 60 * 60 * 1000).toISOString(),
+        attribution: stale
+          ? `NRCS SNOTEL station, last reading saved while NRCS isn't answering. Not the resort's own snow stake.`
+          : `NRCS SNOTEL station, not the resort's own snow stake.`,
       },
     );
   }
@@ -202,6 +221,10 @@ function daysBetweenKeys(from: string, to: string): number {
   const b = Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5, 7)) - 1, Number(to.slice(8, 10)));
   return Math.round((b - a) / 86_400_000);
 }
+
+/** A live answer is reused for half an hour; a saved one for two minutes, so recovery shows up quickly. */
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const STALE_CACHE_TTL_MS = 2 * 60 * 1000;
 
 /** Matches the proxy's own cap (`SNOTEL_BATCH_MAX` in server/index.mjs). */
 const SNOTEL_BATCH_MAX = 60;

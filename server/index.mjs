@@ -45,7 +45,7 @@ import { createMemoryStore, createNeonStore } from './routesStore.mjs';
 import { SUPPORTED_DESTINATIONS, SUPPORTED_WEATHER_POINTS } from './supported.mjs';
 import { createHistoryStore, HISTORY_JOBS, historyAllowed, historyCaller, runHistoryJob } from './history.mjs';
 import { INTERNAL_CALLER } from './internalFetch.mjs';
-import { createSnotelService, isTriplet, SNOTEL_BATCH_MAX, SNOTEL_ENDPOINT as NRCS_AWDB_ENDPOINT } from './snotel.mjs';
+import { createNeonSnotelFallback, createSnotelService, isTriplet, SNOTEL_BATCH_MAX, SNOTEL_ENDPOINT as NRCS_AWDB_ENDPOINT } from './snotel.mjs';
 import { createNeonWeatherStore, createWeatherService } from './weather.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -1363,7 +1363,11 @@ async function buildRoadEvents() {
 /* ----------------------------------------------------------------- SNOTEL */
 
 /** NRCS AWDB, behind one shared service (server/snotel.mjs): metadata kept a day, last good copy kept 12 hours. */
-let snotelService = createSnotelService({ baseUrl: SNOTEL_ENDPOINT });
+// When NRCS fails, each station falls back to the newest reading the history job stored (read-only here).
+let snotelService = createSnotelService({
+  baseUrl: SNOTEL_ENDPOINT,
+  fallback: ROUTES.databaseUrl ? createNeonSnotelFallback(neon(ROUTES.databaseUrl)) : null,
+});
 
 /** Tests swap in a service with a fake upstream. */
 export function configureSnotelForTest(service) {
@@ -2144,7 +2148,8 @@ async function handle(req, res) {
       sendJson(req, res, 502, { error: error instanceof Error ? error.message : 'SNOTEL request failed.' });
       return;
     }
-    // A last-good copy is served without CDN caching, so the CDN never extends its life.
+    // A stale (last-good or stored) reading is served without CDN caching, so the CDN never extends its
+    // life and the next request after NRCS recovers gets NRCS's answer.
     const headers = answer.stale ? {} : cdnCache(Math.round(SNOTEL_CACHE_TTL_MS / 1000));
     if (batch) {
       sendJson(req, res, 200, { readings: answer.readings, stale: answer.stale }, headers);
@@ -2155,7 +2160,7 @@ async function handle(req, res) {
       sendJson(req, res, 502, { error: 'SNOTEL returned no reading this proxy can confirm for that station.' });
       return;
     }
-    sendJson(req, res, 200, { ...reading, stale: answer.stale }, headers);
+    sendJson(req, res, 200, { ...reading, stale: Boolean(reading.stale) }, headers);
     return;
   }
 

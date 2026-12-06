@@ -83,9 +83,11 @@ export function snowRow(mode: SnowMode, mountain: Mountain, outlooks: SnowOutloo
     };
   }
 
-  // Fallen: a station's measurement where there is one, the model elsewhere.
+  // Fallen: a station's measurement where there is one, the model elsewhere. A saved reading (NRCS down)
+  // is not "the last 24 hours", so the model answers for that mountain until NRCS is back.
   const reading = stations?.[mountain.id];
-  const measured = reading?.status === 'ok' && reading.data.depthChange24hIn !== null ? reading.data : null;
+  const measured =
+    reading?.status === 'ok' && !reading.data.stale && reading.data.depthChange24hIn !== null ? reading.data : null;
   if (measured) {
     return {
       ...base,

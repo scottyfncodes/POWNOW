@@ -275,6 +275,7 @@ export function testSnowpack(overrides: Partial<SnowpackObservation> = {}): Snow
     depthChange24hIn: 4,
     newSnow5dIn: 9,
     observedOn: '2026-01-17',
+    stale: false,
     sourceUrl: 'https://example.test/snotel',
     ...overrides,
   };

@@ -21,16 +21,25 @@ const memoized = memoizeAsync(cache);
 /** One memoizer per TTL, so concurrent callers with the same TTL share one in-flight map. */
 const scopedMemoizers = new Map<number, ReturnType<typeof memoizeAsync<unknown>>>();
 
-export interface CachedJsonOptions extends FetchJsonOptions {
+export interface CachedJsonOptions<T = unknown> extends FetchJsonOptions {
   /** How long an answer may be reused. Default 5 minutes. */
   ttlMs?: number;
+  /** A different reuse window for a particular answer (a stale one, say), from the moment it arrived. */
+  ttlFor?: (value: T) => number | undefined;
   /** Extra key material when the URL alone doesn't identify the request (e.g. a POST body). */
   cacheKey?: string;
 }
 
-export async function cachedJson<T>(url: string, options: CachedJsonOptions = {}): Promise<MemoizedResult<T>> {
-  const { ttlMs, cacheKey, ...init } = options;
+export async function cachedJson<T>(url: string, options: CachedJsonOptions<T> = {}): Promise<MemoizedResult<T>> {
+  const { ttlMs, ttlFor, cacheKey, ...init } = options;
   const key = cacheKey ?? `${init.method ?? 'GET'} ${url} ${typeof init.body === 'string' ? init.body : ''}`;
+  const result = await fetchCached<T>(key, url, init, ttlMs);
+  const own = !result.cached && ttlFor ? ttlFor(result.value) : undefined;
+  if (own !== undefined) cache.set(key, result.value, own, result.fetchedAt);
+  return result;
+}
+
+async function fetchCached<T>(key: string, url: string, init: FetchJsonOptions, ttlMs: number | undefined): Promise<MemoizedResult<T>> {
   if (ttlMs === undefined) {
     return (await memoized(key, () => fetchJson<T>(url, init))) as MemoizedResult<T>;
   }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MOUNTAINS } from '@/data/mountains';
 import { SNOTEL_STATIONS, snotelStationFor, stationNameMatches } from '@/data/snotelStations';
 import { at } from '@/domain/time';
+import { displayStatus } from '@/domain/provenance';
 import { makeContext } from '@/engine/inputs';
 import { testMountain } from '@/test/fixtures';
 import { SnotelSnowpackProvider } from './snotelSnowpack';
@@ -93,8 +94,8 @@ describe('SnotelSnowpackProvider — a measured reading', () => {
     expect(result.provenance.attribution).toMatch(/SNOTEL/);
   });
 
-  it('dates the reading from when NRCS answered the proxy, so a cached or last-good copy shows its real age', async () => {
-    vi.stubGlobal('fetch', respond(proxyReading({ sourceTimestamp: '2026-01-17T06:00:00Z', stale: true })));
+  it('dates the reading from when NRCS answered the proxy, so a CDN-cached copy shows its real age', async () => {
+    vi.stubGlobal('fetch', respond(proxyReading({ sourceTimestamp: '2026-01-17T06:00:00Z' })));
     const result = await provider().getSnowpack(vail, context);
     expect(result.status).toBe('ok');
     if (result.status !== 'ok') return;
@@ -220,5 +221,82 @@ describe('SnotelSnowpackProvider — every station in one call', () => {
     const result = await provider().getSnowpacks([vail, breck], context);
     expect(result.vail?.status).toBe('unavailable');
     expect(result.breckenridge?.status).toBe('unavailable');
+  });
+});
+
+describe('SnotelSnowpackProvider: a saved reading while NRCS is down', () => {
+  const breck = testMountain({ id: 'breckenridge', name: 'Breckenridge', coordinates: { lat: 39.48, lon: -106.07 } });
+  const breckTriplet = snotelStationFor('breckenridge')!.triplet;
+  const now = Date.parse('2026-01-17T15:00:00Z');
+  const saved = (overrides: Record<string, unknown> = {}) =>
+    proxyReading({ stale: true, sourceTimestamp: '2026-01-16T21:20:00Z', series: proxyReading().series.slice(0, 6), ...overrides });
+
+  it('is the station\'s own numbers, observed on its own day, marked stale everywhere it shows', async () => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    try {
+      vi.stubGlobal('fetch', respond(saved()));
+      const result = await provider().getSnowpack(vail, context);
+      expect(result.status).toBe('ok');
+      if (result.status !== 'ok') return;
+      expect(result.data).toMatchObject({ stale: true, observedOn: '2026-01-16', snowDepthIn: 42 });
+      // The time NRCS gave it out, never the time this page fetched it.
+      expect(result.provenance.fetchedAt).toBe('2026-01-16T21:20:00.000Z');
+      expect(displayStatus(result, new Date(now))).toBe('stale');
+      expect(result.provenance.confidence).toBe('medium');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a live reading is not marked stale', async () => {
+    vi.stubGlobal('fetch', respond(proxyReading({ stale: false })));
+    const result = await provider().getSnowpack(vail, context);
+    expect(result.status === 'ok' && result.data.stale).toBe(false);
+  });
+
+  it('a saved reading older than three days is unavailable, like any other', async () => {
+    vi.stubGlobal('fetch', respond(saved({ series: [{ date: '2026-01-13', snowDepthIn: 45, sweIn: 10.9 }] })));
+    expect((await provider().getSnowpack(vail, context)).status).toBe('unavailable');
+  });
+
+  it('in a batch, only the stations NRCS missed are stale', async () => {
+    vi.stubGlobal(
+      'fetch',
+      respond({
+        stale: true,
+        readings: {
+          '842:CO:SNTL': saved(),
+          [breckTriplet]: proxyReading({ stationId: breckTriplet, stationName: snotelStationFor('breckenridge')!.expectedName, stale: false }),
+        },
+      }),
+    );
+    const result = await provider().getSnowpacks([vail, breck], context);
+    expect(result.vail?.status === 'ok' && result.vail.data.stale).toBe(true);
+    expect(result.breckenridge?.status === 'ok' && result.breckenridge.data.stale).toBe(false);
+  });
+
+  it('recovers within minutes: a saved answer is reused briefly, a live one for half an hour', async () => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    try {
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify(saved())));
+      vi.stubGlobal('fetch', fetchMock);
+      await provider().getSnowpack(vail, context);
+      vi.setSystemTime(now + 60_000);
+      await provider().getSnowpack(vail, context);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // NRCS is back: after two minutes the page asks again and gets the live reading.
+      fetchMock.mockImplementation(async () => new Response(JSON.stringify(proxyReading({ stale: false }))));
+      vi.setSystemTime(now + 2 * 60_000 + 1);
+      const recovered = await provider().getSnowpack(vail, context);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(recovered.status === 'ok' && recovered.data.stale).toBe(false);
+
+      vi.setSystemTime(now + 20 * 60_000);
+      await provider().getSnowpack(vail, context);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

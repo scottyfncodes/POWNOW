@@ -238,7 +238,7 @@ function. Endpoints:
 | `GET /api/road-conditions` | CDOT `roadConditions` + `incidents`, normalized to one event list | 5 min, one statewide fetch serves every corridor |
 | `GET /api/chain-controls` | Caltrans CWWP2 chain controls, seven districts | 5 min |
 | `GET /api/udot-road-conditions` | UDOT road conditions and restrictions (needs `UDOT_API_KEY`) | 5 min |
-| `GET /api/snotel?stations=842:CO:SNTL,...` (or `?station=`) | NRCS AWDB daily depth + SWE, plus station metadata (`server/snotel.mjs`) | 30 min; station metadata 24 hours; the last good answer up to 12 hours when NRCS fails, marked `stale` |
+| `GET /api/snotel?stations=842:CO:SNTL,...` (or `?station=`) | NRCS AWDB daily depth + SWE, plus station metadata (`server/snotel.mjs`) | 30 min; station metadata 24 hours; when NRCS fails, each station's newest saved reading (memory, or Neon's stored observations) marked `stale` |
 | `GET /api/resort-status?feed=mtnpowder&id=93` | A resort's own lift and trail board (MtnPowder, POWDR, Aspen, Boyne, or a resort page), allowlisted ids only | 5 to 10 min |
 | `GET /api/health` | `{ ok: true }`; the full report needs `POWNOW_OPS_TOKEN` | — |
 | `GET /api/cron/<job>` | The historical record: `forecasts-near`, `forecasts-far`, `observations`, `recommendations`. Vercel Cron only (`CRON_SECRET`), Production only | Writes Neon; see docs/historical-record.md |
@@ -322,6 +322,33 @@ to 12 hours marked `stale` with the time NRCS actually answered (so the app
 reads STALE after 3 hours), and every NRCS failure is logged with the request,
 how long it took and why. A station whose name has never been confirmed gets
 no reading at all.
+
+Later that day NRCS went down for longer than one instance's memory could
+bridge (10 to 30 second answers and 504s from 20:05 UTC), so the proxy now
+falls back, station by station, to the readings the history job stores in
+Neon (`snow_observations_latest`):
+
+- **Live**: NRCS answered for that station. The panel says MEASURED.
+- **Saved**: NRCS failed, timed out or sent nothing for that station, and
+  POW NOW has a reading from the last three days, from this instance's
+  memory or from Neon, whichever was observed later. The panel says SAVED in
+  a neutral chip and names the day the station measured it ("Saved station
+  reading for Dec 4; NRCS isn't answering right now."). Its feed row reads
+  STALE with the time NRCS gave it out. The Snow screen's last-24-hours list
+  uses the weather model for that mountain instead, and a no-snow call says
+  it rests on a saved reading.
+- **Unavailable**: nothing in the last three days. The panel shows the
+  model's depth, labelled MODELED, or nothing. Never zero.
+
+One silent station never blanks the others. After a failed data request the
+proxy leaves NRCS alone for 3 minutes and serves saved readings at once
+rather than make every rider wait out the 10-second timer; the first request
+after that asks NRCS again. Saved answers are never CDN-cached and the
+browser reuses one for only 2 minutes, so a page picks up NRCS's own reading
+within a few minutes of it coming back. The history job reads NRCS directly
+and is unaffected. `/api/health` (with the ops token) counts readings served
+from storage (`snotel.storedReadings`) and shows when NRCS is next tried
+(`snotel.breakerOpenUntil`).
 
 ### Mountain operations: a three-tier strategy
 
@@ -515,7 +542,7 @@ server/
                 live check and budget; cache, dedup, rate limit, origin
                 allowlist. Pure helpers are unit-tested from src/server/.
   weather.mjs   The shared Open-Meteo copy per forecast point (Neon weather_cache)
-  snotel.mjs    NRCS SNOTEL: batch readings, day-long station metadata, last-good fallback
+  snotel.mjs    NRCS SNOTEL: batch readings, day-long station metadata, per-station stored fallback
   routesStore.mjs  The Google budget and breaker, in Neon
   history.mjs   The historical record: forecast, observation and recommendation jobs
   internalFetch.mjs  Lets the history job run the app's engine against this router in-process

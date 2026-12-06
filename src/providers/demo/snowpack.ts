@@ -46,6 +46,7 @@ export class DemoSnowpackProvider implements SnowpackProvider {
         depthChange24hIn: Math.round(overnight * 0.85 * 10) / 10,
         newSnow5dIn: Math.round((recent * 0.7 + overnight * 0.85) * 10) / 10,
         observedOn: context.today,
+        stale: false,
         sourceUrl: snotelReportUrl(station.triplet),
       },
       {

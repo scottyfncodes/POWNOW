@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { testInputs, testOperations, testWeather } from '@/test/fixtures';
+import { testInputs, testOperations, testSnowpack, testWeather } from '@/test/fixtures';
 import { classifyOperationalState } from './operationalState';
 
 /**
@@ -94,6 +94,22 @@ describe('classifyOperationalState', () => {
       }),
     );
     expect(result.state).toBe('NO_SNOW');
+  });
+
+  it('says when a no-snow call rests on a saved station reading, and which day it was measured', () => {
+    const result = classifyOperationalState(
+      testInputs({
+        date: '2026-01-17',
+        usingDemoData: false,
+        operations: 'unavailable',
+        weather: 'unavailable',
+        snowpack: testSnowpack({ snowDepthIn: 2, newSnow5dIn: 0, stale: true, observedOn: '2026-01-16' }),
+      }),
+    );
+    expect(result).toEqual({
+      state: 'NO_SNOW',
+      reason: "The nearest snow station's last saved reading (Jan 16) shows next to no depth, and little has fallen recently.",
+    });
   });
 
   it('reports UNKNOWN rather than guessing when the feed is down and nothing else points anywhere', () => {

@@ -24,6 +24,18 @@
  * Station names are still never guessed: a station whose metadata has never
  * been fetched gets no reading at all, so the client's name check cannot be
  * skipped by a metadata outage.
+ *
+ * NRCS has also been down for a quarter hour and more at a time (10 to 30 s
+ * answers and 504s, 2026-12-05 from 20:05 UTC), longer than one instance's
+ * memory can bridge on a cold start. So every station NRCS does not answer
+ * for is filled, one by one, from the newest reading available: this
+ * instance's last good copy, or the observations the history job stores in
+ * Neon (`snow_observations_latest`, `createNeonSnotelFallback`), whichever was
+ * observed later. Such a reading is marked `stale` and keeps the time NRCS
+ * originally gave it out, so it is never shown as current. After a failed data
+ * request NRCS is left alone for BREAKER_MS (riders get the stored reading at
+ * once instead of each waiting out the timeout); the first request after that
+ * asks NRCS again, so recovery needs nothing but NRCS answering.
  */
 
 export const SNOTEL_ENDPOINT = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1';
@@ -36,6 +48,8 @@ export const META_TTL_MS = 24 * 60 * 60 * 1000;
 export const META_STALE_LIMIT_MS = 7 * 24 * 60 * 60 * 1000;
 /** SNOTEL publishes daily values; a copy this old is still the latest day, labelled with its real fetch time. */
 export const LAST_GOOD_LIMIT_MS = 12 * 60 * 60 * 1000;
+/** After a failed data request, NRCS is not asked again for this long; stored readings are served meanwhile. */
+export const BREAKER_MS = 3 * 60 * 1000;
 
 const DAY_MS = 86_400_000;
 
@@ -74,12 +88,24 @@ export function createSnotelService({
   baseUrl = SNOTEL_ENDPOINT,
   log = console,
   now = () => Date.now(),
+  fallback = null,
 } = {}) {
   /** triplet -> { station, fetchedAt } */
   const metadata = new Map();
-  /** batch key -> { readings: Object<triplet, reading|null>, fetchedAt } */
+  /** triplet -> { reading, fetchedAt }: the last reading NRCS itself gave for each station. */
   const lastGood = new Map();
-  const stats = { dataRequests: 0, metaRequests: 0, failures: 0, servedStale: 0, lastFailure: null };
+  /** NRCS is not asked for data before this time (ms); 0 when it answered last time. */
+  let breakerUntil = 0;
+  const stats = {
+    dataRequests: 0,
+    metaRequests: 0,
+    failures: 0,
+    servedStale: 0,
+    skippedWhileDown: 0,
+    storedReadings: 0,
+    breakerOpenUntil: null,
+    lastFailure: null,
+  };
 
   async function getJson(request, url, timeoutMs) {
     const started = now();
@@ -187,37 +213,137 @@ export function createSnotelService({
     return out;
   }
 
-  /**
-   * What `/api/snotel` serves: a reading (or null) per triplet, plus whether
-   * the answer is a last-good copy. Throws when AWDB fails and there is no
-   * copy younger than LAST_GOOD_LIMIT_MS.
-   */
-  async function readings(triplets, days) {
-    const key = `${[...triplets].sort().join(',')}:${days}`;
-    const nowMs = now();
+  /** Stored readings (and stored station identities) from the fallback; never throws. */
+  async function fromFallback(method, triplets, ...args) {
+    if (!fallback || triplets.length === 0) return {};
     try {
-      const [values, stations] = await Promise.all([
-        daily(triplets, { beginDate: isoDateDaysAgo(days, nowMs), endDate: isoDateDaysAgo(-1, nowMs) }),
-        stationsFor(triplets),
-      ]);
-      const fetchedAt = now();
-      const out = {};
-      for (const triplet of triplets) {
-        out[triplet] = readingFrom(triplet, values[triplet], stations.get(triplet), fetchedAt);
-      }
-      lastGood.set(key, { readings: out, fetchedAt });
-      return { readings: out, stale: false };
+      return (await fallback[method](triplets, ...args)) ?? {};
     } catch (error) {
-      const copy = lastGood.get(key);
-      if (copy && now() - copy.fetchedAt <= LAST_GOOD_LIMIT_MS) {
-        stats.servedStale += 1;
-        return { readings: copy.readings, stale: true };
-      }
-      throw error;
+      log.warn(`[snotel] stored ${method} unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      return {};
     }
   }
 
+  /**
+   * What `/api/snotel` serves: a reading (or null) per triplet, each marked `stale: true` when it is not
+   * NRCS's answer to this request, plus `stale` when any is. Throws only when NRCS failed and no station
+   * has anything to fall back on.
+   */
+  async function readings(triplets, days) {
+    const nowMs = now();
+    const live = {};
+    let failure = null;
+    if (nowMs < breakerUntil) {
+      stats.skippedWhileDown += 1;
+      failure = new SnotelUpstreamError('data', 'unavailable', 'not answering; retrying after a short pause');
+    } else {
+      try {
+        const [values, stations] = await Promise.all([
+          daily(triplets, { beginDate: isoDateDaysAgo(days, nowMs), endDate: isoDateDaysAgo(-1, nowMs) }),
+          stationsFor(triplets),
+        ]);
+        breakerUntil = 0;
+        stats.breakerOpenUntil = null;
+        // A station NRCS answered for but whose name this instance has never confirmed: the identity NRCS
+        // gave the history job, stored in Neon, is just as much NRCS's own.
+        const unnamed = triplets.filter((triplet) => !stations.get(triplet) && values[triplet]?.length);
+        const storedStations = await fromFallback('stations', unnamed);
+        const fetchedAt = now();
+        for (const triplet of triplets) {
+          const reading = readingFrom(triplet, values[triplet], stations.get(triplet) ?? storedStations[triplet], fetchedAt);
+          if (reading) {
+            live[triplet] = { ...reading, stale: false };
+            lastGood.set(triplet, { reading: live[triplet], fetchedAt });
+          }
+        }
+      } catch (error) {
+        failure = error;
+        if (error?.request === 'data') {
+          breakerUntil = now() + BREAKER_MS;
+          stats.breakerOpenUntil = new Date(breakerUntil).toISOString();
+        }
+      }
+    }
+
+    const missing = triplets.filter((triplet) => !live[triplet]);
+    const stored = await fromFallback('readings', missing, days);
+    const out = {};
+    for (const triplet of triplets) {
+      if (live[triplet]) {
+        out[triplet] = live[triplet];
+        continue;
+      }
+      const remembered = lastGood.get(triplet);
+      const memory = remembered && now() - remembered.fetchedAt <= LAST_GOOD_LIMIT_MS ? remembered.reading : null;
+      const best = newerReading(memory, stored[triplet] ?? null);
+      if (best && best === stored[triplet]) stats.storedReadings += 1;
+      out[triplet] = best ? { ...best, stale: true } : null;
+    }
+    const stale = triplets.some((triplet) => out[triplet]?.stale);
+    if (failure && triplets.every((triplet) => !out[triplet])) throw failure;
+    if (stale) stats.servedStale += 1;
+    return { readings: out, stale };
+  }
+
   return { readings, daily, stationsFor, stats };
+}
+
+/** Of two readings for one station, the one observed later (then the one NRCS gave out later); either may be null. */
+export function newerReading(a, b) {
+  if (!a || !b) return a ?? b ?? null;
+  const lastDate = (reading) => reading.series[reading.series.length - 1]?.date ?? '';
+  if (lastDate(a) !== lastDate(b)) return lastDate(a) > lastDate(b) ? a : b;
+  return Date.parse(a.sourceTimestamp) >= Date.parse(b.sourceTimestamp) ? a : b;
+}
+
+/**
+ * The fallback over Neon: the newest published SNOTEL values the history job stored
+ * (server/history.mjs), as proxy readings. `sourceTimestamp` is when NRCS gave the job its newest value,
+ * so a stored reading carries its real age. A value stored as null stays null.
+ */
+export function createNeonSnotelFallback(sql) {
+  async function stations(triplets) {
+    const rows = await sql.query(
+      'SELECT triplet, name, elevation_ft, latitude, longitude FROM snotel_stations WHERE triplet = ANY($1::text[])',
+      [triplets],
+    );
+    return Object.fromEntries(
+      rows.map((row) => [
+        row.triplet,
+        { stationTriplet: row.triplet, name: row.name, elevation: row.elevation_ft, latitude: row.latitude, longitude: row.longitude },
+      ]),
+    );
+  }
+  return {
+    stations,
+    async readings(triplets, days) {
+      const [rows, known] = await Promise.all([
+        sql.query(
+          `SELECT station_triplet, element, obs_date::text AS date, value, fetched_at
+           FROM snow_observations_latest
+           WHERE station_triplet = ANY($1::text[]) AND element IN ('SNWD', 'WTEQ') AND obs_date >= $2::date`,
+          [triplets, isoDateDaysAgo(days)],
+        ),
+        stations(triplets),
+      ]);
+      const out = {};
+      for (const triplet of triplets) {
+        const mine = rows.filter((row) => row.station_triplet === triplet);
+        if (mine.length === 0) continue;
+        const values = mine.map((row) => ({
+          elementCode: row.element,
+          date: row.date,
+          value: typeof row.value === 'number' ? row.value : row.value === null ? null : Number(row.value),
+          qcFlag: null,
+          qaFlag: null,
+        }));
+        const answeredAt = Math.max(...mine.map((row) => new Date(row.fetched_at).getTime()));
+        const reading = readingFrom(triplet, values, known[triplet], answeredAt);
+        if (reading) out[triplet] = reading;
+      }
+      return out;
+    },
+  };
 }
 
 /**
