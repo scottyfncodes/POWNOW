@@ -342,12 +342,16 @@ Neon (`snow_observations_latest`):
 
 One silent station never blanks the others. After a failed data request the
 proxy leaves NRCS alone for 3 minutes and serves saved readings at once
-rather than make every rider wait out the 10-second timer; the first request
-after that asks NRCS again. Saved answers are never CDN-cached and the
+rather than make every rider wait out the 10-second timer. After that, one
+request at a time asks NRCS again but waits at most 3 seconds (a healthy
+NRCS answers in 1 to 4); an answer that comes later is kept for the next
+rider. The first production outage after this shipped showed why: with the
+full timer, each rider after a quiet spell waited about 11 seconds. Saved answers are never CDN-cached and the
 browser reuses one for only 2 minutes, so a page picks up NRCS's own reading
 within a few minutes of it coming back. The history job reads NRCS directly
 and is unaffected. `/api/health` (with the ops token) counts readings served
-from storage (`snotel.storedReadings`) and shows when NRCS is next tried
+from storage (`snotel.storedReadings`), retries it stopped waiting for
+(`snotel.retriesOutwaited`) and when NRCS is next tried
 (`snotel.breakerOpenUntil`).
 
 ### Mountain operations: a three-tier strategy

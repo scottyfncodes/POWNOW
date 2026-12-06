@@ -6,6 +6,7 @@ export const META_TTL_MS: number;
 export const META_STALE_LIMIT_MS: number;
 export const LAST_GOOD_LIMIT_MS: number;
 export const BREAKER_MS: number;
+export const RETRY_WAIT_MS: number;
 export function isTriplet(value: unknown): value is string;
 export function isoDateDaysAgo(days: number, nowMs?: number): string;
 export class SnotelUpstreamError extends Error {
@@ -55,6 +56,7 @@ export interface SnotelService {
     failures: number;
     servedStale: number;
     skippedWhileDown: number;
+    retriesOutwaited: number;
     storedReadings: number;
     breakerOpenUntil: string | null;
     lastFailure: { at: string; request: string; kind: string; elapsedMs: number } | null;

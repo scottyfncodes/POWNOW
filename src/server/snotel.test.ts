@@ -4,6 +4,7 @@ import {
   createNeonSnotelFallback,
   createSnotelService,
   DATA_TIMEOUT_MS,
+  RETRY_WAIT_MS,
   LAST_GOOD_LIMIT_MS,
   META_STALE_LIMIT_MS,
   META_TTL_MS,
@@ -33,13 +34,16 @@ const depthSeries = (triplet: string, depths: (number | null)[]) => ({
   ],
 });
 
-type Behaviour = 'ok' | 'hang' | 'error';
+type Behaviour = 'ok' | 'hang' | 'error' | 'slow';
 
 /** A fake AWDB whose data and metadata requests can each answer, hang until aborted, or fail. */
 function fakeAwdb() {
   const state = { data: 'ok' as Behaviour, meta: 'ok' as Behaviour, calls: [] as string[], silent: [] as string[] };
   const answer = (behaviour: Behaviour, body: unknown, signal: AbortSignal) => {
     if (behaviour === 'error') return Promise.resolve(new Response('{}', { status: 503 }));
+    // Answers, but only after 5 s: inside the data timeout, past the wait a rider is given during an outage.
+    if (behaviour === 'slow')
+      return new Promise<Response>((resolve) => setTimeout(() => resolve(new Response(JSON.stringify(body), { status: 200 })), 5_000));
     if (behaviour === 'hang')
       return new Promise<Response>((_, reject) =>
         signal.addEventListener('abort', () => reject(new DOMException('This operation was aborted', 'AbortError'))),
@@ -288,6 +292,74 @@ describe('SNOTEL service: stored readings when NRCS fails (Neon fallback)', () =
     expect(stale).toBe(false);
     expect(readings['1:CO:SNTL']).toMatchObject({ stale: false, series: [{ snowDepthIn: 40 }, { snowDepthIn: 41 }] });
     expect(service.stats.breakerOpenUntil).toBeNull();
+  });
+
+  it('in a long outage, the rider who retries NRCS waits seconds, not the full timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const { awdb, clock, service } = setup(fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', 38) }));
+      awdb.state.data = 'error';
+      await service.readings(['1:CO:SNTL'], 8); // NRCS is known to be down
+      awdb.state.data = 'hang';
+      clock.now += BREAKER_MS + 1;
+
+      let settled = false;
+      const rider = service.readings(['1:CO:SNTL'], 8).then((answer) => {
+        settled = true;
+        return answer;
+      });
+      // Anyone else meanwhile gets the stored reading at once rather than a second request to NRCS.
+      const other = await service.readings(['1:CO:SNTL'], 8);
+      expect(other.readings['1:CO:SNTL']).toMatchObject({ stale: true });
+      expect(dataCalls(awdb.state.calls)).toBe(2);
+
+      await vi.advanceTimersByTimeAsync(RETRY_WAIT_MS);
+      expect(settled).toBe(true);
+      expect((await rider).readings['1:CO:SNTL']).toMatchObject({ stale: true, series: [{ snowDepthIn: 38 }] });
+      expect(service.stats.retriesOutwaited).toBe(1);
+      // The abandoned request runs to its own timeout and closes NRCS off again.
+      await vi.advanceTimersByTimeAsync(DATA_TIMEOUT_MS);
+      expect(service.stats.breakerOpenUntil).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a slow recovery still reaches riders: an answer that comes after the wait is used next time', async () => {
+    vi.useFakeTimers();
+    try {
+      const { awdb, clock, service } = setup(fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', 38) }));
+      awdb.state.data = 'error';
+      await service.readings(['1:CO:SNTL'], 8);
+      awdb.state.data = 'slow';
+      clock.now += BREAKER_MS + 1;
+
+      const rider = service.readings(['1:CO:SNTL'], 8);
+      await vi.advanceTimersByTimeAsync(RETRY_WAIT_MS);
+      expect((await rider).stale).toBe(true);
+      await vi.advanceTimersByTimeAsync(5_000); // NRCS's answer lands
+
+      awdb.state.data = 'ok';
+      const next = await service.readings(['1:CO:SNTL'], 8);
+      expect(next.stale).toBe(false);
+      expect(next.readings['1:CO:SNTL']).toMatchObject({ stale: false, series: [{ snowDepthIn: 40 }, { snowDepthIn: 41 }] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a healthy NRCS is never cut short: the shorter wait applies only once it has failed', async () => {
+    vi.useFakeTimers();
+    try {
+      const { awdb, service } = setup(fakeFallback({ '1:CO:SNTL': storedReading('1:CO:SNTL', 38) }));
+      awdb.state.data = 'slow';
+      const pending = service.readings(['1:CO:SNTL'], 8);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect((await pending).stale).toBe(false);
+      expect(service.stats.retriesOutwaited).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('the history job still reads NRCS directly while riders are on stored readings', async () => {
