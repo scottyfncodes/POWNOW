@@ -346,13 +346,19 @@ rather than make every rider wait out the 10-second timer. After that, one
 request at a time asks NRCS again but waits at most 3 seconds (a healthy
 NRCS answers in 1 to 4); an answer that comes later is kept for the next
 rider. The first production outage after this shipped showed why: with the
-full timer, each rider after a quiet spell waited about 11 seconds. Saved answers are never CDN-cached and the
-browser reuses one for only 2 minutes, so a page picks up NRCS's own reading
-within a few minutes of it coming back. The history job reads NRCS directly
+full timer, each rider after a quiet spell waited about 11 seconds. Saved
+answers are never CDN-cached and the browser reuses one for only 2 minutes,
+so a page picks up NRCS's own reading within a few minutes of it coming back. The history job reads NRCS directly
 and is unaffected. `/api/health` (with the ops token) counts readings served
 from storage (`snotel.storedReadings`), retries it stopped waiting for
 (`snotel.retriesOutwaited`) and when NRCS is next tried
 (`snotel.breakerOpenUntil`).
+
+All of this was seen working in production through three NRCS outages on
+2026-12-05 and 12-06: saved readings during each, automatic recovery after,
+and every scheduled history job running on its own schedule. The record,
+and when to look at it again, is in
+[docs/historical-record.md](docs/historical-record.md#verified-in-production-2026-12-05-to-2026-12-06).
 
 ### Mountain operations: a three-tier strategy
 

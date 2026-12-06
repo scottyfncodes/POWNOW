@@ -219,6 +219,73 @@ marked stale and dated by when NRCS gave the job those values
 (`createNeonSnotelFallback` in `server/snotel.mjs`). It only reads. Nothing
 else in the record feeds the app.
 
+## Verified in production, 2026-12-05 to 2026-12-06
+
+What was observed while the record and the stored-reading fallback went
+live (PRs #62, #63, #64). The investigation is closed; see "When to reopen"
+below.
+
+**NRCS outages seen**
+
+| When (UTC) | What NRCS did |
+|---|---|
+| Dec 5, about 08:52 | No answer within 6 s for at least half a minute (production answered 502 before the fixes) |
+| Dec 5 20:05 to Dec 6, after 03:42 | 10 to 30 s answers and 504s, then no answer within 30 s |
+| Dec 6, about 11:35 | Data and metadata requests timed out |
+| Dec 6, by 14:48 | Answering again, 0.6 s |
+
+No nightly pattern: the outages fell at different times of day. A planned
+overnight probe of the 08:52 window was not run and will not be; with the
+fallback in place, the cause no longer decides whether riders see snowpack.
+
+**Fallback**
+
+- A preview with NRCS pointed at an unroutable address: the first request on
+  a cold instance waited out the 10 s timeout, then served 33 of 33 stations
+  from Neon, each `stale`; the next request did not call NRCS. Lake
+  Eldora's Dec 2 depth, stored as missing, was served as `null`.
+- Production, Dec 6 01:35, mid-outage: 33 of 33 stations, `stale`, observed
+  through Dec 4, in about 0.35 s. The same request had answered 502 after
+  10.5 s before #63.
+- Watched every 5 minutes from 01:35 to 03:34: every answer correct, but each
+  took about 10.8 s, because each was the first request after the 3-minute
+  pause and waited out the full timer. #64 caps that wait at 3 s once NRCS
+  is known to be down: measured at 4.1 s, with other requests at 0.4 to 0.6 s.
+- The 11:35 recommendations run, during the third outage: 72 snapshots, no
+  failures. All 652 contenders with a station kept their depth, recorded with
+  the Snowpack feed `stale` and fetched Dec 5 19:17, never as current. The
+  other 288 are mountains with no station (`unavailable`).
+
+**Recovery**: by 14:48, with no redeploy or intervention, production served
+33 of 33 stations live, observed through Dec 5.
+
+**Scheduled runs** (`history_runs` 1 to 16): runs 1 to 6 were manual
+first runs. From run 7 on, every job ran on its own schedule:
+
+| Job | Runs | Result |
+|---|---|---|
+| `forecasts-near` | 8, 9, 10, 12, 13, 15 | ok, 68 snapshots each |
+| `forecasts-far` | 11 (Dec 6 05:55, first scheduled) | ok, 68 |
+| `recommendations` | 14 (Dec 6 11:35) | ok, 72, during an outage |
+| `observations` | 7 (Dec 5 21:20) | failed: all 3 batches timed out, recorded as such |
+| `observations` | 16 (Dec 6 15:20) | ok: 131 new values, 791 already held, no failed batches |
+
+After run 16, Dec 3, 4 and 5 each have all 33 stations. Dec 5 has 131 of
+132 values: one NRCS did not publish, so it is absent, not zero. Because
+every run re-reads the last 7 days, the failed run 7 left no gap.
+
+## When to reopen
+
+Leave collection to accumulate. Look again only if:
+
+- the fallback fails: `/api/snotel` answers 502 or an empty reading while
+  `snow_observations_latest` holds a reading from the last three days;
+- collection develops a persistent gap: `observations` fails for more than
+  7 days running (the re-read window), or any job stops appearing in
+  `history_runs`;
+- NRCS outages materially degrade riders' experience: saved readings on most
+  days, or waits well beyond the 3 s retry.
+
 ## Known limits
 
 - Liftie answers cloud servers with a Cloudflare challenge, so the seven

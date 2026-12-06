@@ -202,7 +202,9 @@ terms first.
 - Reliability: AWDB normally answers a 33-station batch in 1 to 3 seconds
   (probed from outside Vercel, 2026-12-05). It has also failed to answer
   within 6 seconds for at least half a minute (production, 2026-12-05 08:52
-  UTC), and was down for longer from 20:05 UTC the same day.
+  UTC), was down from 20:05 UTC that day until after 03:42 UTC the next, and
+  timed out again around 11:35 UTC on 2026-12-06 (details in
+  historical-record.md).
   `server/snotel.mjs` gives the data request 10 seconds, keeps station
   metadata for a day, logs each failure, and fills each station NRCS does not
   answer for with its newest saved reading (this instance's memory or the
