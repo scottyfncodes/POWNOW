@@ -296,6 +296,55 @@ describe('when Google refuses, and when the day turns over', () => {
     expect(resumed.status).toBe(200);
   });
 
+  it('a standing refusal is probed with one call a day, and each refusal logs everything Google said', async () => {
+    at(AT_0530);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const server = await coldInstance();
+    // What a valid key whose caller lacks permission gets: no reason Google enumerates, but details that say whose.
+    const denied = {
+      status: 403,
+      payload: {
+        error: {
+          code: 403,
+          status: 'PERMISSION_DENIED',
+          message: 'The caller does not have permission',
+          details: [
+            { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', domain: 'googleapis.com', metadata: { service: 'routes.googleapis.com', consumer: 'projects/123' } },
+            { '@type': 'type.googleapis.com/google.rpc.Help', links: [{ url: 'https://console.cloud.google.com/apis/credentials' }] },
+          ],
+        },
+      },
+    };
+    let refusing = true;
+    const google = stubGoogle((_, n) => (refusing ? denied : route(5400 + n)));
+    const check = { routes: DESTINATIONS.slice(0, 3).map((destination) => ({ origin: DENVER, destination, timeZone: 'America/Denver' })) };
+
+    const first = await call(server, 'POST', '/api/live-check', check, { 'x-forwarded-for': '203.0.113.1' });
+    expect(first.status).toBe(502);
+    expect(first.json.upstream).toMatchObject({ kind: 'permission_denied', status: 403, googleStatus: 'PERMISSION_DENIED', reason: null });
+    // Google's details stay in the server log: never in what a rider receives.
+    expect(JSON.stringify(first.json)).not.toContain('projects/123');
+    const logged = () => warn.mock.calls.map((args) => String(args[0]));
+    expect(logged().some((line) => line.includes('live-check failed') && line.includes('routes.googleapis.com') && line.includes('projects/123'))).toBe(true);
+
+    // The next Pacific day: the breaker is over, and one call, not three, asks whether it is fixed.
+    vi.setSystemTime(Date.parse('2026-12-05T15:00:00Z'));
+    const sent = google.calls;
+    const probe = await call(server, 'POST', '/api/live-check', check, { 'x-forwarded-for': '203.0.113.2' });
+    expect(probe.status).toBe(502);
+    expect(google.calls).toBe(sent + 1);
+    // A failed probe used to be silent; it now logs what Google said.
+    expect(logged().some((line) => line.includes('recovery probe failed') && line.includes('consumer'))).toBe(true);
+
+    // Fixed in Google Cloud: the next day's probe gets a route, and the same check is answered in full.
+    refusing = false;
+    vi.setSystemTime(Date.parse('2026-12-06T15:00:00Z'));
+    const fixed = await call(server, 'POST', '/api/live-check', check, { 'x-forwarded-for': '203.0.113.3' });
+    expect(fixed.status).toBe(200);
+    expect(fixed.json.drives.every(Boolean)).toBe(true);
+  });
+
   it('starts a fresh budget at midnight Pacific, not at midnight in Denver', async () => {
     const server = await coldInstance({ ROUTES_DAILY_BUDGET: '40', ROUTES_PLAN_BUDGET: '0' });
     const google = stubGoogle();

@@ -130,6 +130,27 @@ describe('classifyRoutesFailure: says which thing is wrong with Google Routes', 
     expect(classifyRoutesFailure(503, null).kind).toBe('upstream_error');
   });
 
+  it('keeps every detail Google sent, for the server log: type, ErrorInfo metadata, Help links', () => {
+    const failure = classifyRoutesFailure(403, {
+      error: {
+        code: 403,
+        status: 'PERMISSION_DENIED',
+        message: 'The caller does not have permission',
+        details: [
+          { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', domain: 'googleapis.com', metadata: { service: 'routes.googleapis.com' } },
+          { '@type': 'type.googleapis.com/google.rpc.Help', links: [{ description: 'x', url: 'https://console.cloud.google.com/' }] },
+        ],
+      },
+    });
+    expect(failure.kind).toBe('permission_denied');
+    expect(failure.details).toEqual([
+      { type: 'google.rpc.ErrorInfo', domain: 'googleapis.com', metadata: { service: 'routes.googleapis.com' } },
+      { type: 'google.rpc.Help', links: ['https://console.cloud.google.com/'] },
+    ]);
+    expect(publicRoutesFailure(failure).upstream).not.toHaveProperty('details');
+    expect(classifyRoutesFailure(403, googleError(403, 'PERMISSION_DENIED', null, 'Denied')).details).toBeUndefined();
+  });
+
   it('calls a 200 with no route what it is, rather than an error of ours', () => {
     expect(classifyRoutesFailure(200, {}).kind).toBe('no_route');
     expect(classifyRoutesFailure(200, { routes: [] }).kind).toBe('no_route');
