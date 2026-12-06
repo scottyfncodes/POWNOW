@@ -326,13 +326,36 @@ const ROUTES_FAILURE_TEXT = {
 
 const enumLike = (value) => (typeof value === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(value) ? value : null);
 
-/** A Routes response that is not a usable route, as `{ kind, upstreamStatus, googleStatus, reason, message }`. */
+/**
+ * Everything else Google put in `error.details`, for the server log only: each detail's type, an
+ * ErrorInfo's domain and metadata (which names the service and the consumer project), Help links and
+ * localized messages. A bare PERMISSION_DENIED says nothing on its own; these say whose permission.
+ */
+export function routesErrorDetails(details) {
+  if (!Array.isArray(details) || details.length === 0) return null;
+  const text = (value) => (typeof value === 'string' ? value.slice(0, 200) : undefined);
+  return details.slice(0, 8).map((detail) => {
+    const type = text(detail?.['@type'])?.split('/').pop() ?? 'unknown';
+    const out = { type };
+    if (detail?.reason !== undefined) out.reason = text(detail.reason);
+    if (detail?.domain !== undefined) out.domain = text(detail.domain);
+    if (detail?.metadata && typeof detail.metadata === 'object') {
+      out.metadata = Object.fromEntries(Object.entries(detail.metadata).slice(0, 12).map(([key, value]) => [text(key), text(String(value))]));
+    }
+    if (Array.isArray(detail?.links)) out.links = detail.links.slice(0, 4).map((link) => text(link?.url)).filter(Boolean);
+    if (detail?.message !== undefined) out.message = text(detail.message);
+    return out;
+  });
+}
+
+/** A Routes response that is not a usable route, as `{ kind, upstreamStatus, googleStatus, reason, message, details }`. */
 export function classifyRoutesFailure(upstreamStatus, body) {
   const error = body && typeof body === 'object' ? body.error : null;
   const googleStatus = enumLike(error?.status);
   const details = Array.isArray(error?.details) ? error.details : [];
   const reason = enumLike(details.find((detail) => enumLike(detail?.reason))?.reason);
   const message = typeof error?.message === 'string' ? error.message : null;
+  const fullDetails = routesErrorDetails(details);
 
   let kind = reason ? ROUTES_REASON_KINDS[reason] : undefined;
   if (!kind) {
@@ -344,7 +367,7 @@ export function classifyRoutesFailure(upstreamStatus, body) {
     else if (upstreamStatus >= 200 && upstreamStatus < 300) kind = 'no_route';
     else kind = 'unreadable';
   }
-  return { kind, upstreamStatus, googleStatus, reason, message };
+  return { kind, upstreamStatus, googleStatus, reason, message, ...(fullDetails ? { details: fullDetails } : {}) };
 }
 
 /** What a client may be told about a Routes failure: codes and a fixed sentence, never Google's own text. */
@@ -371,11 +394,11 @@ export function publicRoutesFailure(failure) {
 }
 
 /** Google's message for the server log, with anything shaped like a credential removed. */
-export function redactForLog(text, secrets = []) {
+export function redactForLog(text, secrets = [], limit = 400) {
   if (typeof text !== 'string') return null;
   let out = text;
   for (const secret of secrets) if (secret) out = out.split(secret).join('[redacted]');
-  return out.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[redacted]').replace(/([?&]key=)[^&\s]+/gi, '$1[redacted]').slice(0, 400);
+  return out.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[redacted]').replace(/([?&]key=)[^&\s]+/gi, '$1[redacted]').slice(0, limit);
 }
 
 /** Thrown when no sampled departure produced a route; carries the commonest reason why. */
@@ -411,6 +434,8 @@ function logRoutesFailure(where, failure, sampled) {
         reason: failure.reason ?? null,
         sampled,
         message: redactForLog(failure.message, [API_KEY]),
+        // Google's own details, as sent (server log only): `null` means Google sent none.
+        details: failure.details ? redactForLog(JSON.stringify(failure.details), [API_KEY], 2000) : null,
       }),
   );
 }
@@ -802,6 +827,7 @@ export async function buyGroups(pool, groups, { deadline = Date.now() + ROUTES.d
     console.warn(`[google-routes] recovery probe: one call after ${probation.failure.kind}`);
     const first = await sendCalls(items.slice(0, 1), pool, deadline);
     if (!first.results[0].sample) {
+      logRoutesFailure('recovery probe', first.results[0].failure, 1);
       await routesStore.settle(day, pool, { unsent: items.length - 1 + first.unsent, refund: first.refunded }).catch((error) => warnStore('budget settle', error));
       return none(first.results[0].failure);
     }
