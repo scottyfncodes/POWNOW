@@ -92,7 +92,7 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
           </p>
 
           {heading ? (
-            <h1 id="home-pick" className="home-pick" style={{ '--chars': longestWord } as CSSProperties}>
+            <h1 id="home-pick" className="home-pick" style={{ '--chars': longestWord, '--lines': heading.split(/\s+/).length } as CSSProperties}>
               {heading}
             </h1>
           ) : (
@@ -114,95 +114,96 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
               />
             )
           ) : best ? (
-            <>
-              <Pick plan={best} />
-              {liveCheck && state.status === 'ready' && (
-                <LiveTrafficCheck key={state.data.generatedAt} recommendation={state.data} apiBaseUrl={environment.trafficApiBaseUrl} />
-              )}
-            </>
-          ) : (
-            <>
-              {loading && (
-                <>
-                  <div className="home-call">
-                    <p className="home-verdict">
-                      <span className="home-skel home-skel-verdict" />
-                    </p>
-                  </div>
-                  <ul className="home-reasons" aria-hidden="true">
-                    {['Snow', 'Lifts', 'Drive'].map((key) => (
-                      <li key={key}>
-                        <span className="home-reason-key">{key}</span>
-                        <span className="home-skel home-skel-reason" />
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="visually-hidden" role="status">
-                    Checking the mountain, the snow and the roads
-                  </p>
-                </>
-              )}
-            </>
-          )}
-
-          {state.status === 'error' && (
-            <p className="home-error" role="alert">
-              {state.message}{' '}
-              <button type="button" className="home-error-retry" onClick={state.reload}>
-                Try again
-              </button>
-            </p>
-          )}
-        </section>
-
-        <div className="home-actions">
-          {weatherOut ? (
-            <button type="button" className="home-cta" onClick={state.reload} aria-label="Ask for the weather forecast again">
-              <span>TRY AGAIN</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="home-cta"
-              disabled={!best}
-              onClick={() => (noneOpen ? onBrowse() : best && onOpenMountain(best.mountain.id))}
-              aria-label={
-                noneOpen
-                  ? 'See every mountain, its lift report and when it opens'
-                  : best
-                    ? `See why ${best.mountain.shortName}: the full day plan`
-                    : 'See why (waiting on the call)'
-              }
-            >
-              <span>{noneOpen ? 'SEE OPENING DAYS' : 'SEE WHY'}</span>
-              <span className="home-cta-go" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22">
-                  <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-            </button>
-          )}
-
-          {usingDemoData ? (
-            <p className="home-note">
-              <strong>DEMO DATA:</strong> No live weather, traffic or lift feeds are connected. Every number in
-              the app is simulated, and labelled as such.
-            </p>
-          ) : remoteProxy ? (
-            <p className="home-note">
-              First traffic check in a while? It can take up to 15 seconds to wake up. That's normal, not a
-              bug. Give it a moment or check again if it says unavailable.
-            </p>
+            <PickCall plan={best} />
           ) : null}
-        </div>
-      </div>
 
+          {/* The button sticks within this box, so it can cover the reasons but never the verdict or a warning above it. */}
+          <div className="home-rest">
+            {best && !noneOpen && (
+              <>
+                <PickReasons plan={best} />
+                {liveCheck && state.status === 'ready' && (
+                  <LiveTrafficCheck key={state.data.generatedAt} recommendation={state.data} apiBaseUrl={environment.trafficApiBaseUrl} />
+                )}
+              </>
+            )}
+            {loading && !best && (
+              <>
+                <div className="home-call">
+                  <p className="home-verdict">
+                    <span className="home-skel home-skel-verdict" />
+                  </p>
+                </div>
+                <ul className="home-reasons" aria-hidden="true">
+                  {['Snow', 'Lifts', 'Drive'].map((key) => (
+                    <li key={key}>
+                      <span className="home-reason-key">{key}</span>
+                      <span className="home-skel home-skel-reason" />
+                    </li>
+                  ))}
+                </ul>
+                <p className="visually-hidden" role="status">
+                  Checking the mountain, the snow and the roads
+                </p>
+              </>
+            )}
+
+            {state.status === 'error' && (
+              <p className="home-error" role="alert">
+                {state.message}{' '}
+                <button type="button" className="home-error-retry" onClick={state.reload}>
+                  Try again
+                </button>
+              </p>
+            )}
+
+            {weatherOut ? (
+              <button type="button" className="home-cta" onClick={state.reload} aria-label="Ask for the weather forecast again">
+                <span>TRY AGAIN</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="home-cta"
+                disabled={!best}
+                onClick={() => (noneOpen ? onBrowse() : best && onOpenMountain(best.mountain.id))}
+                aria-label={
+                  noneOpen
+                    ? 'See every mountain, its lift report and when it opens'
+                    : best
+                      ? `See why ${best.mountain.shortName}: the full day plan`
+                      : 'See why (waiting on the call)'
+                }
+              >
+                <span>{noneOpen ? 'SEE OPENING DAYS' : 'SEE WHY'}</span>
+                <span className="home-cta-go" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22">
+                    <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              </button>
+            )}
+
+            {usingDemoData ? (
+              <p className="home-note">
+                <strong>DEMO DATA:</strong> No live weather, traffic or lift feeds are connected. Every number in
+                the app is simulated, and labelled as such.
+              </p>
+            ) : remoteProxy ? (
+              <p className="home-note">
+                First traffic check in a while? It can take up to 15 seconds to wake up. That's normal, not a
+                bug. Give it a moment or check again if it says unavailable.
+              </p>
+            ) : null}
+          </div>
+        </section>
+      </div>
     </main>
   );
 }
 
-/** The winner under its mountain: verdict, score, and the three facts a skier asks for first. */
-function Pick({ plan }: { plan: SkiDayPlan }) {
+/** The winner under its mountain: verdict, score and anything to watch out for. */
+function PickCall({ plan }: { plan: SkiDayPlan }) {
   const offSeason = plan.offSeasonMessage;
   return (
     <>
@@ -211,31 +212,37 @@ function Pick({ plan }: { plan: SkiDayPlan }) {
         {!offSeason && !plan.noCall && <ScoreDial score={plan.score.score} size="lg" label={`${plan.mountain.name} day score`} />}
       </div>
       {!offSeason && <RiskNotice risks={plan.score.risks} className="home-risks" />}
-      {offSeason ? (
-        <p className="home-offseason">{offSeason.detail}</p>
-      ) : (
-        <ul className="home-reasons" aria-label="Why">
-          <li>
-            <span className="home-reason-key">Snow</span>
-            <span className="home-reason-val">
-              {snowLine(plan)}
-              {plan.freshSnowIn != null && plan.freshSnowIn > 0 && <span className="srctag">Model</span>}
-            </span>
-          </li>
-          <li>
-            <span className="home-reason-key">Lifts</span>
-            <span className="home-reason-val">{liftsLine(plan)}</span>
-          </li>
-          <li>
-            <span className="home-reason-key">Drive</span>
-            <span className="home-reason-val numeral">
-              {driveLine(plan)}
-              {isEstimatedDrive(plan) && <EstimateTag />}
-            </span>
-          </li>
-        </ul>
-      )}
-      {!offSeason && usesGoogleRouting(plan) && <GoogleMapsAttribution className="home-gmaps" />}
+      {offSeason && <p className="home-offseason">{offSeason.detail}</p>}
+    </>
+  );
+}
+
+/** The three facts a skier asks for first. */
+function PickReasons({ plan }: { plan: SkiDayPlan }) {
+  if (plan.offSeasonMessage) return null;
+  return (
+    <>
+      <ul className="home-reasons" aria-label="Why">
+        <li>
+          <span className="home-reason-key">Snow</span>
+          <span className="home-reason-val">
+            {snowLine(plan)}
+            {plan.freshSnowIn != null && plan.freshSnowIn > 0 && <span className="srctag">Model</span>}
+          </span>
+        </li>
+        <li>
+          <span className="home-reason-key">Lifts</span>
+          <span className="home-reason-val">{liftsLine(plan)}</span>
+        </li>
+        <li>
+          <span className="home-reason-key">Drive</span>
+          <span className="home-reason-val numeral">
+            {driveLine(plan)}
+            {isEstimatedDrive(plan) && <EstimateTag />}
+          </span>
+        </li>
+      </ul>
+      {usesGoogleRouting(plan) && <GoogleMapsAttribution className="home-gmaps" />}
     </>
   );
 }

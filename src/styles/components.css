@@ -221,13 +221,29 @@
   /* --chars is the name's longest word: a heavy capital is up to ~0.77em wide here (MONARCH),
      so the word always fits the column instead of breaking mid-word. */
   --chars: 6;
-  font-size: max(40px, min(18vw, 112px, calc(min(100vw - 2 * var(--gutter), var(--shell) - 2 * var(--gutter)) / (var(--chars) * 0.77))));
+  --lines: 1;
+  font-size: max(40px, min(18vw, 112px, var(--short-cap, 112px), calc(min(100vw - 2 * var(--gutter), var(--shell) - 2 * var(--gutter)) / (var(--chars) * 0.77))));
   font-weight: 900;
   letter-spacing: -0.055em;
   word-spacing: 0.16em;
   line-height: 0.9;
   color: var(--ink);
   overflow-wrap: break-word;
+}
+
+/* A phone with its browser bars showing, or a small laptop: a two-word name gives up some height
+   so the button clears a warning. */
+@media (max-height: 820px) {
+  .home-pick {
+    --short-cap: calc(17.6dvh / var(--lines));
+  }
+}
+
+@media (max-height: 700px) {
+  .home-window {
+    min-height: 108px;
+    flex-basis: 108px;
+  }
 }
 
 .home-pick.is-muted {
@@ -342,22 +358,18 @@
   text-underline-offset: 3px;
 }
 
-/* No box of its own, so the button can stick within the whole screen. */
-.home-actions {
-  display: contents;
+/* From the reasons down: the box the button sticks within, so it stops short of a warning. */
+.home-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-/* The way in stays under the thumb while the reasons scroll beneath it, except on a screen so short
-   that it would sit over a warning. */
-@media (min-height: 621px) {
-  .home-cta {
-    position: sticky;
-    bottom: calc(var(--nav-h) + 10px);
-    z-index: 2;
-  }
-}
-
+/* The way in stays under the thumb while the reasons scroll beneath it. */
 .home-cta {
+  position: sticky;
+  bottom: calc(var(--nav-h) + 10px);
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
