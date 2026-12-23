@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { RiderPreferences } from '@/config/weights';
 import { MOUNTAINS } from '@/data/mountains';
 import { ORIGIN_STATE_LABELS } from '@/data/origins';
@@ -14,9 +14,11 @@ import {
   snowLevel,
   snowRow,
 } from '@/engine/snowReport';
+import { outlookMoment } from '@/scene/conditions';
 import type { ProviderRegistry } from '@/providers/types';
 import type { ListSnow } from '@/ui/components/MountainList';
 import type { SnowPin } from '@/ui/components/MountainMap';
+import { MountainScene } from '@/ui/components/MountainScene';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
 import type { ClockState } from '@/ui/hooks/useClock';
 import { useAsync } from '@/ui/hooks/useRecommendation';
@@ -97,6 +99,15 @@ export function SnowScreen({ registry, snow, clock, origin, onOriginChange, pref
     return pins;
   }, [allRows, mode]);
 
+  // The mountain the answer names stands behind it. The map needs the room more than the picture does.
+  const windowRef = useRef<HTMLDivElement | null>(null);
+  const leader = view === 'list' && !loading && rows[0]?.value ? rows[0] : null;
+  const leaderHistory = leader?.outlook?.status === 'ok' ? leader.outlook.data : null;
+  const leaderMoment = useMemo(
+    () => (leader ? outlookMoment(leader.mountain, clock.today, clock.now, leaderHistory) : null),
+    [leader, leaderHistory, clock.today, clock.now],
+  );
+
   const current = MODES.find((entry) => entry.mode === mode)!;
 
   return (
@@ -118,9 +129,15 @@ export function SnowScreen({ registry, snow, clock, origin, onOriginChange, pref
             ))}
           </div>
 
-          <p className="snowscreen-lead" aria-live="polite">
-            {loading ? 'Checking the snow…' : snow.status === 'error' ? "Couldn't reach the snow forecast. Try again in a moment." : leadFor(mode, rows, scopeName)}
-          </p>
+          <div className={`snowhero${leader ? ' has-scene' : ''}`}>
+            {leader && leaderMoment && (
+              <MountainScene mountain={leader.mountain} moment={leaderMoment} windowRef={windowRef} className="snowhero-scene" />
+            )}
+            <p className="snowscreen-lead" aria-live="polite">
+              {loading ? 'Checking the snow…' : snow.status === 'error' ? "Couldn't reach the snow forecast. Try again in a moment." : leadFor(mode, rows, scopeName)}
+            </p>
+            {leader && <div ref={windowRef} className="snowhero-window" />}
+          </div>
           <p className="snowscreen-explain">{current.explain}</p>
           {registry.usingDemoData && (
             <p className="home-demo mapscreen-demo snowscreen-demo">

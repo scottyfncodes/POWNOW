@@ -1,20 +1,26 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useMemo, useRef } from 'react';
 import { resolveEnvironment } from '@/config/env';
 import { LiveTrafficCheck } from '@/ui/components/LiveTrafficCheck';
 import { type DateKey, relativeDateLabel } from '@/domain/dates';
-import type { Origin } from '@/domain/mountain';
+import { MOUNTAINS } from '@/data/mountains';
+import type { Mountain, Origin } from '@/domain/mountain';
 import type { Recommendation, SkiDayPlan } from '@/domain/plan';
 import { formatClock, formatDuration } from '@/domain/time';
 import { SNOW_STATE_LABEL } from '@/engine/snowState';
+import { planMoment, sceneMoment } from '@/scene/conditions';
+import { MountainScene } from '@/ui/components/MountainScene';
 import { RiskNotice } from '@/ui/components/RiskNotice';
 import { ScoreDial } from '@/ui/components/ScoreDial';
-import { Snowfall } from '@/ui/components/Snowfall';
 import { shortTimingLabel } from '@/ui/components/timingLabel';
 import { Wordmark } from '@/ui/components/Wordmark';
 import type { ClockState } from '@/ui/hooks/useClock';
 import type { AsyncState } from '@/ui/hooks/useRecommendation';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 import { EstimateTag, isEstimatedDrive } from '@/ui/components/DriveSource';
+
+/** Before there is a pick: a mountain shaped like none in the app, so the wait never shows a place that then changes. */
+const UNNAMED: Mountain = { ...MOUNTAINS[0]!, id: 'before-the-call' };
+const NO_FORECAST = { hourly: null, depthIn: null, freshIn: null, summitWindMph: null };
 
 export interface HomeScreenProps {
   /** The one `recommend()` call the app owns — the home reads its winner. */
@@ -57,9 +63,18 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
   const dayLabel = relativeDateLabel(date, clock.today);
   const from = origin.id === 'gps' ? 'your location' : origin.shortName;
 
+  const windowRef = useRef<HTMLDivElement | null>(null);
+  const moment = useMemo(
+    () => (best ? planMoment(best, clock.now) : sceneMoment(UNNAMED, clock.today, clock.now, NO_FORECAST)),
+    [best, clock.now, clock.today],
+  );
+  const heading = best && noneOpen ? (weatherOut ? 'NO CALL YET.' : 'NOT YET.') : best ? best.mountain.shortName : null;
+  // The name is sized to its longest word, so KEYSTONE or TELLURIDE never breaks mid-word on a phone.
+  const longestWord = heading ? Math.max(...heading.split(noneOpen ? /$/ : /\s+/).map((word) => word.length)) : undefined;
+
   return (
     <main className="home">
-      <Snowfall density={38} />
+      <MountainScene mountain={best?.mountain ?? UNNAMED} moment={moment} windowRef={windowRef} className="home-scene" />
       <div className="home-inner shell">
         <header className="home-head">
           <div className="home-brand">
@@ -76,13 +91,24 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
             {usingDemoData && <span className="chip chip-demo">DEMO DATA</span>}
           </p>
 
+          {heading ? (
+            <h1 id="home-pick" className="home-pick" style={{ '--chars': longestWord } as CSSProperties}>
+              {heading}
+            </h1>
+          ) : (
+            <h1 id="home-pick" className={`home-pick${state.status === 'error' ? ' is-muted' : ''}`}>
+              {state.status === 'error' ? 'NO CALL YET.' : <span className="home-skel home-skel-name" />}
+            </h1>
+          )}
+
+          <div ref={windowRef} className="home-window" />
+
           {best && noneOpen && state.status === 'ready' ? (
             state.data.noCallCause === 'weather' ? (
               // A weather outage, not a closed field: never "not yet", never blamed on the lifts.
-              <NoneOpen heading="NO CALL YET." verdict="The weather forecast isn't loading." line={state.data.comparison} />
+              <NoneOpen verdict="The weather forecast isn't loading." line={state.data.comparison} />
             ) : (
               <NoneOpen
-                heading="NOT YET."
                 verdict={state.data.noneOpen ? 'Nothing in reach is open today.' : 'Nothing in reach is confirmed open today.'}
                 line={state.data.comparison.replace(/^Nothing in reach is confirmed open today\.\s*/, '')}
               />
@@ -96,9 +122,6 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
             </>
           ) : (
             <>
-              <h1 id="home-pick" className={`home-pick${state.status === 'error' ? ' is-muted' : ''}`}>
-                {state.status === 'error' ? 'NO CALL YET.' : <span className="home-skel home-skel-name" />}
-              </h1>
               {loading && (
                 <>
                   <div className="home-call">
@@ -178,16 +201,11 @@ export function HomeScreen({ state, clock, date, origin, usingDemoData, onOpenMo
   );
 }
 
-/** The winner: name, verdict, score, and the three facts a skier asks for first. */
+/** The winner under its mountain: verdict, score, and the three facts a skier asks for first. */
 function Pick({ plan }: { plan: SkiDayPlan }) {
   const offSeason = plan.offSeasonMessage;
-  // The name is sized to its longest word, so KEYSTONE or TELLURIDE never breaks mid-word on a phone.
-  const longestWord = Math.max(...plan.mountain.shortName.split(/\s+/).map((word) => word.length));
   return (
     <>
-      <h1 id="home-pick" className="home-pick" style={{ '--chars': longestWord } as CSSProperties}>
-        {plan.mountain.shortName}
-      </h1>
       <div className="home-call">
         <p className={`home-verdict${offSeason ? ' is-offseason' : ''}`}>{offSeason ? offSeason.line : plan.verdict}</p>
         {!offSeason && !plan.noCall && <ScoreDial score={plan.score.score} size="lg" label={`${plan.mountain.name} day score`} />}
@@ -223,12 +241,9 @@ function Pick({ plan }: { plan: SkiDayPlan }) {
 }
 
 /** Nothing in reach can be called: closed, not open yet, or the weather forecast is missing. Says which. */
-function NoneOpen({ heading, verdict, line }: { heading: string; verdict: string; line: string }) {
+function NoneOpen({ verdict, line }: { verdict: string; line: string }) {
   return (
     <>
-      <h1 id="home-pick" className="home-pick" style={{ '--chars': heading.length } as CSSProperties}>
-        {heading}
-      </h1>
       <div className="home-call">
         <p className="home-verdict is-offseason">{verdict}</p>
       </div>

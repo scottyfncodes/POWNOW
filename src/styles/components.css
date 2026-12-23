@@ -9,6 +9,47 @@
   z-index: 0;
 }
 
+/* The mountain scene: a rendered picture with a light canvas of moving things over it. */
+.scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* Before the picture arrives, and wherever it can't be drawn. */
+  background: linear-gradient(180deg, #071022 0%, #132746 62%, var(--scene-ground, var(--bg)) 100%);
+}
+
+.scene-pictures,
+.scene-picture,
+.scene-motion {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Falling snow thins out before it reaches the words under the mountain. */
+.scene-motion {
+  -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent 95%);
+  mask-image: linear-gradient(180deg, #000 78%, transparent 95%);
+}
+
+.scene-picture {
+  animation: scene-in 800ms ease both;
+}
+
+@keyframes scene-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* ============================================================== wordmark */
 
 .wordmark {
@@ -91,8 +132,8 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding-top: max(28px, env(safe-area-inset-top));
+  gap: 16px;
+  padding-top: max(18px, calc(env(safe-area-inset-top) + 8px));
   padding-bottom: max(22px, env(safe-area-inset-bottom));
 }
 
@@ -135,13 +176,30 @@
   border-color: var(--line-strong);
 }
 
-/* The answer: today's pick, set like a summit sign against the night. */
+/* Full-bleed sky from the top of the screen down to the foot of the mountain. */
+.home-scene {
+  height: 58dvh;
+}
+
+.home-head,
+.home-eyebrow,
+.home-pick {
+  text-shadow: var(--on-sky);
+}
+
+/* The answer: today's pick, set like a summit sign on the sky over its own mountain. */
 .home-hero {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 14px;
+  gap: 11px;
+}
+
+/* Where the mountain stands: whatever height the screen has to spare. */
+.home-window {
+  flex: 1 1 128px;
+  min-height: 128px;
+  max-height: 340px;
 }
 
 .home-eyebrow {
@@ -160,10 +218,10 @@
 .home-pick {
   margin: 0;
   min-height: 0.9em;
-  /* --chars is the name's longest word: a heavy capital is ~0.72em wide here,
+  /* --chars is the name's longest word: a heavy capital is up to ~0.77em wide here (MONARCH),
      so the word always fits the column instead of breaking mid-word. */
   --chars: 6;
-  font-size: max(40px, min(18vw, 112px, calc(min(100vw - 2 * var(--gutter), var(--shell) - 2 * var(--gutter)) / (var(--chars) * 0.72))));
+  font-size: max(40px, min(18vw, 112px, calc(min(100vw - 2 * var(--gutter), var(--shell) - 2 * var(--gutter)) / (var(--chars) * 0.77))));
   font-weight: 900;
   letter-spacing: -0.055em;
   word-spacing: 0.16em;
@@ -173,8 +231,7 @@
 }
 
 .home-pick.is-muted {
-  color: var(--ink-faint);
-  text-shadow: none;
+  color: var(--ink-dim);
 }
 
 .home-call {
@@ -195,7 +252,6 @@
 
 .home-verdict.is-offseason {
   color: var(--ink-dim);
-  text-shadow: none;
   font-size: clamp(20px, 5.8vw, 28px);
 }
 
@@ -208,7 +264,7 @@
 .home-reasons {
   display: flex;
   flex-direction: column;
-  margin-top: 6px;
+  margin-top: 2px;
   border-top: 1px solid var(--line);
 }
 
@@ -217,8 +273,8 @@
   grid-template-columns: 58px minmax(0, 1fr);
   align-items: baseline;
   gap: 10px;
-  min-height: 46px;
-  padding: 13px 0 12px;
+  min-height: 42px;
+  padding: 11px 0 10px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -286,10 +342,19 @@
   text-underline-offset: 3px;
 }
 
+/* No box of its own, so the button can stick within the whole screen. */
 .home-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: contents;
+}
+
+/* The way in stays under the thumb while the reasons scroll beneath it, except on a screen so short
+   that it would sit over a warning. */
+@media (min-height: 621px) {
+  .home-cta {
+    position: sticky;
+    bottom: calc(var(--nav-h) + 10px);
+    z-index: 2;
+  }
 }
 
 .home-cta {
@@ -298,9 +363,11 @@
   justify-content: space-between;
   width: 100%;
   min-height: 62px;
+  flex: none;
   padding: 0 10px 0 24px;
   border-radius: 999px;
   background: var(--ice);
+  box-shadow: var(--slab), 0 10px 22px 14px var(--bg);
   color: var(--bg);
   font-size: 20px;
   font-weight: 900;
@@ -313,7 +380,6 @@
 .home-cta:disabled {
   cursor: default;
   opacity: 0.4;
-  box-shadow: none;
 }
 
 .home-cta:not(:disabled):active {
@@ -386,20 +452,8 @@
     padding-bottom: 44px;
   }
 
-  .home-actions {
-    flex-direction: row;
-  }
-
-  .home-cta {
-    flex: 2;
-  }
-
-  .home-note {
-    flex-basis: 100%;
-  }
-
-  .home-actions {
-    flex-wrap: wrap;
+  .home-window {
+    min-height: 190px;
   }
 }
 
@@ -608,8 +662,7 @@
   top: 0;
   z-index: 5;
   padding: max(10px, env(safe-area-inset-top)) 0 10px;
-  background: linear-gradient(180deg, rgba(4, 6, 10, 0.95), rgba(4, 6, 10, 0.72));
-  backdrop-filter: blur(14px);
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
 
@@ -672,8 +725,9 @@
 }
 
 .panel {
-  background: var(--surface);
+  background: var(--panel);
   border: 1px solid var(--line);
+  box-shadow: var(--edge);
   border-radius: var(--radius);
   padding: 18px 16px;
 }
@@ -702,20 +756,49 @@
 .reccard {
   position: relative;
   border-radius: var(--radius-lg);
-  border: 1px solid rgba(124, 231, 255, 0.26);
+  border: 1px solid var(--line-strong);
   background: var(--bg-raise);
+  box-shadow: var(--edge);
   padding: 22px 18px 20px;
 }
 
+/* The top of the card is the mountain; the board starts at its foot. */
+.reccard-scene,
+.profilehero-scene,
+.mcard-scene {
+  --scene-ground: var(--bg-raise);
+  height: 250px;
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+}
+
+.reccard-top,
+.profilehero > :not(.scene),
+.mcard > :not(.scene) {
+  position: relative;
+}
+
+.reccard-window {
+  grid-column: 1 / -1;
+  height: 176px;
+  margin-top: 8px;
+}
+
 .reccard-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 14px;
 }
 
 .reccard-identity {
+  grid-column: 1 / -1;
   min-width: 0;
+  text-shadow: var(--on-sky);
+}
+
+.reccard-identity .eyebrow,
+.reccard-identity .reccard-fullname {
+  color: var(--ink);
 }
 
 .reccard-name {
@@ -729,7 +812,8 @@
 /* The verdict is the product's actual output; the decimal is supporting
    evidence. Sizing follows that, not the other way round. */
 .reccard-verdict {
-  margin-top: 10px;
+  margin-top: 12px;
+  align-self: start;
   font-size: clamp(24px, 7vw, 34px);
   font-weight: 900;
   letter-spacing: -0.025em;
@@ -798,7 +882,7 @@
 }
 
 .reccard-time {
-  background: #080d15;
+  background: var(--inset);
   padding: 14px 18px;
 }
 
@@ -936,7 +1020,7 @@
 }
 
 .basepeak-col {
-  background: #080d15;
+  background: var(--inset);
   padding: 12px 18px;
 }
 
@@ -976,7 +1060,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #080d15;
+  background: var(--inset);
 }
 
 .snowpack-head {
@@ -1318,14 +1402,15 @@
   height: 44px;
   display: flex;
   align-items: flex-end;
-  border-radius: 6px;
-  background: var(--surface);
+  border-radius: var(--radius-tag);
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
 }
 
 .snowtimeline-bar-fill {
   width: 100%;
   min-height: 3px;
-  border-radius: 6px;
   background: var(--ink-ghost);
 }
 
@@ -2232,8 +2317,40 @@
   font-size: 13px;
 }
 
+/* The answer, on the sky over the mountain it names; full-bleed on a phone. */
+.snowhero {
+  position: relative;
+  margin-top: 18px;
+}
+
+.snowhero.has-scene {
+  margin: 18px calc(-1 * var(--gutter)) 0;
+  padding: 18px var(--gutter) 34px;
+}
+
+.snowhero-scene {
+  height: 270px;
+}
+
+.snowhero-window {
+  height: 150px;
+  margin-top: 10px;
+}
+
+.snowhero.has-scene .snowscreen-lead {
+  position: relative;
+  text-shadow: var(--on-sky);
+}
+
+@media (min-width: 560px) {
+  .snowhero.has-scene {
+    margin-inline: 0;
+    border-radius: 20px;
+    overflow: hidden;
+  }
+}
+
 .snowscreen-lead {
-  margin-top: 22px;
   font-size: clamp(22px, 6.2vw, 30px);
   font-weight: 900;
   line-height: 1.12;
@@ -2828,12 +2945,14 @@
   padding: 0 22px;
   border-radius: 999px;
   background: var(--ice);
+  box-shadow: var(--slab);
   color: #04060a;
   font-weight: 800;
   font-size: 15px;
 }
 
 .button-quiet {
+  box-shadow: none;
   background: var(--surface-2);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -4282,11 +4401,29 @@
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   background: var(--bg-raise);
+  box-shadow: var(--edge);
   text-align: left;
   transition:
     border-color 160ms var(--ease),
-    transform 160ms var(--ease),
-    box-shadow 220ms var(--ease);
+    transform 160ms var(--ease);
+}
+
+/* Each mountain stands on its own card; the winner gets the bigger window. */
+.mcard-window {
+  height: 84px;
+}
+
+.mcard.is-best .mcard-window {
+  height: 148px;
+}
+
+.mcard-scene {
+  height: 170px;
+}
+
+.mcard-rank,
+.mcard-head {
+  text-shadow: var(--on-sky);
 }
 
 .mcard:hover,
@@ -4302,15 +4439,11 @@
   border-color: rgba(124, 231, 255, 0.45);
 }
 
-.mcard.is-offseason {
-  background: var(--surface);
-}
-
 .mcard-rank {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.18em;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
 }
 
 .mcard.is-best .mcard-rank {
@@ -4342,7 +4475,8 @@
 
 .mcard-fullname {
   font-size: 12px;
-  color: var(--ink-faint);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .mcard-score {
@@ -4881,10 +5015,19 @@
 .profilehero {
   position: relative;
   padding: 22px 18px 18px;
-  border: 1px solid rgba(124, 231, 255, 0.22);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
   background: var(--bg-raise);
-  overflow: hidden;
+  box-shadow: var(--edge);
+}
+
+.profilehero-window {
+  height: 190px;
+}
+
+.profilehero-region,
+.profilehero-name {
+  text-shadow: var(--on-sky);
 }
 
 .profilehero-region {
@@ -4943,20 +5086,25 @@
 
 .elevation {
   position: relative;
-  margin: 18px -18px 0;
-  height: 150px;
+  margin: 16px -16px 0;
+  height: 256px;
+  overflow: hidden;
+  background: var(--panel);
+  --scene-ground: var(--panel);
 }
 
-.elevation-art {
-  display: block;
-  width: 100%;
+.elevation-scene {
   height: 100%;
 }
 
-.elevation-guide {
-  stroke: rgba(243, 247, 255, 0.22);
-  stroke-width: 1;
-  stroke-dasharray: 3 5;
+/* The mountain's own height on the shared scale; the scene stands in it. */
+.elevation-span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border: 1px dashed rgba(243, 247, 255, 0.45);
+  border-left: 0;
+  border-right: 0;
 }
 
 .elevation-labels {
@@ -4974,7 +5122,8 @@
   font-stretch: var(--wide);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ink-faint);
+  color: var(--ink);
+  text-shadow: 0 1px 3px rgba(3, 8, 18, 0.9);
 }
 
 .elevation-label .numeral {
@@ -4984,10 +5133,14 @@
   color: var(--ink);
 }
 
+.elevation-label.is-base {
+  transform: translateY(35%);
+}
+
 .elevation-vertical {
   position: absolute;
   left: 18px;
-  bottom: 10px;
+  top: 14px;
   display: flex;
   flex-direction: column;
   font-size: 12px;
@@ -4996,6 +5149,7 @@
   letter-spacing: var(--track-label);
   text-transform: uppercase;
   color: var(--ice);
+  text-shadow: var(--on-sky);
 }
 
 .elevation-vertical .numeral {
@@ -5264,7 +5418,7 @@
 
 @media (min-width: 560px) {
   .elevation {
-    height: 180px;
+    height: 220px;
   }
 }
 

@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { corridorFor } from '@/data/corridors';
 import { findMountain } from '@/data/mountains';
 import { mountainProfileFor } from '@/data/mountainProfiles';
@@ -14,11 +14,13 @@ import { formatClock, formatDuration } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
 import { resolveAccessRoutes } from '@/engine/routing';
 import type { ProviderRegistry } from '@/providers/types';
+import { sceneMoment, type SceneMoment } from '@/scene/conditions';
 import { AlertBanner } from '@/ui/components/AlertBanner';
 import { BasePeakConditions } from '@/ui/components/BasePeakConditions';
 import { DataBadge } from '@/ui/components/DataBadge';
 import { ElevationSilhouette } from '@/ui/components/ElevationSilhouette';
 import { MountainProfilePanel } from '@/ui/components/MountainProfilePanel';
+import { MountainScene } from '@/ui/components/MountainScene';
 import { NavigateLinks } from '@/ui/components/NavigateLinks';
 import { ParkingPanel } from '@/ui/components/ParkingPanel';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
@@ -101,7 +103,19 @@ export function ProfileScreen({ mountainId, registry, clock, origin, onBack, onS
     [mountain, snowForCard, clock.today, registry.usingDemoData],
   );
 
-  if (!mountain) {
+  const moment = useMemo((): SceneMoment | null => {
+    if (!mountain) return null;
+    const weather = facts.status === 'ready' && facts.data?.weather.status === 'ok' ? facts.data.weather.data : null;
+    const snowpack = facts.status === 'ready' && facts.data?.snowpack.status === 'ok' ? facts.data.snowpack.data : null;
+    return sceneMoment(mountain, clock.today, clock.now, {
+      hourly: weather?.hourly ?? null,
+      depthIn: snowpack?.snowDepthIn ?? weather?.modelSnowDepthIn ?? null,
+      freshIn: weather?.overnightSnowIn ?? null,
+      summitWindMph: weather?.peak?.windMph ?? null,
+    });
+  }, [mountain, facts, clock.today, clock.now]);
+
+  if (!mountain || !moment) {
     return <ErrorScreen message={`We don't know a mountain called "${mountainId}".`} onBack={onBack} />;
   }
 
@@ -114,6 +128,7 @@ export function ProfileScreen({ mountainId, registry, clock, origin, onBack, onS
       <div role="main" className="screen-body shell stack profilescreen-body">
         <ProfileHero
           mountain={mountain}
+          moment={moment}
           officialSite={reference?.officialWebsite ?? null}
           onSeeCall={() => onSeeCall(mountain.id)}
           // The card is about the snow coming: wait for the forecast before offering it.
@@ -158,24 +173,29 @@ export function ProfileScreen({ mountainId, registry, clock, origin, onBack, onS
 
 function ProfileHero({
   mountain,
+  moment,
   officialSite,
   onSeeCall,
   onShare,
 }: {
   mountain: Mountain;
+  moment: SceneMoment;
   officialSite: string | null;
   onSeeCall: () => void;
   /** Null while the forecast the card is built on is still loading. */
   onShare: (() => void) | null;
 }) {
+  const windowRef = useRef<HTMLDivElement | null>(null);
   return (
     <section className="profilehero" aria-labelledby="profilehero-name">
+      <MountainScene mountain={mountain} moment={moment} windowRef={windowRef} ground="#0c1118" className="profilehero-scene" />
       <p className="eyebrow profilehero-region">
         {mountain.region} · {mountain.state}
       </p>
       <h1 id="profilehero-name" className="profilehero-name">
         {mountain.name}
       </h1>
+      <div ref={windowRef} className="profilehero-window" />
       <p className="profilehero-character">{mountain.character}</p>
       <ul className="profilehero-passes" aria-label="Passes">
         {mountain.passAffiliations.map((pass) => (
@@ -209,7 +229,7 @@ function MountainStats({ mountain }: { mountain: Mountain }) {
       <h2 id="profilestats-heading" className="section-title">
         The mountain
       </h2>
-      <ElevationSilhouette elevations={elevations} aboveTreelineShare={terrain.aboveTreelineShare} />
+      <ElevationSilhouette mountain={mountain} />
       <dl className="profilestats-grid">
         <Stat label="Vertical" value={`${elevations.verticalFt.toLocaleString()}′`} />
         <Stat label="Acres" value={terrain.acres.toLocaleString()} />

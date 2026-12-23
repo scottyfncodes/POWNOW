@@ -97,6 +97,7 @@ export function PicksScreen({ state, clock, date, settings, onBack, onEdit, onOp
               rank={index + 1}
               why={index === 0 ? recommendation.comparison : undefined}
               projected={!isToday}
+              now={isToday ? clock.now : null}
               onOpen={() => onOpenMountain(plan.mountain.id)}
             />
           ))}
