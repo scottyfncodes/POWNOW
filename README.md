@@ -491,6 +491,8 @@ src/
     plan.ts       SnowClock, DayScore, DepartureOption, ReturnOption, SkiDayPlan
     provenance.ts Availability<T>, confidence, displayStatus (LIVE/STALE/DEMO/UNAVAILABLE)
 
+  scene/        The drawn mountain: sun, light, weather, terrain renderer (a worker), motion
+
   config/       Everything tunable, in one place
     weights.ts    Scoring weights, rider preferences (incl. passes), optimiser economics
     env.ts        The one place that reads import.meta.env
@@ -693,6 +695,14 @@ tables and anything that needs to be studied.
 - mobile-first, one-handed, 44px+ tap targets, minimal typing
 - huge numerals, strong hierarchy, generous space
 - motion is decoration and switches itself off for `prefers-reduced-motion`
+- the answer is given on a mountain (`src/scene/`): terrain drawn in code from
+  that mountain's own name, vertical, treeline and steepness, under the sun's
+  real position for its place and time, with the plan's own forecast for
+  cloud, wind and falling snow and its reported depth on the ground. It is an
+  illustration, not a likeness of the resort, and nothing moves in it that the
+  data does not say is moving. One frame is rendered in a web worker, kept,
+  and only the snow, spindrift and chairs animate over it. A browser without
+  worker canvases gets the same screens on a plain dark ground
 - charts are hand-rolled SVG (no charting library) and expose their data as
   tables to assistive technology
 - the map is a real, pannable Leaflet map on Esri's keyless dark basemap:

@@ -9,10 +9,16 @@
  * The look is the snow report board at the top of the lift before first
  * chair: a flat black board, block capitals in white, the numbers hung
  * largest, and one cold blue for new snow and for the thing you do next.
- * Four rules follow from it, and the rest of the stylesheets hold to them:
+ * Above it stands the mountain itself, in the light and weather it has right
+ * now (src/scene). Five rules follow, and the rest of the stylesheets hold to
+ * them:
  *
- *   Light.  Nothing glows. No gradient corners, no halos behind type; a
- *           bright pixel is a number or an action, never atmosphere.
+ *   Window. All atmosphere lives in the mountain scene, and everything in it
+ *           is true: the sun is where it is, it snows only when it is
+ *           snowing. Type sits on its dark sky, never on lit snow.
+ *   Light.  On the board nothing glows. No gradient corners, no halos; a
+ *           bright pixel is a number or an action. Edges catch a little light
+ *           from above, so a panel has thickness without floating.
  *   Colour. Ice blue is new snow and the primary action. Green, amber and
  *           red are the verdict scale. Nothing else is coloured.
  *   Shape.  Boards have corners. Only things you can tap are pills, so the
@@ -52,8 +58,14 @@
   --ink-faint: rgba(243, 247, 255, 0.6);
   --ink-ghost: rgba(243, 247, 255, 0.48);
 
-  --surface: rgba(255, 255, 255, 0.045);
-  --surface-2: rgba(255, 255, 255, 0.08);
+  /* A panel's face, and the slightly sunken slots set into it. Blue-black, like the sky the scene fades from. */
+  --panel: #0a0f17;
+  --inset: #070b12;
+  /* The primary action is a slab of ice: light along the top, thickness along the bottom. */
+  --slab: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 0 rgba(8, 66, 92, 0.3);
+  --edge: inset 0 1px 0 rgba(214, 232, 255, 0.07);
+  --surface: rgba(172, 206, 255, 0.055);
+  --surface-2: rgba(172, 206, 255, 0.1);
   --line: rgba(255, 255, 255, 0.1);
   --line-strong: rgba(255, 255, 255, 0.2);
 
@@ -85,6 +97,8 @@
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   /* A pressed control dims at once: on a touch screen it is the only confirmation of a tap. */
   --press: 0.72;
+  /* Type set over the sky keeps its edge when cloud is behind it. */
+  --on-sky: 0 1px 14px rgba(3, 8, 18, 0.5);
 }
 
 * {

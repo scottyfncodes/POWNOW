@@ -108,6 +108,7 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     freshSnowIn: inputs.weather.status === 'ok' ? inputs.weather.data.overnightSnowIn : null,
     baseConditions: inputs.weather.status === 'ok' ? inputs.weather.data.base : null,
     peakConditions: inputs.weather.status === 'ok' ? inputs.weather.data.peak : null,
+    hourlyWeather: inputs.weather.status === 'ok' ? inputs.weather.data.hourly : null,
     snowHistory: inputs.weather.status === 'ok' ? inputs.weather.data.snowHistory : null,
     modelSnowDepthIn: inputs.weather.status === 'ok' ? inputs.weather.data.modelSnowDepthIn : null,
     snowpack: inputs.snowpack.status === 'ok' ? inputs.snowpack.data : null,

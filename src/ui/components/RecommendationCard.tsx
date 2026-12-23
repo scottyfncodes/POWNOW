@@ -1,10 +1,13 @@
+import { useMemo, useRef } from 'react';
 import { PASS_LABELS } from '@/domain/mountain';
 import type { SkiDayPlan } from '@/domain/plan';
 import { SNOW_STATE_LABEL } from '@/engine/snowState';
 import { formatPrice, savingsVsWindow } from '@/domain/pricing';
 import { formatClock, formatDuration, formatWindowLabel } from '@/domain/time';
+import { planMoment } from '@/scene/conditions';
 import { BasePeakConditions } from './BasePeakConditions';
 import { ConfidencePill, DataBadge } from './DataBadge';
+import { MountainScene } from './MountainScene';
 import { PlanActions } from './PlanActions';
 import { RiskNotice } from './RiskNotice';
 import { ScoreDial } from './ScoreDial';
@@ -74,9 +77,12 @@ export function RecommendationCard({
   const offSeason = plan.offSeasonMessage;
   const allSourcesUnavailable =
     plan.dataSources.length > 0 && plan.dataSources.every((source) => source.status === 'unavailable');
+  const windowRef = useRef<HTMLDivElement | null>(null);
+  const moment = useMemo(() => planMoment(plan, nowTick ?? null), [plan, nowTick]);
 
   return (
     <section className="reccard" aria-labelledby="reccard-name">
+      <MountainScene mountain={plan.mountain} moment={moment} windowRef={windowRef} ground="#0c1118" className="reccard-scene" />
       <div className="reccard-top">
         <div className="reccard-identity">
           {projected && <p className="eyebrow">Projected</p>}
@@ -90,10 +96,11 @@ export function RecommendationCard({
               {plan.mountain.name} · {plan.mountain.region}
             </p>
           )}
-          <p className="reccard-verdict" role={offSeason ? 'status' : undefined}>
-            {offSeason ? offSeason.line : plan.verdict}
-          </p>
         </div>
+        <div ref={windowRef} className="reccard-window" />
+        <p className="reccard-verdict" role={offSeason ? 'status' : undefined}>
+          {offSeason ? offSeason.line : plan.verdict}
+        </p>
         {!offSeason && !plan.noCall && (
           <div className="reccard-scorewrap">
             <ScoreDial score={plan.score.score} label={`${plan.mountain.name} day score`} />

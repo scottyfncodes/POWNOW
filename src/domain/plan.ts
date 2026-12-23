@@ -1,6 +1,6 @@
 import type { DayRisk } from './risk';
 import type { WeatherAlert } from './alerts';
-import type { ElevationConditions, OperationsReport, RoadCondition, SnowHistory } from './conditions';
+import type { ElevationConditions, HourlyWeather, OperationsReport, RoadCondition, SnowHistory } from './conditions';
 import type { DateKey } from './dates';
 import type { GeoPoint, Mountain, Origin, PassAffiliation } from './mountain';
 import type { MountainOperationalState, OffSeasonMessage } from './mountainStatus';
@@ -260,6 +260,8 @@ export interface SkiDayPlan {
   baseConditions: ElevationConditions | null;
   /** Summit conditions. `null` whenever the provider couldn't resolve one — never copied from base. */
   peakConditions: ElevationConditions | null;
+  /** The day's hourly forecast, for drawing the mountain in its own weather. `null` when the feed failed. */
+  hourlyWeather: HourlyWeather[] | null;
   /** Five-day-back / five-day-forward snowfall, when a real source covers it. */
   snowHistory: SnowHistory | null;
   /** The weather model's own snow depth at the forecast point — an estimate, labeled as one. */

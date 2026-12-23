@@ -1,9 +1,13 @@
+import { useMemo, useRef } from 'react';
 import { openSummary } from '@/domain/conditions';
 import { PASS_LABELS } from '@/domain/mountain';
 import type { SkiDayPlan } from '@/domain/plan';
+import type { MinuteOfDay } from '@/domain/time';
 import { formatPrice } from '@/domain/pricing';
 import { formatClock, formatDuration } from '@/domain/time';
 import { SNOW_STATE_LABEL } from '@/engine/snowState';
+import { planMoment } from '@/scene/conditions';
+import { MountainScene } from './MountainScene';
 import { ScoreDial } from './ScoreDial';
 import { shortTimingLabel } from './timingLabel';
 import { EstimateTag, isEstimatedDrive } from '@/ui/components/DriveSource';
@@ -16,6 +20,8 @@ export interface MountainCardProps {
   why?: string;
   /** A future day: the score is a projection, and the card says so. */
   projected?: boolean;
+  /** The current minute, for the light on today's mountains. */
+  now?: MinuteOfDay | null;
   onOpen: () => void;
 }
 
@@ -26,11 +32,13 @@ export interface MountainCardProps {
  * cover, not a second summary — and the whole card is the button that opens
  * it. The ranking already put the winner first; the card only says so.
  */
-export function MountainCard({ plan, rank, why, projected = false, onOpen }: MountainCardProps) {
+export function MountainCard({ plan, rank, why, projected = false, now = null, onOpen }: MountainCardProps) {
   const offSeason = plan.offSeasonMessage;
   // A closed or uncallable mountain is never labelled BEST, even when it tops the list.
   const best = rank === 1 && !offSeason && !plan.noCall;
   const showsFullName = plan.mountain.name.toUpperCase() !== plan.mountain.shortName.toUpperCase();
+  const windowRef = useRef<HTMLSpanElement | null>(null);
+  const moment = useMemo(() => planMoment(plan, now), [plan, now]);
 
   return (
     <li className="mcard-item">
@@ -39,6 +47,7 @@ export function MountainCard({ plan, rank, why, projected = false, onOpen }: Mou
         className={`mcard${best ? ' is-best' : ''}${offSeason ? ' is-offseason' : ''}`}
         onClick={onOpen}
       >
+        <MountainScene mountain={plan.mountain} moment={moment} windowRef={windowRef} ground="#0c1118" className="mcard-scene" />
         <span className="mcard-rank">{best ? (projected ? 'BEST BET' : 'BEST') : `#${rank}`}</span>
 
         <span className="mcard-head">
@@ -55,6 +64,8 @@ export function MountainCard({ plan, rank, why, projected = false, onOpen }: Mou
             </span>
           )}
         </span>
+
+        <span ref={windowRef} className="mcard-window" />
 
         <span className="mcard-verdict">{offSeason ? offSeason.line : plan.verdict}</span>
         {why && <span className="mcard-why">{why}</span>}
