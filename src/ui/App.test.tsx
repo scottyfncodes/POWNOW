@@ -24,6 +24,8 @@ import { PREFERENCES_STORAGE_KEY } from '@/ui/hooks/usePreferences';
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 12, 6, 30));
+  // A rider who has said where they start. "A first visit" below is everyone else.
+  window.localStorage.setItem(ORIGIN_STORAGE_KEY, 'denver');
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -737,12 +739,85 @@ describe('remembering where you start from', () => {
     expect((screen.getByLabelText(/starting from/i) as HTMLSelectElement).value).toBe('boulder');
   });
 
-  it('ignores a stored value that is not a known city', async () => {
+  it('treats a stored value that is not a known city as not having said', () => {
     window.localStorage.setItem(ORIGIN_STORAGE_KEY, 'atlantis');
     render(<App />);
-    await openRide();
-    expect((screen.getByLabelText(/starting from/i) as HTMLSelectElement).value).toBe('denver');
+    expect(screen.getByRole('button', { name: 'Set your start' })).toBeInTheDocument();
   });
+});
+
+describe('a first visit: nobody has said where they start', () => {
+  beforeEach(() => window.localStorage.removeItem(ORIGIN_STORAGE_KEY));
+  const asked = () => screen.getByRole('heading', { name: /where are you starting from/i });
+  const chooseCity = (id: string) => user().selectOptions(screen.getByRole('combobox', { name: /starting from/i }), id);
+
+  it('opens on the snow coming to every mountain, assumes no city, and ranks nothing', async () => {
+    const registry = createDemoRegistry();
+    const operations = vi.spyOn(registry.mountain, 'getOperations');
+    render(<App registry={registry} />);
+    await waitFor(() => expect(screen.getByText(/^Most coming in the next five days: /)).toBeInTheDocument(), { timeout: 12_000 });
+    expect(within(snowList()).getAllByRole('button')).toHaveLength(MOUNTAINS.length);
+    expect(which()).toHaveValue('all');
+    expect(within(which()).queryByRole('option', { name: /near/i })).not.toBeInTheDocument();
+    // No row, control or heading speaks of a place the rider never named.
+    expect(screen.queryByText(/from denver|near denver|of denver/i)).not.toBeInTheDocument();
+    expect(operations).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it('asks where you start only when Best day needs it, then ranks from there and remembers', async () => {
+    const { unmount } = render(<App />);
+    await sortBy('Best day');
+    expect(asked()).toBeInTheDocument();
+    await chooseCity('reno');
+    await untilRanked();
+    expect(screen.getByText(/within reach of Reno, ranked for today/)).toBeInTheDocument();
+    expect(which()).toHaveValue('near');
+    unmount();
+    render(<App />);
+    expect(screen.getByRole('button', { name: 'From Reno' })).toBeInTheDocument();
+    await untilRanked();
+  }, 20_000);
+
+  it('goes straight to the ranking when the start is set from the header', async () => {
+    render(<App />);
+    await user().click(screen.getByRole('button', { name: 'Set your start' }));
+    expect(within(rideSheet()).getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    await chooseCity('salt-lake-city');
+    await showMe();
+    expect(screen.getByText(/within reach of SLC, ranked for today/)).toBeInTheDocument();
+  }, 20_000);
+
+  it('asks on a shared mountain link too, and answers right there', async () => {
+    window.history.replaceState(null, '', '/#/mountain/northstar');
+    render(<App />);
+    expect(asked()).toBeInTheDocument();
+    await chooseCity('sacramento');
+    await waitFor(() => expect(screen.getByText(/full northstar.* profile/i)).toBeInTheDocument(), { timeout: 12_000 });
+    expect(screen.getAllByText(/Leave Sacramento/i).length).toBeGreaterThan(0);
+  }, 20_000);
+
+  it('asks before the range planner, and a profile says how to add the drive', async () => {
+    window.history.replaceState(null, '', '/#/later');
+    const later = render(<App />);
+    expect(asked()).toBeInTheDocument();
+    later.unmount();
+
+    window.history.replaceState(null, '', '/#/profile/vail');
+    render(<App />);
+    const gettingThere = within(screen.getByRole('region', { name: /getting there/i }));
+    await user().selectOptions(gettingThere.getByLabelText(/starting from/i), 'boulder');
+    expect(gettingThere.getByText('from Boulder')).toBeInTheDocument();
+    expect(gettingThere.getByText('Distance')).toBeInTheDocument();
+  }, 20_000);
+
+  it('maps every mountain with no starting pin and no drive', async () => {
+    window.history.replaceState(null, '', '/#/map');
+    render(<App />);
+    await user().click(screen.getByRole('button', { name: /^Alta[ .].*Tap to view/i }));
+    const sheet = within(screen.getByRole('region', { name: /alta on the map/i }));
+    expect(sheet.queryByText('Drive')).not.toBeInTheDocument();
+    expect(sheet.getByText('Next 5 days')).toBeInTheDocument();
+  }, 15_000);
 });
 
 describe('your ride — the rider settings', () => {

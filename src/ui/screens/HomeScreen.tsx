@@ -24,6 +24,7 @@ import { MountainScene } from '@/ui/components/MountainScene';
 import { summarizeSettings } from '@/ui/components/RiderSettings';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
 import { SourcesSheet } from '@/ui/components/SourcesSheet';
+import { StartAsk } from '@/ui/components/StartAsk';
 import type { ClockState } from '@/ui/hooks/useClock';
 import type { RiderSettings } from '@/ui/hooks/usePreferences';
 import type { AsyncState } from '@/ui/hooks/useRecommendation';
@@ -41,7 +42,8 @@ export interface HomeScreenProps {
   /** Every mountain's snow outlook. */
   snow: ListSnow;
   stations: AsyncState<StationReadings>;
-  origin: Origin;
+  /** `null` until the rider has said where they start. */
+  origin: Origin | null;
   onOriginChange: (origin: Origin) => void;
   settings: RiderSettings;
   preferences: RiderPreferences;
@@ -100,14 +102,16 @@ export function HomeScreen(props: HomeScreenProps) {
     if (rideWasOpenRef.current && !rideOpen) rideButtonRef.current?.focus({ preventScroll: true });
     rideWasOpenRef.current = rideOpen;
   }, [rideOpen]);
-  const from = origin.id === 'gps' ? 'you' : origin.shortName;
-  const near = useMemo(() => new Set(mountainsInReach(MOUNTAINS, origin).map((mountain) => mountain.id)), [origin]);
+  const from = !origin || origin.id === 'gps' ? 'you' : origin.shortName;
+  const near = useMemo(() => new Set((origin ? mountainsInReach(MOUNTAINS, origin) : []).map((mountain) => mountain.id)), [origin]);
+  // Near means near somewhere: with no starting point yet, it is everywhere.
+  const scope = !origin && view.scope === 'near' ? 'all' : view.scope;
   const needle = view.query.trim().toLowerCase();
   // A search looks everywhere: a name typed is a mountain wanted, wherever it is.
   const inView = (mountain: Mountain): boolean => {
     if (needle) return matches(mountain, needle);
-    if (view.scope === 'near') return near.has(mountain.id);
-    return view.scope === 'all' || mountain.state === view.scope;
+    if (scope === 'near') return near.has(mountain.id);
+    return scope === 'all' || mountain.state === scope;
   };
 
   const mode = view.sort === 'best' ? null : view.sort;
@@ -145,10 +149,10 @@ export function HomeScreen(props: HomeScreenProps) {
           <select
             className="homefilters-scope"
             aria-label="Which mountains"
-            value={view.scope}
+            value={scope}
             onChange={(event) => onViewChange({ scope: event.target.value, query: '' })}
           >
-            <option value="near">Near {from}</option>
+            {origin && <option value="near">Near {from}</option>}
             <option value="all">All {MOUNTAINS.length}</option>
             {STATES.map((state) => (
               <option key={state} value={state}>
@@ -200,8 +204,8 @@ export function HomeScreen(props: HomeScreenProps) {
     <div className="screen homescreen" inert={rideOpen}>
       <ScreenHeader
         right={
-          <button ref={rideButtonRef} type="button" className="homeride" onClick={props.onEditRide} aria-haspopup="dialog">
-            From {origin.id === 'gps' ? 'your location' : origin.shortName}
+          <button ref={rideButtonRef} type="button" className={`homeride${origin ? '' : ' is-unset'}`} onClick={props.onEditRide} aria-haspopup="dialog">
+            {origin ? `From ${origin.id === 'gps' ? 'your location' : origin.shortName}` : 'Set your start'}
           </button>
         }
       />
@@ -229,7 +233,7 @@ export function HomeScreen(props: HomeScreenProps) {
             mode={mode}
             rows={snowRows}
             inView={inView}
-            scope={view.map ? 'all' : view.scope}
+            scope={view.map ? 'all' : scope}
             from={from}
             near={near}
             loading={snowLoading}
@@ -241,8 +245,15 @@ export function HomeScreen(props: HomeScreenProps) {
             empty={nothingFound}
             onOpen={onOpenProfile}
           />
+        ) : !origin ? (
+          <div className="shell homesection">
+            <StartAsk
+              why="We rank every mountain you can reach in a day by its snow, what's open, the drive and the crowds."
+              onChange={onOriginChange}
+            />
+          </div>
         ) : (
-          <BestSection key="best" {...props} inView={inView} near={near} demo={demo} filters={filters} map={map} empty={nothingFound} />
+          <BestSection key="best" {...props} origin={origin} inView={inView} near={near} demo={demo} filters={filters} map={map} empty={nothingFound} />
         )}
 
         <footer className="shell homefoot">
@@ -274,7 +285,7 @@ interface SectionParts {
  * closed, no lift reports, or no forecast) the lead says that, and no
  * mountain claims to have won.
  */
-function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, onOpenMountain, onOpenProfile, view, inView, near, demo, filters, map, empty, origin }: HomeScreenProps & SectionParts) {
+function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, onOpenMountain, onOpenProfile, view, inView, near, demo, filters, map, empty, origin }: Omit<HomeScreenProps, 'origin'> & { origin: Origin } & SectionParts) {
   const isToday = date === clock.today;
   const dayLabel = relativeDateLabel(date, clock.today);
   const recommendation = plans.status === 'ready' ? plans.data : null;

@@ -42,7 +42,8 @@ export interface SnowPin {
 
 export interface MountainMapProps {
   mountains: Mountain[];
-  origin: Origin;
+  /** `null` when nobody has said where they start: no starting pin, and every mountain in frame. */
+  origin: Origin | null;
   selectedMountainId: string | null;
   onSelectMountain: (mountainId: string) => void;
   /** `null` while nothing is selected or the route hasn't resolved; `'error'` when routing genuinely failed — never a guessed number. */
@@ -251,7 +252,7 @@ function MapFraming({
   routePoints,
   homeBounds,
 }: {
-  origin: Origin;
+  origin: Origin | null;
   selectedMountain: Mountain | null;
   routePoints: GeoPoint[] | null;
   homeBounds: L.LatLngBounds;
@@ -260,17 +261,16 @@ function MapFraming({
 
   useEffect(() => {
     if (selectedMountain) {
-      const points = routePoints && routePoints.length > 1 ? routePoints : [origin.coordinates, selectedMountain.coordinates];
+      const points = routePoints && routePoints.length > 1 ? routePoints : [...(origin ? [origin.coordinates] : []), selectedMountain.coordinates];
       const bounds = L.latLngBounds(points.map(toLatLng));
       map.flyToBounds(bounds, { padding: [48, 48], maxZoom: 12, duration: 0.6 });
       return;
     }
-    const bounds = L.latLngBounds(homeBounds.getSouthWest(), homeBounds.getNorthEast()).extend(
-      toLatLng(origin.coordinates),
-    );
+    const bounds = L.latLngBounds(homeBounds.getSouthWest(), homeBounds.getNorthEast());
+    if (origin) bounds.extend(toLatLng(origin.coordinates));
     map.flyToBounds(bounds, { padding: [30, 30], duration: 0.6 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedMountain?.id, origin.coordinates.lat, origin.coordinates.lon, routePoints, homeBounds]);
+  }, [selectedMountain?.id, origin?.coordinates.lat, origin?.coordinates.lon, routePoints, homeBounds]);
 
   return null;
 }
@@ -346,7 +346,7 @@ export function MountainMap({
   snowPins,
 }: MountainMapProps) {
   const selected = mountains.find((m) => m.id === selectedMountainId) ?? null;
-  const isGps = origin.id === 'gps';
+  const isGps = origin?.id === 'gps';
 
   const resolvedRoute = route && route !== 'loading' && route !== 'error' ? route : null;
   const routePoints = resolvedRoute?.routePoints ?? null;
@@ -355,17 +355,17 @@ export function MountainMap({
   const originIcon = useMemo(() => originDivIcon(isGps), [isGps]);
 
   // The default view frames the mountains in reach of where you're starting,
-  // not every pin on the map — the dataset spans four states now, and Denver
-  // zoomed out far enough to show Tahoe is a map of nothing useful. Every
+  // not every pin on the map — the dataset spans four states, and one city's
+  // mountains zoomed out to all of them is a map of nothing useful. Every
   // other mountain stays pinned, one pan away. A tight fit is also what
   // keeps closely spaced resorts (Summit County, the Cottonwoods) far enough
   // apart in screen pixels to stay out of the same cluster at first glance.
   const homeBounds = useMemo(() => {
-    const inReach = mountainsInReach(mountains, origin);
+    const inReach = origin ? mountainsInReach(mountains, origin) : [];
     const framed = inReach.length > 0 ? inReach : mountains;
     return L.latLngBounds(framed.map((m) => toLatLng(m.coordinates)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mountains, origin.id, origin.coordinates.lat, origin.coordinates.lon]);
+  }, [mountains, origin?.id, origin?.coordinates.lat, origin?.coordinates.lon]);
 
   return (
     <figure className={`mountainmap mountainmap-${variant}`}>
@@ -385,14 +385,14 @@ export function MountainMap({
           maxZoom={16}
         />
 
-        <MapAccessibleLabel label={`Map of ${mountains.length} mountains relative to ${origin.name}`} />
+        <MapAccessibleLabel label={`Map of ${mountains.length} mountains${origin ? ` relative to ${origin.name}` : ''}`} />
         <MapAutoResize />
         <MapFraming origin={origin} selectedMountain={selected} routePoints={routePoints} homeBounds={homeBounds} />
 
         {routePoints && routePoints.length > 1 && (
           <Polyline positions={routePoints.map(toLatLng)} pathOptions={REAL_ROUTE_STYLE} />
         )}
-        {showApproximateLine && selected && (
+        {showApproximateLine && origin && selected && (
           <Polyline
             positions={[toLatLng(origin.coordinates), toLatLng(selected.coordinates)]}
             pathOptions={APPROXIMATE_ROUTE_STYLE}
@@ -408,20 +408,22 @@ export function MountainMap({
           snowPins={snowPins}
         />
 
-        <Marker
-          position={toLatLng(origin.coordinates)}
-          icon={originIcon}
-          interactive={false}
-          keyboard={false}
-          ref={(instance) => {
-            const el = instance?.getElement();
-            el?.setAttribute('aria-hidden', 'true');
-          }}
-        >
-          <Tooltip permanent direction="top" offset={[0, -6]} className="mm-origin-tooltip">
-            {isGps ? 'You' : origin.shortName}
-          </Tooltip>
-        </Marker>
+        {origin && (
+          <Marker
+            position={toLatLng(origin.coordinates)}
+            icon={originIcon}
+            interactive={false}
+            keyboard={false}
+            ref={(instance) => {
+              const el = instance?.getElement();
+              el?.setAttribute('aria-hidden', 'true');
+            }}
+          >
+            <Tooltip permanent direction="top" offset={[0, -6]} className="mm-origin-tooltip">
+              {isGps ? 'You' : origin.shortName}
+            </Tooltip>
+          </Marker>
+        )}
       </MapContainer>
 
       {/*

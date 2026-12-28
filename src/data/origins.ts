@@ -30,14 +30,12 @@ export const ORIGINS: Origin[] = [
   { id: 'san-diego', name: 'San Diego', shortName: 'San Diego', state: 'CA', coordinates: { lat: 32.7157, lon: -117.1611 } },
 ];
 
-export const DEFAULT_ORIGIN_ID = 'denver';
-
 /** The order and names the starting-city list groups its cities under. */
 export const ORIGIN_STATE_LABELS: Record<string, string> = {
-  CO: 'Colorado',
-  UT: 'Utah',
-  NM: 'New Mexico',
   CA: 'California',
+  CO: 'Colorado',
+  NM: 'New Mexico',
+  UT: 'Utah',
 };
 
 export const findOrigin = (id: string): Origin =>

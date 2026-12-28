@@ -32,7 +32,8 @@ export interface MapScreenProps {
   clock: ClockState;
   /** The day the pins and the sheet are ranked for. Today unless said otherwise. */
   date?: DateKey;
-  origin: Origin;
+  /** `null` until the rider has said where they start: every mountain, no ranking and no drive. */
+  origin: Origin | null;
   onOriginChange: (origin: Origin) => void;
   preferences?: RiderPreferences;
   /** Leave the map for the mountain's whole day on its own screen. */
@@ -88,6 +89,7 @@ export function MapScreen({
 
   const recState = useAsync<{ all: SkiDayPlan[]; bestId: string }>(
     async () => {
+      if (!origin) throw new Error('No starting point yet.');
       const recommendation = await recommend(mapRegistry, {
         mountains: MOUNTAINS,
         origin,
@@ -102,7 +104,8 @@ export function MapScreen({
     },
     // `clock.now` is read inside but deliberately not a dependency: the
     // whole-map ranking must not re-run every minute the tab is open.
-    [origin.id, origin.coordinates.lat, origin.coordinates.lon, date, clock.today, preferences],
+    [origin?.id, origin?.coordinates.lat, origin?.coordinates.lon, date, clock.today, preferences],
+    { enabled: origin !== null },
   );
 
   const plans = recState.status === 'ready' ? recState.data.all : null;
@@ -126,11 +129,11 @@ export function MapScreen({
   // Demo mode only: a mountain the shared ranking hasn't covered yet (still
   // loading, or the call failed) gets its simulated drive on its own. Live
   // mode never fetches a drive for the map.
-  const needsFallback = !liveTraffic && selectedMountain !== null && !selectedPlan && recState.status !== 'loading';
+  const needsFallback = origin !== null && !liveTraffic && selectedMountain !== null && !selectedPlan && recState.status !== 'loading';
 
   const fallbackRouteState = useAsync(
     async (): Promise<RouteResult | null> => {
-      if (!selectedMountain) return null;
+      if (!selectedMountain || !origin) return null;
       const [route] = resolveAccessRoutes(selectedMountain, origin);
       if (!route) return { kind: 'unavailable', message: 'No route known from this origin.' };
       const context = makeContext(date, clock.today, clock.now);
@@ -151,13 +154,13 @@ export function MapScreen({
     },
     // `clock.now` is read inside but deliberately not a dependency: the
     // fallback should not re-run every minute the tab is open.
-    [selectedMountain?.id, origin.id, origin.coordinates.lat, origin.coordinates.lon, date, clock.today],
+    [selectedMountain?.id, origin?.id, origin?.coordinates.lat, origin?.coordinates.lon, date, clock.today],
     { enabled: needsFallback },
   );
 
   const mapRoute = useMemo((): MapRoutePreview | 'loading' | 'error' | null => {
     // No drive and no road line on the map from live traffic: see MAP_TRAFFIC_REASON.
-    if (!selectedMountain || liveTraffic) return null;
+    if (!selectedMountain || !origin || liveTraffic) return null;
     if (selectedPlan) {
       if (!selectedPlan.departure) return 'error';
       return {
@@ -173,7 +176,7 @@ export function MapScreen({
     if (fallbackRouteState.status === 'error') return 'error';
     if (!fallbackRouteState.data) return null;
     return fallbackRouteState.data.kind === 'ok' ? fallbackRouteState.data.preview : 'error';
-  }, [selectedMountain, selectedPlan, liveTraffic, needsFallback, fallbackRouteState]);
+  }, [selectedMountain, selectedPlan, origin, liveTraffic, needsFallback, fallbackRouteState]);
 
   const fallbackFailure =
     fallbackRouteState.status === 'ready' && fallbackRouteState.data?.kind === 'unavailable'
@@ -189,7 +192,7 @@ export function MapScreen({
       {!embedded && (
       <div className="mapscreen-top shell" role="region" aria-label="Map options">
         <p className="mapscreen-intro">
-          Every mountain, relative to {origin.id === 'gps' ? 'your location' : origin.shortName}.{' '}
+          Every mountain{origin && `, relative to ${origin.id === 'gps' ? 'your location' : origin.shortName}`}.{' '}
           {liveTraffic ? "Tap one for today's snow and its profile." : "Tap one for the drive, today's snow and its profile."}
         </p>
 
@@ -252,7 +255,7 @@ export function MapScreen({
                   )}
                 </div>
                 <dl className="mapscreen-peek-facts">
-                  {!liveTraffic && (
+                  {origin && !liveTraffic && (
                     <div>
                       <dt>Drive</dt>
                       <dd className="numeral">
@@ -265,12 +268,14 @@ export function MapScreen({
                       </dd>
                     </div>
                   )}
-                  <div>
-                    <dt>New snow</dt>
-                    <dd className="numeral">
-                      {selectedPlan?.freshSnowIn != null ? `${selectedPlan.freshSnowIn.toFixed(1)}″` : '–'}
-                    </dd>
-                  </div>
+                  {origin && (
+                    <div>
+                      <dt>New snow</dt>
+                      <dd className="numeral">
+                        {selectedPlan?.freshSnowIn != null ? `${selectedPlan.freshSnowIn.toFixed(1)}″` : '–'}
+                      </dd>
+                    </div>
+                  )}
                   {snow && (
                     <div>
                       <dt>Next 5 days</dt>
@@ -310,7 +315,7 @@ export function MapScreen({
                 ) : (
                   <section className="panel mapscreen-route" aria-live="polite">
                     <h2 className="section-title">Route to {selectedMountain.shortName}</h2>
-                    {liveTraffic && <p className="faint">{MAP_TRAFFIC_REASON}</p>}
+                    {origin && liveTraffic && <p className="faint">{MAP_TRAFFIC_REASON}</p>}
                     {mapRoute === 'loading' && <p className="faint">Checking the route…</p>}
                     {mapRoute === 'error' && (
                       <p className="mapscreen-route-error">
@@ -338,7 +343,7 @@ export function MapScreen({
                     <NavigateLinks
                       destination={selectedMountain.coordinates}
                       destinationLabel={selectedMountain.name}
-                      origin={origin.coordinates}
+                      origin={origin?.coordinates}
                     />
                   </section>
                 )}
