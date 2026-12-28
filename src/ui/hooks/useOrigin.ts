@@ -22,17 +22,18 @@ const storeOriginId = (id: string) => {
 };
 
 /**
- * Where you're starting from, remembered between visits.
+ * Where you're starting from, remembered between visits. `null` until someone
+ * says: the app never assumes a city on a rider's behalf.
  *
  * Only a manual city is ever written to storage. A GPS fix is used for the
  * current visit and never persisted — exact coordinates don't belong on disk,
  * and yesterday's location isn't today's anyway. Picking GPS leaves the last
  * chosen city in place as the fallback for next time.
  */
-export function useOrigin(defaultOriginId: string): [Origin, (origin: Origin) => void] {
-  const [origin, setOriginState] = useState<Origin>(() => {
+export function useOrigin(): [Origin | null, (origin: Origin) => void] {
+  const [origin, setOriginState] = useState<Origin | null>(() => {
     const stored = readStoredOriginId();
-    return findOrigin(stored && isManualCityOrigin(stored) ? stored : defaultOriginId);
+    return stored && isManualCityOrigin(stored) ? findOrigin(stored) : null;
   });
 
   const setOrigin = useCallback((next: Origin) => {

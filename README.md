@@ -26,8 +26,8 @@ Head home 2:42 PM · Home 4:28 PM
 
 Colorado, Utah, New Mexico and California — every lift-served mountain worth
 a ski-day decision in those four states, from Vail and Alta to Taos and
-Mammoth. Starting cities are grouped by state (Denver, Salt Lake City,
-Albuquerque, Los Angeles, the Bay Area, Reno for Tahoe, and more), and each
+Mammoth. Starting cities are grouped by state (Albuquerque, Denver, Los
+Angeles, Reno for Tahoe, Salt Lake City, the Bay Area, and more), and each
 city competes only the mountains it can realistically reach in a day. A GPS
 fix competes everything within 300 miles.
 
@@ -40,8 +40,13 @@ asking.
 
 | Sort | Leads with | Then |
 |---|---|---|
-| **Best day** (where it opens) | The winner as a card: why it won and, when something could ruin the day, a **Watch out** line with its source | Every other mountain in reach, ranked: when to leave, the drive, overnight snow, what's open, the ticket |
+| **Best day** (where it opens once you've said where you start) | The winner as a card: why it won and, when something could ruin the day, a **Watch out** line with its source | Every other mountain in reach, ranked: when to leave, the drive, overnight snow, what's open, the ticket |
 | **Fallen** · **Falling** · **Coming** | The most snow, by name, over that mountain | The rest by snow. Each number says whether a SNOTEL station measured it or the weather model estimated or forecast it |
+
+The app never assumes a city. A first visit opens on **Coming** across every
+mountain, and "Where are you starting from?" is asked only where the answer
+depends on it: Best day, a mountain's day plan, the range planner and the drive
+on a profile.
 
 Best day ranks for today, tomorrow, the weekend or any day up to two months
 out. One row under the answer decides which mountains: a search by name,

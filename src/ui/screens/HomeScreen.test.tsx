@@ -22,7 +22,7 @@ function show(data: Recommendation, { date = TODAY, view = {}, settings = {} }: 
   const props: HomeScreenProps = {
     registry: createDemoRegistry(),
     clock: { today: TODAY, now: 7 * 60 },
-    view: { ...homeViewFor(''), ...view },
+    view: { ...homeViewFor('', true), ...view },
     onViewChange: noop,
     plans: { status: 'ready', data, reload },
     snow: { status: 'loading' },

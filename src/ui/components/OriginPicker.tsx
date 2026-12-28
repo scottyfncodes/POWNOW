@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { GPS_ORIGIN_ID, ORIGINS, ORIGIN_STATE_LABELS, findOrigin, gpsOrigin } from '@/data/origins';
 import type { Origin } from '@/domain/mountain';
 
 export interface OriginPickerProps {
-  origin: Origin;
+  /** `null` until the rider has said. */
+  origin: Origin | null;
   onChange: (origin: Origin) => void;
 }
 
@@ -74,28 +75,32 @@ function useLocate(onChange: (origin: Origin) => void) {
 /** Minimal typing: where you're starting from is a tap, not a text field. Cities are grouped by state. */
 export function OriginPicker({ origin, onChange }: OriginPickerProps) {
   const { state, locate } = useLocate(onChange);
-  const isGps = origin.id === GPS_ORIGIN_ID;
+  // Your ride can open over a page that is asking the same thing.
+  const selectId = useId();
+  const isGps = origin?.id === GPS_ORIGIN_ID;
 
   return (
     <div className="originpicker">
       <div className="originpicker-row">
-        <label className="originpicker-label" htmlFor="origin-select">
+        <label className="originpicker-label" htmlFor={selectId}>
           Starting from
         </label>
         <div className="originpicker-control">
           <select
-            id="origin-select"
-            value={isGps ? '' : origin.id}
+            id={selectId}
+            value={!origin || isGps ? '' : origin.id}
             onChange={(event) => onChange(findOrigin(event.target.value))}
           >
-            {isGps && (
+            {(!origin || isGps) && (
               <option value="" disabled>
-                Your current location
+                {isGps ? 'Your current location' : 'Choose a city'}
               </option>
             )}
             {Object.entries(ORIGIN_STATE_LABELS).map(([state, label]) => (
               <optgroup key={state} label={label}>
-                {ORIGINS.filter((city) => city.state === state).map((city) => (
+                {ORIGINS.filter((city) => city.state === state)
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((city) => (
                   <option key={city.id} value={city.id}>
                     {city.name}
                   </option>

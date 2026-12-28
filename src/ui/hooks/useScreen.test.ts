@@ -22,10 +22,10 @@ describe('routeFromHash: every screen is a URL', () => {
   it('sends every tab the app used to have to the one page, opened on what it pointed at', () => {
     for (const old of ['#/snow', '#/map', '#/list', '#/picks', '#/now', '#/today']) expect(routeFromHash(old)).toEqual(HOME);
     expect(routeFromHash('#/plan')).toEqual({ screen: 'setup', mountainId: null });
-    expect(homeViewFor('#/snow')).toMatchObject({ sort: 'fallen', map: false });
-    expect(homeViewFor('#/map')).toMatchObject({ sort: 'fallen', map: true });
-    expect(homeViewFor('#/list')).toMatchObject({ sort: 'best', scope: 'all' });
-    for (const best of ['', '#/picks', '#/today']) expect(homeViewFor(best)).toMatchObject({ sort: 'best', scope: 'near' });
+    expect(homeViewFor('#/snow', true)).toMatchObject({ sort: 'fallen', map: false });
+    expect(homeViewFor('#/map', true)).toMatchObject({ sort: 'fallen', map: true });
+    expect(homeViewFor('#/list', true)).toMatchObject({ sort: 'best', scope: 'all' });
+    for (const best of ['', '#/picks', '#/today']) expect(homeViewFor(best, true)).toMatchObject({ sort: 'best', scope: 'near' });
   });
 
   it('sends anything unknown to the page', () => {

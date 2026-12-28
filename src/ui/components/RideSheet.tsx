@@ -5,7 +5,7 @@ import { RiderSettingsPanel } from '@/ui/components/RiderSettings';
 import type { RiderSettings } from '@/ui/hooks/usePreferences';
 
 export interface RideSheetProps {
-  origin: Origin;
+  origin: Origin | null;
   onOriginChange: (origin: Origin) => void;
   settings: RiderSettings;
   onSettingsChange: (patch: Partial<RiderSettings>) => void;
@@ -59,7 +59,7 @@ export function RideSheet({ origin, onOriginChange, settings, onSettingsChange, 
           Weighing several days? Compare a whole range →
         </button>
         <button type="button" className="ridesheet-cta" onClick={onClose}>
-          Show me
+          {origin ? 'Show me' : 'Done'}
         </button>
       </div>
     </div>

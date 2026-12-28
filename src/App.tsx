@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_PREFERENCES } from '@/config/weights';
 import { resolveEnvironment } from '@/config/env';
-import { MOUNTAINS } from '@/data/mountains';
+import { MOUNTAINS, findMountain } from '@/data/mountains';
 import type { DateKey } from '@/domain/dates';
+import type { Origin } from '@/domain/mountain';
 import { at } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
 import { recommend } from '@/engine/plan';
@@ -20,10 +21,11 @@ import { usePreferences } from '@/ui/hooks/usePreferences';
 import { useAsync } from '@/ui/hooks/useRecommendation';
 import { type Route, type Screen, useScreen } from '@/ui/hooks/useScreen';
 import { HomeScreen } from '@/ui/screens/HomeScreen';
-import { type HomeView, homeViewFor } from '@/ui/screens/homeView';
+import { HOME_VIEW, type HomeView, homeViewFor } from '@/ui/screens/homeView';
 import { LaterScreen } from '@/ui/screens/LaterScreen';
 import { MountainScreen } from '@/ui/screens/MountainScreen';
 import { ProfileScreen } from '@/ui/screens/ProfileScreen';
+import { StartScreen } from '@/ui/screens/StartScreen';
 
 /** An answer older than this is asked for again when the app comes back to the front. */
 const STALE_MS = 15 * 60 * 1000;
@@ -58,7 +60,7 @@ export default function App({ registry: injected }: AppProps = {}) {
   const registry = useMemo(() => injected ?? createProviderRegistry(), [injected]);
   const clock = useClock();
   const [route, navigate] = useScreen();
-  const [origin, setOrigin] = useOrigin(DEFAULT_PREFERENCES.originId);
+  const [origin, saveOrigin] = useOrigin();
   const [settings, updateSettings, resetSettings] = usePreferences();
   const [chosenDate, setChosenDate] = useState<DateKey>(clock.today);
   // Where a mountain screen was opened from, so its back arrow returns there.
@@ -66,8 +68,14 @@ export default function App({ registry: injected }: AppProps = {}) {
   // Where a profile was opened from, likewise.
   const profileReturnRef = useRef<Route>(HOME);
   // Held here, not on the page, so coming back from a mountain finds the sort and search as they were.
-  const [view, setView] = useState<HomeView>(() => homeViewFor(window.location.hash));
+  const [view, setView] = useState<HomeView>(() => homeViewFor(window.location.hash, origin !== null));
   const changeView = useCallback((patch: Partial<HomeView>) => setView((current) => ({ ...current, ...patch })), []);
+
+  const setOrigin = (next: Origin) => {
+    saveOrigin(next);
+    // Saying where you start, on the page, is asking for the ranking.
+    if (!origin && (route.screen === 'home' || route.screen === 'setup')) changeView(HOME_VIEW);
+  };
 
   // A separately hosted proxy on a free tier can be asleep; give its cold
   // start a head start against the user's dwell time on the way to a ranking. A
@@ -81,8 +89,8 @@ export default function App({ registry: injected }: AppProps = {}) {
   }, []);
 
   const preferences = useMemo(
-    () => ({ ...DEFAULT_PREFERENCES, ...settings, originId: origin.id }),
-    [origin.id, settings],
+    () => ({ ...DEFAULT_PREFERENCES, ...settings, ...(origin && { originId: origin.id }) }),
+    [origin, settings],
   );
 
   // A day chosen yesterday and left in the tab is today's problem now.
@@ -102,22 +110,26 @@ export default function App({ registry: injected }: AppProps = {}) {
   const [started, setStarted] = useState(wants);
   if (wants && !started) setStarted(true);
 
+  // No starting point, no ranking: a day is planned around the drive.
+  const start = ranking.origin;
   const plans = useAsync(
-    () =>
-      recommend(registry, {
+    async () => {
+      if (!start) throw new Error('No starting point yet.');
+      return recommend(registry, {
         mountains: MOUNTAINS,
-        origin: ranking.origin,
+        origin: start,
         date,
         today: clock.today,
         // A future day is planned from a normal morning, not from whatever
         // minute it happens to be right now.
         now: isToday ? clock.now : at(6, 0),
         preferences: ranking.preferences,
-      }),
+      });
+    },
     // `clock.now` is read inside but deliberately not a dependency: the
     // ranking must not re-run every minute the page is open.
-    [ranking.origin.id, ranking.origin.coordinates.lat, ranking.origin.coordinates.lon, date, clock.today, ranking.preferences],
-    { enabled: started },
+    [start?.id, start?.coordinates.lat, start?.coordinates.lon, date, clock.today, ranking.preferences],
+    { enabled: started && start !== null },
   );
 
   // Every mountain's last day and next five of snow, and every station's own
@@ -211,6 +223,16 @@ export default function App({ registry: injected }: AppProps = {}) {
   function renderScreen() {
     switch (route.screen) {
       case 'mountain':
+        if (!start) {
+          return (
+            <StartScreen
+              title={findMountain(route.mountainId ?? '')?.shortName ?? 'YOUR DAY'}
+              why="When to leave, the drive and when to head home are all timed from there."
+              onChange={setOrigin}
+              onBack={() => goBackTo(returnToRef.current)}
+            />
+          );
+        }
         return (
           <MountainScreen
             mountainId={route.mountainId ?? ''}
@@ -230,11 +252,22 @@ export default function App({ registry: injected }: AppProps = {}) {
             registry={registry}
             clock={clock}
             origin={origin}
+            onOriginChange={setOrigin}
             onBack={() => goBackTo(profileReturnRef.current)}
             onSeeCall={openMountain('profile')}
           />
         );
       case 'later':
+        if (!origin) {
+          return (
+            <StartScreen
+              title="LATER"
+              why="Each day is ranked by the mountains you can reach from there."
+              onChange={setOrigin}
+              onBack={() => navigate('home')}
+            />
+          );
+        }
         return (
           <LaterScreen
             registry={registry}

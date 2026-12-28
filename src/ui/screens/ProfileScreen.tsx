@@ -22,6 +22,7 @@ import { ElevationSilhouette } from '@/ui/components/ElevationSilhouette';
 import { MountainProfilePanel } from '@/ui/components/MountainProfilePanel';
 import { MountainScene } from '@/ui/components/MountainScene';
 import { NavigateLinks } from '@/ui/components/NavigateLinks';
+import { OriginPicker } from '@/ui/components/OriginPicker';
 import { ParkingPanel } from '@/ui/components/ParkingPanel';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
 import { SnowpackPanel } from '@/ui/components/SnowpackPanel';
@@ -37,7 +38,8 @@ export interface ProfileScreenProps {
   mountainId: string;
   registry: ProviderRegistry;
   clock: ClockState;
-  origin: Origin;
+  origin: Origin | null;
+  onOriginChange: (origin: Origin) => void;
   onBack: () => void;
   /** Over to the engine's take on this mountain: verdict, score and when to leave. */
   onSeeCall: (mountainId: string) => void;
@@ -71,7 +73,7 @@ const attempt = async <T,>(providerId: string, run: () => Promise<Availability<T
  * not the whole-state ranking — and, like everywhere else, shows a real value
  * or says it's unavailable.
  */
-export function ProfileScreen({ mountainId, registry, clock, origin, onBack, onSeeCall }: ProfileScreenProps) {
+export function ProfileScreen({ mountainId, registry, clock, origin, onOriginChange, onBack, onSeeCall }: ProfileScreenProps) {
   const mountain = findMountain(mountainId) ?? null;
 
   const facts = useAsync<MountainFacts | null>(
@@ -146,7 +148,7 @@ export function ProfileScreen({ mountainId, registry, clock, origin, onBack, onS
           {ready ? <GroundToday facts={ready} /> : <NowSkeleton failed={facts.status === 'error'} onRetry={facts.reload} />}
         </section>
 
-        <GettingThere mountain={mountain} origin={origin} />
+        <GettingThere mountain={mountain} origin={origin} onOriginChange={onOriginChange} />
 
         {ready && <ParkingPanel parking={ready.parking} />}
 
@@ -356,18 +358,20 @@ function NowSkeleton({ failed, onRetry }: { failed: boolean; onRetry: () => void
   );
 }
 
-function GettingThere({ mountain, origin }: { mountain: Mountain; origin: Origin }) {
-  const [route] = resolveAccessRoutes(mountain, origin);
-  const from = origin.id === 'gps' ? 'your location' : origin.shortName;
+function GettingThere({ mountain, origin, onOriginChange }: { mountain: Mountain; origin: Origin | null; onOriginChange: (origin: Origin) => void }) {
+  const [route] = origin ? resolveAccessRoutes(mountain, origin) : [];
+  const from = origin?.id === 'gps' ? 'your location' : origin?.shortName;
   return (
     <section className="panel profileroute" aria-labelledby="profileroute-heading">
       <header className="panel-head">
         <h2 id="profileroute-heading" className="section-title">
           Getting there
         </h2>
-        <span className="panel-head-note">from {from}</span>
+        {origin && <span className="panel-head-note">from {from}</span>}
       </header>
-      {route ? (
+      {!origin ? (
+        <OriginPicker origin={null} onChange={onOriginChange} />
+      ) : route ? (
         <>
           <p className="profileroute-label">{route.label}</p>
           <dl className="mapscreen-route-stats">
@@ -391,7 +395,7 @@ function GettingThere({ mountain, origin }: { mountain: Mountain; origin: Origin
       ) : (
         <p className="profilenow-unavailable">No route known from {from}.</p>
       )}
-      <NavigateLinks destination={mountain.coordinates} destinationLabel={mountain.name} origin={origin.coordinates} />
+      <NavigateLinks destination={mountain.coordinates} destinationLabel={mountain.name} origin={origin?.coordinates} />
     </section>
   );
 }

@@ -1697,14 +1697,21 @@ const text = (node) => (node ? node.text.replace(/\s+/g, ' ').trim() : '');
 export const MARKUP_PAGES = {
   telluride: {
     url: 'https://tellurideskiresort.com/snow-report',
-    // The status column's word; the icon beside it disagreed on the town gondola.
+    // Status is the row's icon. The last column holds the day's hours, or the
+    // word CLOSED, which wins: on 2026-10-31 the icon beside it still read open.
     // The free gondola is town transport, not a ski lift.
     rows: (root) =>
       root
         .querySelectorAll('.tsr-report-app-lift-status tbody tr')
-        .map((tr) => tr.querySelectorAll('td'))
-        .map((td) => [text(td[1]), text(td[3])])
+        .map((tr) => [tr.querySelectorAll('td'), tr.querySelector('[class*="tsr-report-app-icon-"]')?.getAttribute('class')])
+        .map(([td, icon]) => [text(td[1]), /closed/i.test(text(td[3])) ? 'closed' : /icon-(open|hold|closed)/.exec(icon ?? '')?.[1]])
         .filter(([name]) => !/free gondola/i.test(name)),
+    // The page's own count of runs: "Open 67/149 Groomed 36/149". The lift count beside it is not groomed.
+    trails: (root) => {
+      const summary = root.querySelectorAll('.tsr-report-app-lifts-wrapper').map(text).find((line) => /groomed/i.test(line));
+      const counts = /open\s*(\d+)\s*\/\s*(\d+)/i.exec(summary ?? '');
+      return counts && { open: Number(counts[1]), total: Number(counts[2]) };
+    },
   },
   monarch: {
     url: 'https://skimonarch.com/conditions/',
@@ -1764,7 +1771,9 @@ export function parseMarkupPage(id, html) {
   const page = MARKUP_PAGES[id];
   if (!page) return null;
   try {
-    return liftsFromRows(page.rows(parseHtml(html)), 'markup');
+    const root = parseHtml(html);
+    const report = liftsFromRows(page.rows(root), 'markup');
+    return report && { ...report, trails: page.trails?.(root) ?? report.trails };
   } catch {
     return null;
   }
