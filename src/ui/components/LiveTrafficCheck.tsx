@@ -6,7 +6,7 @@ import { checkLiveTraffic, type LiveCheckResult } from '@/providers/live/liveTra
 import { GoogleMapsAttribution } from './GoogleMapsAttribution';
 
 /**
- * "Check live traffic", under today's pick. Nothing is asked of Google until
+ * "Check live traffic", under the winner of today's ranking. Nothing is asked of Google until
  * the rider taps; then one request times the pick and the close rivals whose
  * estimates could plausibly swap places (`engine/liveCheck.ts`). The answer
  * sits beside the estimates and changes nothing: the ranking stays on

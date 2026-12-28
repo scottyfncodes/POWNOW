@@ -131,7 +131,7 @@ terms first.
 - Not used by default since estimate-first (PR #54). Rankings never call
   Google.
 - "Check live traffic" (`POST /api/live-check`, `ui/components/LiveTrafficCheck.tsx`):
-  only when a rider taps it under today's pick. One Compute Routes call per
+  only when a rider taps it under the winner of today's ranking. One Compute Routes call per
   contender, at most 3: the pick, plus rivals whose uncertainty band reaches
   it (`engine/liveCheck.ts`, ported from Track B). Each is timed at its
   planned departure if that is still ahead, otherwise leaving now. The calls

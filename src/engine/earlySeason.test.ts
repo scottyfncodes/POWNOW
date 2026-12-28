@@ -187,6 +187,15 @@ describe('recommend() on a November morning', () => {
     expect(rec.comparison).toMatch(/^None of the 3 mountains in reach are open today\. First to open: (COPPER|BRECK|.+), Nov 6 \(projected\)\.$/);
   });
 
+  it('names the day being planned, not today, when planning ahead', async () => {
+    const rec = await recommend(
+      registryWith({ copper: allClosed(), breckenridge: allClosed(35), loveland: allClosed(10) }),
+      { mountains: closedField, origin: denver, date: '2026-11-03', today: NOV_1, now: 6 * 60 },
+    );
+    expect(rec.noneOpen).toBe(true);
+    expect(rec.comparison).toMatch(/^None of the 3 mountains in reach are open on Nov 3\. /);
+  });
+
   it('has a plain line when no resort in the field has announced a date', () => {
     expect(noneOpenLine(2, null)).toBe('None of the 2 mountains in reach are open today. No opening dates announced yet.');
   });

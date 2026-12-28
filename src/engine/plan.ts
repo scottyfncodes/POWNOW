@@ -420,6 +420,9 @@ export async function recommend(
   // comparing with a closed or uncallable mountain compares with stand-ins.
   const rival = alternatives.find((plan) => !isNotSkiable(plan) && plan.noCall === null);
 
+  // "today", or "on Dec 19": these lines are also read about a day being planned ahead.
+  const when = options.date === options.today ? 'today' : `on ${shortDate(options.date)}`;
+
   return {
     date: options.date,
     origin: options.origin,
@@ -427,12 +430,12 @@ export async function recommend(
     alternatives,
     all: plans,
     comparison: noneOpen
-      ? noneOpenLine(plans.length, nextOpening)
+      ? noneOpenLine(plans.length, nextOpening, when)
       : noneConfirmedOpen
-        ? noneConfirmedLine(plans, nextOpening)
+        ? noneConfirmedLine(plans, nextOpening, when)
         : rival
           ? comparisonFor(best, rival)
-          : 'The only mountain in reach confirmed open today.',
+          : `The only mountain in reach confirmed open ${when}.`,
     generatedAt: new Date().toISOString(),
     usingDemoData: registry.usingDemoData,
     caveats,
@@ -444,12 +447,12 @@ export async function recommend(
 }
 
 /** The plain answer when nothing in the field is open. */
-export function noneOpenLine(count: number, next: Recommendation['nextOpening']): string {
+export function noneOpenLine(count: number, next: Recommendation['nextOpening'], when = 'today'): string {
   const field = count === 1 ? 'The one mountain in reach is' : `None of the ${count} mountains in reach are`;
   const first = next
     ? ` First to open: ${next.shortName}, ${shortDate(next.date)}${next.status === 'projected' ? ' (projected)' : ''}.`
     : ' No opening dates announced yet.';
-  return `${count === 1 ? `${field} not open today.` : `${field} open today.`}${first}`;
+  return `${count === 1 ? `${field} not open ${when}.` : `${field} open ${when}.`}${first}`;
 }
 
 /**
@@ -458,7 +461,7 @@ export function noneOpenLine(count: number, next: Recommendation['nextOpening'])
  * forecast is what's missing the line says which lift and road reports did
  * come through.
  */
-export function noneConfirmedLine(plans: SkiDayPlan[], next: Recommendation['nextOpening']): string {
+export function noneConfirmedLine(plans: SkiDayPlan[], next: Recommendation['nextOpening'], when = 'today'): string {
   const couldBeOpen = plans.filter((plan) => !isNotSkiable(plan));
   const noWeather = couldBeOpen.filter((plan) => plan.noCallCause === 'weather');
   const noLifts = couldBeOpen.filter((plan) => plan.noCallCause === 'lift-report');
@@ -478,7 +481,7 @@ export function noneConfirmedLine(plans: SkiDayPlan[], next: Recommendation['nex
   const silentPart =
     noLifts.length === 1 ? ' One has no lift report, so check before you go.' : ` ${noLifts.length} have no lift report, so check before you go.`;
   const first = next ? ` First announced opening: ${next.shortName}, ${shortDate(next.date)}${next.status === 'projected' ? ' (projected)' : ''}.` : '';
-  return `Nothing in reach is confirmed open today.${noLifts.length > 0 ? silentPart : ''}${first}`;
+  return `Nothing in reach is confirmed open ${when}.${noLifts.length > 0 ? silentPart : ''}${first}`;
 }
 
 /** " Lift reports: 15 of 25 in. Road reports: 12 of 14 in." for the mountains in `plans`. */

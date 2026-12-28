@@ -9,8 +9,8 @@ import { ORIGIN_STORAGE_KEY } from '@/ui/hooks/useOrigin';
 import { PREFERENCES_STORAGE_KEY } from '@/ui/hooks/usePreferences';
 
 /**
- * These tests walk the product's actual promise: open it and get today's
- * call, browse every mountain, say how you ride, get every mountain ranked, open one and get an answer you can
+ * These tests walk the product's actual promise: open it and see where the
+ * snow is, browse every mountain, say how you ride, get every mountain ranked, open one and get an answer you can
  * act on — and, from the same step, pick a date and get a projection that is
  * honest about being one.
  */
@@ -30,12 +30,10 @@ afterEach(() => {
 
 const user = () => userEvent.setup();
 
-const seeWhy = () => screen.getByRole('button', { name: /^See why/ });
-
-/** The four destinations, always in the bottom nav. */
+/** The three destinations, always in the bottom nav. */
 const nav = () => screen.getByRole('navigation', { name: 'Main' });
-const tabButton = (name: 'Today' | 'Snow' | 'Plan' | 'Mountains') => within(nav()).getByRole('button', { name });
-async function openTab(name: 'Today' | 'Snow' | 'Plan' | 'Mountains') {
+const tabButton = (name: 'Snow' | 'Plan' | 'Mountains') => within(nav()).getByRole('button', { name });
+async function openTab(name: 'Snow' | 'Plan' | 'Mountains') {
   await user().click(tabButton(name));
 }
 /** Plan: the Your ride step. */
@@ -46,12 +44,12 @@ async function openSetup() {
 async function openList() {
   await openTab('Mountains');
 }
-/** A button on the screen itself, not in the bottom nav (which also has a "Today"). */
+/** A button on the screen itself, not in the bottom nav. */
 const onScreen = () => within(screen.getByRole('main'));
 const showMe = () => screen.getByRole('button', { name: /^SHOW ME/ });
 const picksList = () => screen.getByRole('list', { name: /mountains, best first/i });
 
-/** Home → the list → Your ride → SHOW ME, and wait for the ranked cards. */
+/** Plan → Your ride → SHOW ME, and wait for the ranked cards. */
 async function tapShowMe() {
   await openSetup();
   await user().click(showMe());
@@ -68,70 +66,7 @@ async function tapNow(registry?: ReturnType<typeof createDemoRegistry>) {
   });
 }
 
-describe('the home screen', () => {
-  it("leads with today's answer: the pick, its verdict and score, and why", async () => {
-    window.history.replaceState(null, '', '/#/today');
-    render(<App />);
-    expect(screen.getByText('Find your best mountain day.')).toBeInTheDocument();
-    await waitFor(() => expect(seeWhy()).toBeEnabled(), { timeout: 12_000 });
-    const pick = screen.getByRole('heading', { level: 1 });
-    expect(MOUNTAINS.map((mountain) => mountain.shortName)).toContain(pick.textContent);
-    expect(screen.getByText(/^TODAY · from Denver$/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/out of 10/i).length).toBeGreaterThan(0);
-    const why = screen.getByRole('list', { name: 'Why' });
-    expect(within(why).getByText('Snow')).toBeInTheDocument();
-    expect(within(why).getByText('Lifts')).toBeInTheDocument();
-    expect(within(why).getByText(/^Leave /)).toBeInTheDocument();
-  }, 15_000);
-
-  it('the wordmark is the header, not a button: one action on the screen, the rest in the nav', async () => {
-    render(<App />);
-    expect(screen.getByRole('banner').textContent).toMatch(/^POWNOW/);
-    expect(screen.queryByRole('button', { name: /POWNOW/ })).not.toBeInTheDocument();
-    await waitFor(() => expect(seeWhy()).toBeEnabled(), { timeout: 12_000 });
-    expect(onScreen().getAllByRole('button').map((button) => button.textContent)).toEqual(['SEE WHY']);
-  });
-
-  it('shows a skeleton of the same layout while the call is being made, and SEE WHY waits for it', () => {
-    window.history.replaceState(null, '', '/#/today');
-    render(<App />);
-    expect(screen.getByRole('status')).toHaveTextContent(/checking the mountain/i);
-    expect(screen.getByRole('heading', { level: 1 }).querySelector('.home-skel')).not.toBeNull();
-    expect(seeWhy()).toBeDisabled();
-  });
-
-  it('says a failed call in one line under the hero, with a way to try again', async () => {
-    const registry = createDemoRegistry();
-    // Every feed failure is absorbed per mountain; only a broken registry fails the whole call.
-    Object.defineProperty(registry, 'weather', {
-      get: () => {
-        throw new Error('The forecast service fell over.');
-      },
-    });
-    window.history.replaceState(null, '', '/#/today');
-    render(<App registry={registry} />);
-    const alert = await screen.findByRole('alert', {}, { timeout: 12_000 });
-    expect(alert).toHaveTextContent('The forecast service fell over.');
-    expect(within(alert).getByRole('button', { name: /try again/i })).toBeInTheDocument();
-    expect(alert.closest('section')!.querySelector('h1')).not.toBeNull();
-    expect(tabButton('Mountains')).toBeEnabled();
-  }, 15_000);
-
-  it('SEE WHY opens the pick\'s whole day, and back returns home', async () => {
-    window.history.replaceState(null, '', '/#/today');
-    render(<App />);
-    await waitFor(() => expect(seeWhy()).toBeEnabled(), { timeout: 12_000 });
-    const name = screen.getByRole('heading', { level: 1 }).textContent;
-    await user().click(seeWhy());
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/mountain\//));
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(name), { timeout: 12_000 });
-    expect(screen.getByRole('heading', { name: /when to leave/i })).toBeInTheDocument();
-    // The day opens inside Today, not in some other tab.
-    expect(tabButton('Today')).toHaveAttribute('aria-current', 'page');
-    await user().click(screen.getByRole('button', { name: /back to start/i }));
-    await waitFor(() => expect(seeWhy()).toBeInTheDocument());
-  }, 20_000);
-
+describe('getting around', () => {
   it('keeps where the data comes from one tap away, in a Sources sheet on Mountains', async () => {
     render(<App />);
     await openList();
@@ -149,28 +84,14 @@ describe('the home screen', () => {
     expect(screen.queryByLabelText(/starting from/i)).not.toBeInTheDocument();
   });
 
-  it('says plainly, beside the answer, that it is running on demo data', async () => {
-    window.history.replaceState(null, '', '/#/today');
-    render(<App />);
-    const hero = screen.getByRole('heading', { level: 1 }).closest('section')!;
-    expect(within(hero).getByText('DEMO DATA')).toBeInTheDocument();
-    expect(screen.getByText(/No live weather, traffic or lift feeds/i)).toBeInTheDocument();
-    expect(screen.queryByText(/^LIVE$/)).not.toBeInTheDocument();
-  });
-
-  it('opens on Today whatever the hour, with four destinations always in the nav', async () => {
+  it('opens on Snow, with three destinations always in the nav', async () => {
     render(<App />);
     expect(window.location.hash).toBe('');
-    await waitFor(() => expect(seeWhy()).toBeEnabled(), { timeout: 12_000 });
-    expect(within(nav()).getAllByRole('button').map((tab) => tab.textContent)).toEqual(['Today', 'Snow', 'Plan', 'Mountains']);
-    expect(tabButton('Today')).toHaveAttribute('aria-current', 'page');
-    // Nothing behind Today: it is where the app starts.
-    expect(screen.queryByRole('button', { name: /back to start/i })).not.toBeInTheDocument();
-
-    await openTab('Snow');
-    expect(window.location.hash).toBe('#/snow');
+    expect(within(nav()).getAllByRole('button').map((tab) => tab.textContent)).toEqual(['Snow', 'Plan', 'Mountains']);
     expect(tabButton('Snow')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('list', { name: /fallen snow, most first/i })).toBeInTheDocument();
+    // Nothing behind Snow: it is where the app starts.
+    expect(screen.queryByRole('button', { name: /back to start/i })).not.toBeInTheDocument();
 
     await openTab('Mountains');
     expect(window.location.hash).toBe('#/list');
@@ -179,16 +100,27 @@ describe('the home screen', () => {
     await openTab('Plan');
     expect(window.location.hash).toBe('#/setup');
     expect(showMe()).toBeInTheDocument();
+
+    await openTab('Snow');
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(tabButton('Snow')).toHaveAttribute('aria-current', 'page');
   }, 15_000);
 
-  it('Plan owns the day: picking tomorrow there leaves Today and the Mountains list on today', async () => {
+  it('opening the app ranks nothing: the ranking runs when someone asks for it', async () => {
+    const registry = createDemoRegistry();
+    const operations = vi.spyOn(registry.mountain, 'getOperations');
+    render(<App registry={registry} />);
+    await waitFor(() => expect(screen.getByText(/^Most in the last 24 hours: /)).toBeInTheDocument(), { timeout: 12_000 });
+    expect(operations).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it('Plan owns the day: picking tomorrow there leaves the Mountains list on today', async () => {
     render(<App />);
     await openSetup();
+    expect(showMe()).toHaveTextContent('Today from Denver');
     await user().click(onScreen().getByRole('button', { name: /^Tomorrow/ }));
     expect(onScreen().getByRole('button', { name: /^Tomorrow/ })).toHaveAttribute('aria-pressed', 'true');
-
-    await openTab('Today');
-    expect(screen.getByText(/^TODAY · from Denver$/i)).toBeInTheDocument();
+    expect(showMe()).toHaveTextContent('Tomorrow from Denver');
 
     await openList();
     // No day picker on the directory any more: its scores are today's.
@@ -328,14 +260,14 @@ describe('the home screen', () => {
     expect(window.location.hash).toBe('#/mountain/keystone');
   }, 15_000);
 
-  it("the logo in every header goes to Today's pick", async () => {
+  it("the logo in every header goes to Snow, where the app opens", async () => {
     render(<App />);
     await tapShowMe();
     await user().click(within(picksList()).getAllByRole('button')[0]!);
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument(), { timeout: 12_000 });
-    await user().click(screen.getByRole('button', { name: /POW NOW: today's pick/i }));
+    await user().click(screen.getByRole('button', { name: /POW NOW: back to Snow/i }));
     await waitFor(() => expect(window.location.hash).toBe(''));
-    expect(tabButton('Today')).toHaveAttribute('aria-current', 'page');
+    expect(tabButton('Snow')).toHaveAttribute('aria-current', 'page');
   }, 20_000);
 
   it('Plan opens on the Your ride step: where from, which day, how you ride', async () => {
@@ -797,7 +729,7 @@ describe('navigation history', () => {
       window.history.back();
     });
     await waitFor(() => expect(window.location.hash).toBe(''));
-    expect(seeWhy()).toBeInTheDocument();
+    expect(tabButton('Snow')).toHaveAttribute('aria-current', 'page');
   });
 
   it('the in-app back arrow pops history rather than piling up entries', async () => {
@@ -821,22 +753,27 @@ describe('navigation history', () => {
     await waitFor(() => expect(screen.getByText(/^Projected$/)).toBeInTheDocument(), { timeout: 12_000 });
   });
 
-  it('opens a mountain straight from its link, and the old NOW link lands on today\'s picks', async () => {
+  it('opens a mountain straight from its link, and the old NOW and Today links land on today\'s picks', async () => {
     window.history.replaceState(null, '', '/#/mountain/vail');
     const first = render(<App />);
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('VAIL'), {
       timeout: 12_000,
     });
+    // A day opened from a link belongs to Plan: its back arrow goes to the ranking.
+    expect(tabButton('Plan')).toHaveAttribute('aria-current', 'page');
     first.unmount();
-    window.history.replaceState(null, '', '/#/now');
-    render(<App />);
-    await waitFor(() => expect(picksList()).toBeInTheDocument(), { timeout: 12_000 });
+    for (const old of ['/#/now', '/#/today']) {
+      window.history.replaceState(null, '', old);
+      const { unmount } = render(<App />);
+      await waitFor(() => expect(picksList()).toBeInTheDocument(), { timeout: 12_000 });
+      unmount();
+    }
   }, 20_000);
 
-  it('treats an unknown hash as Today, and keeps old links working', () => {
+  it('treats an unknown hash as Snow, and keeps old links working', () => {
     window.history.replaceState(null, '', '/#/nonsense');
     const first = render(<App />);
-    expect(seeWhy()).toBeInTheDocument();
+    expect(tabButton('Snow')).toHaveAttribute('aria-current', 'page');
     first.unmount();
     window.history.replaceState(null, '', '/#/list');
     const second = render(<App />);
@@ -850,14 +787,6 @@ describe('navigation history', () => {
     window.history.replaceState(null, '', '/#/plan');
     render(<App />);
     expect(showMe()).toBeInTheDocument();
-  });
-
-  it('reaches every mountain from a deep link to today without leaving the app', async () => {
-    window.history.replaceState(null, '', '/#/today');
-    render(<App />);
-    await openList();
-    expect(screen.getByRole('list', { name: /\d+ mountains, alphabetical/i })).toBeInTheDocument();
-    expect(window.location.hash).toBe('#/list');
   });
 });
 

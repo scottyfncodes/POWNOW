@@ -116,44 +116,7 @@
   }
 }
 
-/* ================================================================== home */
-
-.home {
-  position: relative;
-  min-height: 100dvh;
-  display: flex;
-  z-index: 1;
-}
-
-/* Header, the answer, then the actions at the bottom where a thumb is. */
-.home-inner {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-top: max(18px, calc(env(safe-area-inset-top) + 8px));
-  padding-bottom: max(22px, env(safe-area-inset-bottom));
-}
-
-.home-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.home-brand .wordmark-lg {
-  font-size: clamp(34px, 9.6vw, 52px);
-}
-
-.home-tagline {
-  margin-top: 8px;
-  font-size: 14px;
-  color: var(--ink-dim);
-  letter-spacing: -0.005em;
-}
+/* ================================================================ sheets */
 
 .home-sources {
   flex: none;
@@ -176,251 +139,7 @@
   border-color: var(--line-strong);
 }
 
-/* Full-bleed sky from the top of the screen down to the foot of the mountain. */
-.home-scene {
-  height: 58dvh;
-}
-
-.home-head,
-.home-eyebrow,
-.home-pick {
-  text-shadow: var(--on-sky);
-}
-
-/* The answer: today's pick, set like a summit sign on the sky over its own mountain. */
-.home-hero {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-}
-
-/* Where the mountain stands: whatever height the screen has to spare. */
-.home-window {
-  flex: 1 1 128px;
-  min-height: 128px;
-  max-height: 340px;
-}
-
-.home-eyebrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
-  font-size: 12px;
-  font-weight: 800;
-  font-stretch: var(--wide);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  color: var(--ice);
-}
-
-.home-pick {
-  margin: 0;
-  min-height: 0.9em;
-  /* --chars is the name's longest word: a heavy capital is up to ~0.77em wide here (MONARCH),
-     so the word always fits the column instead of breaking mid-word. */
-  --chars: 6;
-  --lines: 1;
-  font-size: max(40px, min(18vw, 112px, var(--short-cap, 112px), calc(min(100vw - 2 * var(--gutter), var(--shell) - 2 * var(--gutter)) / (var(--chars) * 0.77))));
-  font-weight: 900;
-  letter-spacing: -0.055em;
-  word-spacing: 0.16em;
-  line-height: 0.9;
-  color: var(--ink);
-  overflow-wrap: break-word;
-}
-
-/* A phone with its browser bars showing, or a small laptop: a two-word name gives up some height
-   so the button clears a warning. */
-@media (max-height: 820px) {
-  .home-pick {
-    --short-cap: calc(17.6dvh / var(--lines));
-  }
-}
-
-@media (max-height: 700px) {
-  .home-window {
-    min-height: 108px;
-    flex-basis: 108px;
-  }
-}
-
-.home-pick.is-muted {
-  color: var(--ink-dim);
-}
-
-.home-call {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.home-verdict {
-  min-height: 1em;
-  font-size: clamp(26px, 7.6vw, 38px);
-  font-weight: 900;
-  letter-spacing: -0.025em;
-  line-height: 1;
-  color: var(--ice);
-}
-
-.home-verdict.is-offseason {
-  color: var(--ink-dim);
-  font-size: clamp(20px, 5.8vw, 28px);
-}
-
-.home-offseason {
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--ink-dim);
-}
-
-.home-reasons {
-  display: flex;
-  flex-direction: column;
-  margin-top: 2px;
-  border-top: 1px solid var(--line);
-}
-
-.home-reasons li {
-  display: grid;
-  grid-template-columns: 58px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 10px;
-  min-height: 42px;
-  padding: 11px 0 10px;
-  border-bottom: 1px solid var(--line);
-}
-
-.home-reason-key {
-  font-size: 12px;
-  font-weight: 800;
-  font-stretch: var(--wide);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-.home-reason-val {
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.35;
-  color: var(--ink);
-}
-
-/* The skeleton is the same layout with the words not in yet — so the answer
-   lands in place rather than pushing the page around. */
-.home-skel {
-  display: inline-block;
-  vertical-align: middle;
-  height: 0.78em;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 45%, var(--surface) 90%);
-  background-size: 220% 100%;
-  animation: home-skel-sheen 1.4s var(--ease) infinite;
-}
-
-.home-skel-name {
-  width: 62%;
-}
-
-.home-skel-verdict {
-  width: 46%;
-}
-
-.home-skel-reason {
-  width: 72%;
-  height: 15px;
-}
-
-@keyframes home-skel-sheen {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -120% 0;
-  }
-}
-
-/* A failed call is one line under the hero, not a box in front of it. */
-.home-error {
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--wait);
-}
-
-.home-error-retry {
-  font-weight: 800;
-  color: var(--ice);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* From the reasons down: the box the button sticks within, so it stops short of a warning. */
-.home-rest {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* The way in stays under the thumb while the reasons scroll beneath it. */
-.home-cta {
-  position: sticky;
-  bottom: calc(var(--nav-h) + 10px);
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 62px;
-  flex: none;
-  padding: 0 10px 0 24px;
-  border-radius: 999px;
-  background: var(--ice);
-  box-shadow: var(--slab), 0 10px 22px 14px var(--bg);
-  color: var(--bg);
-  font-size: 20px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  transition:
-    transform 160ms var(--ease),
-    opacity 200ms var(--ease);
-}
-
-.home-cta:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-
-.home-cta:not(:disabled):active {
-  transform: scale(0.98);
-}
-
-.home-cta-go {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: rgba(4, 6, 10, 0.14);
-}
-
-.home-note {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-faint);
-  text-align: center;
-}
-
-.home-note strong {
-  color: var(--wait);
-  letter-spacing: 0.06em;
-}
-
-/* Sources: the credits, a sheet up from the bottom over the home. */
+/* Sources: the credits, a sheet up from the bottom of the screen. */
 .home-sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -456,78 +175,6 @@
 .home-sheet .credits {
   border-top: 0;
   padding-top: 0;
-}
-
-@media (min-width: 720px) {
-  .home-inner {
-    padding-top: 44px;
-    padding-bottom: 44px;
-  }
-
-  .home-window {
-    min-height: 190px;
-  }
-}
-
-.bigbutton {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  width: 100%;
-  min-height: 132px;
-  padding: 22px 24px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--line-strong);
-  background: var(--bg-raise);
-  text-align: left;
-  transition:
-    transform 160ms var(--ease),
-    border-color 160ms var(--ease),
-    box-shadow 220ms var(--ease);
-  overflow: hidden;
-}
-
-.bigbutton::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgba(124, 231, 255, 0.05);
-  opacity: 0;
-  transition: opacity 220ms var(--ease);
-  pointer-events: none;
-}
-
-.bigbutton:hover::after,
-.bigbutton:focus-visible::after {
-  opacity: 1;
-}
-
-.bigbutton:active {
-  transform: scale(0.985);
-}
-
-.bigbutton-word {
-  font-size: clamp(44px, 13vw, 68px);
-  font-weight: 900;
-  letter-spacing: -0.05em;
-  word-spacing: 0.16em;
-  line-height: 0.92;
-}
-
-.bigbutton-sub {
-  font-size: 15px;
-  color: var(--ink-dim);
-  max-width: 26ch;
-}
-
-.bigbutton-now {
-  border-color: rgba(124, 231, 255, 0.45);
-}
-
-.bigbutton-now .bigbutton-word {
-  color: var(--ice);
 }
 
 /* ========================================================= origin picker */
@@ -2595,7 +2242,7 @@
 
 /* ============================================================ bottom nav */
 
-/* The four destinations. Flat, the board's own background, a hairline above:
+/* The three destinations. Flat, the board's own background, a hairline above:
    it belongs to the page rather than floating over it. Labels lead; the
    active tab is the only thing in ice. */
 .bottomnav {
@@ -2611,7 +2258,7 @@
 
 .bottomnav-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   max-width: var(--shell);
   margin: 0 auto;
 }
@@ -2647,7 +2294,6 @@
 .bottomnav-label {
   font-size: 11px;
   font-weight: 800;
-  /* Normal width: "MOUNTAINS" has to fit a quarter of a 320px phone. */
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -2983,10 +2629,6 @@
     margin-inline: 0;
     border-radius: var(--radius);
     overflow: hidden;
-  }
-
-  .bigbutton {
-    min-height: 180px;
   }
 }
 
@@ -4305,8 +3947,48 @@
   color: var(--ink-faint);
 }
 
+/* The way to the answer stays under the thumb while the settings scroll beneath it. */
 .setup-cta {
-  margin-top: 8px;
+  position: sticky;
+  bottom: calc(var(--nav-h) + 10px);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 60px;
+  flex: none;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: var(--ice);
+  box-shadow: var(--slab), 0 10px 22px 14px var(--bg);
+  color: var(--bg);
+  text-align: left;
+}
+
+/* A control reached by keyboard scrolls clear of the pinned button. */
+.setup :is(button, input, select):not(.setup-cta) {
+  scroll-margin-bottom: calc(var(--nav-h) + 90px);
+}
+
+.setup-cta:active {
+  opacity: var(--press);
+}
+
+.setup-cta-word {
+  flex: none;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.setup-cta-sub {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: right;
 }
 
 .setup-range {
@@ -4375,6 +4057,20 @@
   font-size: 15px;
   line-height: 1.5;
   color: var(--ink);
+}
+
+/* The button is sized to its words, not to the column. */
+.picks-retry {
+  align-self: flex-start;
+}
+
+/* Under the winner, and gone when there is nothing to check. */
+.picks-live .livecheck {
+  padding: 2px 0 8px;
+}
+
+.picks-live:empty {
+  display: none;
 }
 
 .picks-demo {
@@ -4505,6 +4201,10 @@
 
 .mcard.is-offseason .mcard-verdict {
   color: var(--ink-dim);
+}
+
+.mcard-risks {
+  margin: 4px 0 2px;
 }
 
 .mcard-why {
@@ -5706,8 +5406,7 @@
    tiles give back some padding, so nothing runs past the edge of the screen. */
 @media (max-width: 359px) {
   .mcard-name,
-  .reccard-name,
-  .home-pick {
+  .reccard-name {
     font-stretch: 84%;
   }
 
@@ -5746,8 +5445,6 @@
 /* Archivo's black weight sets a narrow word space, and the tight tracking on
    display lines takes the rest: WORTH IT read as one word. Names and verdicts
    get the space back (the tracked display rules above carry their own). */
-.home-verdict,
-.home-noneopen-verdict,
 .mcard-verdict,
 .reccard-verdict,
 .mountainprofile-verdict,
@@ -5812,7 +5509,7 @@
   color: inherit;
 }
 
-/* Check live traffic: a rider's choice under today's pick, quiet until asked. */
+/* Check live traffic: a rider's choice under the day's winner, quiet until asked. */
 .livecheck {
   display: flex;
   flex-direction: column;
