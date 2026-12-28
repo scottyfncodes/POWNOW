@@ -42,8 +42,8 @@ export type OfficialFeed =
   | { kind: 'vail'; id: string }
   | { kind: 'alta'; id: 'alta' }
   | { kind: 'loveland'; id: 'loveland' }
-  /** A plain-markup lift list, see MARKUP_PAGES in server/index.mjs. */
-  | { kind: 'markup'; id: 'telluride' | 'monarch' | 'snowbasin' | 'brianhead' | 'sugarbowl' | 'sierra' };
+  /** A lift list read from the resort's own page, see server/markupPages.mjs. A test holds the ids to its keys. */
+  | { kind: 'markup'; id: string };
 
 export const RESORT_SOURCES: Record<string, ResortSource> = {
   vail: {
@@ -94,10 +94,12 @@ export const RESORT_SOURCES: Record<string, ResortSource> = {
     // and the purchase URL is its store's one-day ticket calendar.
     officialOpsUrl: 'https://www.purgatory.ski/mountain/weather-conditions-webcams/',
     officialPurchaseUrl: 'https://store.purgatory.ski/Calendar.aspx?Department=TICKET%3AWIN&Category=VARIABLE&Item=1DAY&Link=Lift+Tickets',
+    officialFeed: { kind: 'markup', id: 'purgatory' },
   },
   'wolf-creek': {
-    officialOpsUrl: 'https://wolfcreekski.com/mountain-report/',
+    officialOpsUrl: 'https://wolfcreekski.com/wcs-snow-report/',
     officialPurchaseUrl: 'https://wolfcreekski.com/lift-tickets/',
+    officialFeed: { kind: 'markup', id: 'wolf-creek' },
   },
   'arapahoe-basin': {
     officialOpsUrl: 'https://www.arapahoebasin.com/mountain/conditions-and-weather/',
@@ -149,6 +151,10 @@ const REGION_SOURCES: Record<string, ResortSource> = {
   'aspen-highlands': { liftieSlug: 'aspen-highlands', officialFeed: { kind: 'aspen', id: 'AspenHighlands' } },
   buttermilk: { liftieSlug: 'buttermilk', officialFeed: { kind: 'aspen', id: 'Buttermilk' } },
   snowmass: { liftieSlug: 'snowmass', officialFeed: { kind: 'aspen', id: 'Snowmass' } },
+  sunlight: { officialFeed: { kind: 'markup', id: 'sunlight' } },
+  powderhorn: { officialFeed: { kind: 'markup', id: 'powderhorn' } },
+  'echo-mountain': { officialFeed: { kind: 'markup', id: 'echo' } },
+  'granby-ranch': { officialFeed: { kind: 'markup', id: 'granby' } },
   alta: { liftieSlug: 'alta', officialFeed: { kind: 'alta', id: 'alta' } },
   snowbird: { liftieSlug: 'snowbird', officialFeed: { kind: 'powdr', id: 'snowbird' } },
   brighton: { liftieSlug: 'brighton', officialFeed: { kind: 'boyne', id: 'br' } },
@@ -157,8 +163,17 @@ const REGION_SOURCES: Record<string, ResortSource> = {
   'deer-valley': { liftieSlug: 'deer-valley', officialFeed: { kind: 'mtnpowder', id: '49' } },
   snowbasin: { liftieSlug: 'snowbasin', officialFeed: { kind: 'markup', id: 'snowbasin' } },
   'brian-head': { liftieSlug: 'brianhead', officialFeed: { kind: 'markup', id: 'brianhead' } },
+  'powder-mountain': { officialFeed: { kind: 'markup', id: 'powder-mountain' } },
+  'nordic-valley': { officialFeed: { kind: 'markup', id: 'nordic-valley' } },
+  sundance: { officialFeed: { kind: 'markup', id: 'sundance' } },
+  'beaver-mountain': { officialFeed: { kind: 'markup', id: 'beaver-mountain' } },
   taos: { liftieSlug: 'taos' },
-  'angel-fire': { liftieSlug: 'angel-fire' },
+  'angel-fire': { liftieSlug: 'angel-fire', officialFeed: { kind: 'markup', id: 'angel-fire' } },
+  'ski-santa-fe': { officialFeed: { kind: 'markup', id: 'santa-fe' } },
+  'red-river': { officialFeed: { kind: 'markup', id: 'red-river' } },
+  sipapu: { officialFeed: { kind: 'markup', id: 'sipapu' } },
+  pajarito: { officialFeed: { kind: 'markup', id: 'pajarito' } },
+  'ski-apache': { officialFeed: { kind: 'markup', id: 'ski-apache' } },
   'palisades-tahoe': { liftieSlug: 'palisades', officialFeed: { kind: 'mtnpowder', id: '61' } },
   northstar: { liftieSlug: 'northstar', officialFeed: { kind: 'vail', id: 'northstar' } },
   heavenly: { liftieSlug: 'heavenly', officialFeed: { kind: 'vail', id: 'heavenly' } },
@@ -167,14 +182,16 @@ const REGION_SOURCES: Record<string, ResortSource> = {
   'sugar-bowl': { liftieSlug: 'sugarbowl', officialFeed: { kind: 'markup', id: 'sugarbowl' } },
   boreal: { liftieSlug: 'boreal', officialFeed: { kind: 'powdr', id: 'boreal' } },
   'soda-springs': { officialFeed: { kind: 'powdr', id: 'soda-springs' } },
-  'donner-ski-ranch': { liftieSlug: 'donner-ski-ranch' },
-  'tahoe-donner': { liftieSlug: 'tahoe-donner' },
+  'donner-ski-ranch': { liftieSlug: 'donner-ski-ranch', officialFeed: { kind: 'markup', id: 'donner-ski-ranch' } },
+  'tahoe-donner': { liftieSlug: 'tahoe-donner', officialFeed: { kind: 'markup', id: 'tahoe-donner' } },
+  'dodge-ridge': { officialFeed: { kind: 'markup', id: 'dodge-ridge' } },
+  'mt-shasta': { officialFeed: { kind: 'markup', id: 'mt-shasta' } },
   'china-peak': { liftieSlug: 'chinapeak' },
   mammoth: { liftieSlug: 'mammoth-lakes', officialFeed: { kind: 'mtnpowder', id: '60' } },
   'june-mountain': { liftieSlug: 'june-mountain', officialFeed: { kind: 'mtnpowder', id: '59' } },
   'bear-mountain': { officialFeed: { kind: 'mtnpowder', id: '57' } },
   'snow-summit': { officialFeed: { kind: 'mtnpowder', id: '58' } },
-  'snow-valley': { liftieSlug: 'snow-valley' },
+  'snow-valley': { liftieSlug: 'snow-valley', officialFeed: { kind: 'mtnpowder', id: '173' } },
   'mountain-high': { liftieSlug: 'mthigh' },
 };
 

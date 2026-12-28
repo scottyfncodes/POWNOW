@@ -26,10 +26,10 @@ Head home 2:42 PM · Home 4:28 PM
 
 Colorado, Utah, New Mexico and California — every lift-served mountain worth
 a ski-day decision in those four states, from Vail and Alta to Taos and
-Mammoth. Starting cities are grouped by state (Albuquerque, Denver, Los
-Angeles, Reno for Tahoe, Salt Lake City, the Bay Area, and more), and each
-city competes only the mountains it can realistically reach in a day. A GPS
-fix competes everything within 300 miles.
+Mammoth. Start from anywhere: your current location, or any US address, town
+or ZIP, competes every mountain within 300 miles. Eighteen cities (Albuquerque,
+Denver, Los Angeles, Reno for Tahoe, Salt Lake City, the Bay Area, and more)
+also have hand-authored routes, and compete the mountains those reach in a day.
 
 ---
 
@@ -168,7 +168,7 @@ Day 0 is deliberately shaped into a storm day — the product story starts at
 | **Snowpack** (measured) | NRCS SNOTEL: 33 stations covering 47 of the 68 mountains, in all four states (CO 19, UT 12, CA 11, NM 5) | browser → proxy (one batch request for every station) → API | `server/` deployed + `VITE_API_BASE_URL`. No key. |
 | **Drive times** | The app's own route estimate, lengthened when the corridor's state road report shows wet, snow-packed or chain-law roads | in the browser, no network call | always on |
 | **Road conditions** | One state agency per corridor (`providers/live/roadReports.ts`): CDOT / COtrip for Colorado, Caltrans chain controls (CWWP2) for California, UDOT for Utah once its key is set. New Mexico has no published API and is not connected. | browser → proxy → API | `server/` + `COTRIP_API_KEY` (free) for CDOT and `UDOT_API_KEY` (free) for UDOT; Caltrans needs no key; `VITE_API_BASE_URL`; `VITE_ENABLE_ROAD_CONDITIONS=false` disables all |
-| **Lift ops** | The resort's own feed or page (MtnPowder, POWDR, Aspen, Boyne, Vail Resorts, Alta, Loveland and others), else Liftie | proxy → resort; browser → Liftie | Nothing. 37 mountains read the resort's own feed or page (CO 17, UT 8, CA 12), 7 a Liftie id only (NM 2, CA 5), and 24 have no lift source yet |
+| **Lift ops** | The resort's own feed or page (MtnPowder, POWDR, Aspen, Boyne, Vail Resorts, Alta, Loveland and others), else Liftie | proxy → resort; browser → Liftie | Nothing. 58 mountains read the resort's own feed or page (CO 23, UT 12, NM 6, CA 17), 3 a Liftie id only (NM 1, CA 2), and 7 have no lift source |
 | **Crowds** | — | — | Unavailable, always. No trustworthy live source exists |
 | **Pricing** | — | — | Unavailable, always. Investigated, unverifiable — official purchase link shown instead |
 | **Places** | — | — | Unavailable, always. Never in scope |
@@ -245,6 +245,7 @@ function. Endpoints:
 | `GET /api/udot-road-conditions` | UDOT road conditions and restrictions (needs `UDOT_API_KEY`) | 5 min |
 | `GET /api/snotel?stations=842:CO:SNTL,...` (or `?station=`) | NRCS AWDB daily depth + SWE, plus station metadata (`server/snotel.mjs`) | 30 min; station metadata 24 hours; when NRCS fails, each station's newest saved reading (memory, or Neon's stored observations) marked `stale` |
 | `GET /api/resort-status?feed=mtnpowder&id=93` | A resort's own lift and trail board (MtnPowder, POWDR, Aspen, Boyne, or a resort page), allowlisted ids only | 5 to 10 min |
+| `POST /api/places` | What a rider typed as a start: street addresses from the US Census geocoder, towns and ZIPs from Open-Meteo's (`server/places.mjs`). In the body, so an address never reaches a URL or a request log | Never cached |
 | `GET /api/health` | `{ ok: true }`; the full report needs `POWNOW_OPS_TOKEN` | — |
 | `GET /api/cron/<job>` | The historical record: `forecasts-near`, `forecasts-far`, `observations`, `recommendations`. Vercel Cron only (`CRON_SECRET`), Production only | Writes Neon; see docs/historical-record.md |
 | `GET /api/test-drive` | Local development only (404 on Vercel) | — |
@@ -263,18 +264,20 @@ Upstash) when `KV_REST_API_URL` and `KV_REST_API_TOKEN` are set, and by
 Vercel's CDN through `Cache-Control: s-maxage`. Google Routes answers are
 never cached anywhere. Every variable is documented in `.env.example`.
 
-### GPS-based routing
+### Starting from anywhere
 
-"📍 Use my current location" sends the browser's exact `navigator.geolocation`
-coordinates to the same `/api/travel-curves` endpoint the six manual cities
-use — `origin`/`destination` there were always plain `{ lat, lon }`, never a
-place name. No geocoding was added: the UI never needs to show a street
-address, only "Using your current location". `engine/routing.ts` synthesises
-one direct route from the fix to each mountain; a manual city keeps its
-hand-authored routes.
+The location button in the header takes two answers. "Use my current location" sends the browser's exact `navigator.geolocation`
+coordinates to the same endpoints the known cities use — `origin` and
+`destination` there were always plain `{ lat, lon }`, never a place name.
+"Set an address" looks the text up through `/api/places` and starts from the
+point that comes back; a name that could be several towns is asked about, never
+guessed. `engine/routing.ts` synthesises one direct route from either point to
+each mountain. A known city keeps its hand-authored routes, and typing its name
+uses them; an address inside it, or a town beside it, is never moved to it.
+Without a proxy (demo mode) only the known cities can be typed.
 
-The proxy rounds a GPS start to about a kilometre before it calls Google.
-Rankings, GPS or city, use the route estimate and call nobody; only "Check
+The proxy rounds any start to about a kilometre before it calls Google.
+Rankings, wherever they start, use the route estimate and call nobody; only "Check
 live traffic" reaches Google, and nothing from it is cached. See "Caching and
 API cost".
 
@@ -392,6 +395,9 @@ tries, in order:
    Breck, Keystone, Crested Butte, Park City, Heavenly, Northstar, Kirkwood)
    embed their board as strict JSON in the page, **Alta** likewise with its
    own lifts-and-runs summary, and **Loveland** renders one table per lift.
+   Another 26 print theirs as plain markup, read by one short entry each in
+   `server/markupPages.mjs`, which also says why the ten without a report
+   have none.
    Each page was checked against its robots.txt, is fetched with an honest
    User-Agent, cached for ten minutes so a resort sees one request per
    window however many people use the app, and parsed as JSON only, never
@@ -516,7 +522,7 @@ src/
                   California — each carrying its mountains, profiles, parking,
                   pricing and demo character together
     buildRoutes.ts  The hand-authored route spec → AccessRoute helper
-    origins.ts    Starting cities grouped by state, plus `gpsOrigin()` for a live GPS fix
+    origins.ts    The cities with hand-authored routes, plus `gpsOrigin()` for a live GPS fix and `placeOrigin()` for a typed address
     corridors.ts  Shared traffic corridors, their severity and weather region
     resortSources.ts  Per-resort Liftie id, official ops page, official ticket page
     mountainProfiles.ts Researched reference per resort: links, season dates,
@@ -723,13 +729,14 @@ tables and anything that needs to be studied.
   third-party font host. External requests in demo mode are the map tiles
   and HaveAnApp Pulse, the cookieless usage counter (`index.html`), which
   keeps a random returning-visitor id on the device
-- each screen is a real history entry (`#/setup`,
+- each screen is a real history entry (`#/location`, `#/setup`,
   `#/mountain/vail`, `#/profile/vail`, `#/later`; the links of the old tabs,
   `#/snow`, `#/map`, `#/list`, `#/picks`, `#/plan`, still land), so the phone's Back
   gesture retraces the flow instead of leaving the app, and the in-app back
   arrow pops history rather than piling up entries
-- the starting city and your ride settings are remembered between visits; a
-  GPS fix is used for the visit only and never written to storage
+- the last city or address you set (one at most) and your ride settings are
+  remembered between visits, on the device only; a GPS fix is used for the visit
+  only and never written to storage
 
 **The verdict outranks the decimal.** "LET'S RIDE." is pinned to a number the
 model reaches a couple of times a season, which is the point of having it.
@@ -841,7 +848,7 @@ Draft inquiries to the agencies: [`docs/agency-inquiries.md`](docs/agency-inquir
   published API, so its corridors say "not connected yet", never clear. See
   `docs/data-sources-and-permissions.md`.
 - **Not every mountain has a snowpack or lift source.** 21 mountains have
-  no SNOTEL station close enough to stand for them, and 24 have no lift
+  no SNOTEL station close enough to stand for them, and 7 have no lift
   source; those panels say unavailable rather than borrow a neighbor's
   reading.
 - **A GPS fix competes mountains within 300 miles** (`GPS_REACH_MILES`), or

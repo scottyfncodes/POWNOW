@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type Screen = 'home' | 'setup' | 'mountain' | 'profile' | 'later';
+export type Screen = 'home' | 'setup' | 'location' | 'mountain' | 'profile' | 'later';
+
+/** Sheets over the page: it stays where it was underneath. */
+export const isSheet = (screen: Screen): boolean => screen === 'setup' || screen === 'location';
 
 /** The screens that carry a mountain id in their URL. */
 const takesMountain = (screen: Screen): boolean => screen === 'mountain' || screen === 'profile';
@@ -25,6 +28,8 @@ export const routeFromHash = (hash: string): Route => {
     case 'setup':
     case 'plan':
       return { screen: 'setup', mountainId: null };
+    case 'location':
+      return { screen: 'location', mountainId: null };
     case 'later':
       return { screen: 'later', mountainId: null };
     case 'mountain':
@@ -100,7 +105,7 @@ export function useScreen(): [Route, (screen: Screen, mountainId?: string | null
 
   // The page is long: coming back from a mountain lands on the row you left, not at the top.
   useEffect(() => {
-    if (route.screen === 'setup') return;
+    if (isSheet(route.screen)) return;
     scrollTo(route.screen === HOME.screen ? homeScrollRef.current : 0);
   }, [route.screen, route.mountainId]);
 

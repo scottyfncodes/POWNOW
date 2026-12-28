@@ -158,85 +158,158 @@
 
 /* ========================================================= origin picker */
 
+/* Two full-size ways to answer one question: where you are, or an address. */
 .originpicker {
   display: flex;
   flex-direction: column;
+  gap: 18px;
+}
+
+.originpicker-locate {
+  min-height: 52px;
+  border-radius: 999px;
+  background: var(--ice);
+  box-shadow: var(--slab);
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--bg);
+}
+
+.originpicker-locate:active {
+  opacity: var(--press);
+}
+
+.originpicker-locate:disabled {
+  background: var(--surface-2);
+  box-shadow: none;
+  color: var(--ink-dim);
+}
+
+.originpicker-address {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
+}
+
+.originpicker-label {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-dim);
+}
+
+.originpicker-field {
+  display: flex;
+  min-height: 52px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);
 }
 
-.originpicker-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.originpicker-field:focus-within {
+  border-color: var(--ice);
 }
 
-.originpicker-locate {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 2px;
-  font-size: 13px;
-  font-weight: 700;
+.originpicker-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 14px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.originpicker-field input::placeholder {
+  color: var(--ink-faint);
+  opacity: 1;
+}
+
+.originpicker-set {
+  flex: none;
+  min-width: 68px;
+  padding: 0 16px;
+  border-left: 1px solid var(--line);
+  font-size: 15px;
+  font-weight: 800;
   color: var(--ice);
 }
 
-.originpicker-locate:disabled {
-  color: var(--ink-faint);
+/* The field clips its corners, so the ring sits inside the button. */
+.originpicker-set:focus-visible {
+  outline-offset: -4px;
 }
 
-.originpicker-locate-status {
-  font-size: 12px;
-  color: var(--ink-faint);
+.originpicker-set:disabled {
+  color: var(--ink-dim);
 }
 
-.originpicker-label {
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 700;
-  font-stretch: var(--wide);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-.originpicker-control {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-
-.originpicker select {
-  max-width: 100%;
-  text-overflow: ellipsis;
-  appearance: none;
-  background: transparent;
-  border: 0;
+.originpicker-problem {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
   color: var(--ink);
-  font: inherit;
-  font-weight: 700;
+}
+
+.originpicker-locate + .originpicker-problem {
+  margin-top: -8px;
+}
+
+.originpicker-matches p {
+  margin: 0 0 2px;
   font-size: 15px;
-  padding: 6px 2px 6px 8px;
-  min-height: 40px;
+  font-weight: 700;
+  color: var(--ink-dim);
 }
 
-.originpicker select option {
-  background: var(--bg-raise);
+.originpicker-matches ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.originpicker-matches li + li {
+  border-top: 1px solid var(--line);
+}
+
+.originpicker-matches button {
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
   color: var(--ink);
 }
 
-.originpicker-chevron {
+.originpicker-matches button:hover {
+  color: var(--ice);
+}
+
+.originpicker-privacy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--ink-faint);
-  pointer-events: none;
+}
+
+.locationsheet-now {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+
+.locationsheet-now strong {
+  color: var(--ink);
+}
+
+/* The last thing in the sheet: clear of the home indicator. */
+.locationsheet-now + .originpicker {
+  padding-bottom: max(26px, var(--safe-b));
 }
 
 /* =============================================================== loading */
@@ -1909,29 +1982,42 @@
 
 /* Every mountain, once. The controls keep the same place whatever the list is
    sorted by: what to sort by, then the answer, then which mountains, then the rows. */
-.homeride {
+.homelocation {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 8px;
   max-width: 48vw;
   min-height: 44px;
-  padding: 0 14px;
-  overflow: hidden;
+  padding: 0 14px 0 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
   font-size: 13px;
   font-weight: 800;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--ink-dim);
 }
 
-.homeride:hover,
-.homeride:focus-visible {
+.homelocation-pin {
+  flex: none;
+  width: 13px;
+  height: 16px;
+  fill: var(--ice);
+}
+
+.homelocation-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.homelocation:hover,
+.homelocation:focus-visible {
   color: var(--ink);
   border-color: var(--line-strong);
 }
 
-.homeride.is-unset {
+.homelocation.is-unset {
   border-color: var(--ice);
   color: var(--ice);
 }
@@ -1962,57 +2048,6 @@
   margin: 0 0 8px;
   font-size: 15px;
   line-height: 1.5;
-  color: var(--ink-dim);
-}
-
-/* Already inside a panel, or alone on the page: no box of its own. */
-:is(.startask, .profileroute) .originpicker {
-  gap: 12px;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-/* Here the two ways to answer are the screen's only controls, so they are full-size ones.
-   The heading above has already asked; the label stays for screen readers. */
-.startask .originpicker-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.startask .originpicker select {
-  flex: 1;
-  min-height: 50px;
-  padding-left: 0;
-}
-
-.startask .originpicker-row {
-  position: relative;
-  min-height: 52px;
-  padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.startask .originpicker-locate {
-  align-self: stretch;
-  justify-content: center;
-  min-height: 52px;
-  border-radius: 999px;
-  background: var(--ice);
-  box-shadow: var(--slab);
-  font-size: 16px;
-  font-weight: 900;
-  color: var(--bg);
-}
-
-.startask .originpicker-locate:disabled {
-  background: var(--surface-2);
-  box-shadow: none;
   color: var(--ink-dim);
 }
 
@@ -2203,7 +2238,7 @@
   display: none;
 }
 
-/* Your ride, over the page. */
+/* Your location and your ride, over the page. */
 .ridesheet {
   gap: 14px;
   padding-top: 0;
@@ -5159,7 +5194,6 @@
 }
 
 /* iOS Safari zooms into any field under 16px on focus and stays zoomed, so fields are 16px everywhere. */
-.originpicker select,
 .ridersettings-select select {
   font-size: 16px;
 }

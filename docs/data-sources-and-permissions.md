@@ -153,6 +153,14 @@ terms first.
 - Unresolved: whether aggregate statistics derived from Google responses count
   as caching. No Google-derived validation runs until this is settled.
 
+### US Census Bureau geocoder (street addresses)
+
+- A free public service of a US federal agency, no key
+  (geocoding.geo.census.gov/geocoder). `POST /api/places` sends it a street
+  address a rider typed, once per lookup, with nothing that says who typed it.
+  The answer goes to that rider's device and is not cached, logged or stored
+  on the server.
+
 ### Open-Meteo (weather and snowfall)
 
 - Terms: open-meteo.com/en/terms, "Non-Commercial Use": "Less than 10'000 API
@@ -180,6 +188,10 @@ terms first.
   refresh beyond the windows above.
 - Attribution: "Weather & snowfall: Open-Meteo · CC BY 4.0, converted to US
   units and summarized" under "Where the data comes from", linking to both.
+- Town and ZIP lookup: the same terms cover its geocoding API
+  (geocoding-api.open-meteo.com), whose places come from GeoNames, CC BY 4.0.
+  `POST /api/places` sends it the town or ZIP a rider typed, once per lookup,
+  and keeps nothing.
 - Freshness: NOAA's GFS and RRFS, the North American models, update every hour
   (open-meteo.com/en/docs). A forecast reads LIVE for 90 minutes after Open-Meteo
   answered (180 for a future day), STALE after.

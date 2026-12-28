@@ -13,13 +13,14 @@ import { takeRetryDelay } from '@/lib/http';
 import { warmUpTrafficService } from '@/lib/warmup';
 import { createProviderRegistry } from '@/providers';
 import type { ProviderRegistry } from '@/providers/types';
+import { LocationSheet } from '@/ui/components/LocationSheet';
 import { RideSheet } from '@/ui/components/RideSheet';
 import { useClock } from '@/ui/hooks/useClock';
 import { HomeContext } from '@/ui/hooks/useHome';
 import { useOrigin } from '@/ui/hooks/useOrigin';
 import { usePreferences } from '@/ui/hooks/usePreferences';
 import { useAsync } from '@/ui/hooks/useRecommendation';
-import { type Route, type Screen, useScreen } from '@/ui/hooks/useScreen';
+import { type Route, type Screen, isSheet, useScreen } from '@/ui/hooks/useScreen';
 import { HomeScreen } from '@/ui/screens/HomeScreen';
 import { HOME_VIEW, type HomeView, homeViewFor } from '@/ui/screens/homeView';
 import { LaterScreen } from '@/ui/screens/LaterScreen';
@@ -41,12 +42,12 @@ const MAX_RETRIES = 3;
  * nowhere else.
  *
  * One page holds every mountain, sorted by the best day for the rider or by
- * where the snow fell, is falling or is coming. Your ride opens over it as a
- * sheet; a mountain's day, a mountain's profile and the range planner open
+ * where the snow fell, is falling or is coming. Your location and your ride
+ * open over it as sheets; a mountain's day, a mountain's profile and the range planner open
  * from it as screens. One `recommend()` call, owned here, feeds the page and
  * every mountain, so a mountain never has two different days depending on the
- * door you came in. Each is a real history entry (`#/setup`,
- * `#/mountain/vail`, `#/profile/vail`), so the phone's Back gesture retraces
+ * door you came in. Each is a real history entry (`#/location`,
+ * `#/setup`, `#/mountain/vail`, `#/profile/vail`), so the phone's Back gesture retraces
  * the flow instead of leaving the app.
  */
 export interface AppProps {
@@ -74,7 +75,7 @@ export default function App({ registry: injected }: AppProps = {}) {
   const setOrigin = (next: Origin) => {
     saveOrigin(next);
     // Saying where you start, on the page, is asking for the ranking.
-    if (!origin && (route.screen === 'home' || route.screen === 'setup')) changeView(HOME_VIEW);
+    if (!origin && (route.screen === 'home' || isSheet(route.screen))) changeView(HOME_VIEW);
   };
 
   // A separately hosted proxy on a free tier can be asleep; give its cold
@@ -97,16 +98,16 @@ export default function App({ registry: injected }: AppProps = {}) {
   const date = chosenDate < clock.today ? clock.today : chosenDate;
   const isToday = date === clock.today;
 
-  // While Your ride is open its sliders move freely; the ranking follows once, when it closes.
+  // While a sheet is open its sliders move freely; the ranking follows once, when it closes.
   const [ranking, setRanking] = useState({ origin, preferences });
-  if (route.screen !== 'setup' && (ranking.origin !== origin || ranking.preferences !== preferences)) {
+  if (!isSheet(route.screen) && (ranking.origin !== origin || ranking.preferences !== preferences)) {
     setRanking({ origin, preferences });
   }
 
   // Asked for by the first screen that needs them, then kept: a profile or the
   // range planner opened from a link costs no ranking, and coming back to the
   // page never waits for one it already had.
-  const wants = route.screen === 'home' || route.screen === 'setup' || route.screen === 'mountain';
+  const wants = route.screen === 'home' || isSheet(route.screen) || route.screen === 'mountain';
   const [started, setStarted] = useState(wants);
   if (wants && !started) setStarted(true);
 
@@ -216,7 +217,7 @@ export default function App({ registry: injected }: AppProps = {}) {
     if (route.screen === 'home') window.scrollTo(0, 0);
     navigate('home');
   };
-  const closeRide = useCallback(() => navigate('home'), [navigate]);
+  const closeSheet = useCallback(() => navigate('home'), [navigate]);
 
   return <HomeContext.Provider value={goHome}>{renderScreen()}</HomeContext.Provider>;
 
@@ -295,19 +296,28 @@ export default function App({ registry: injected }: AppProps = {}) {
               date={date}
               onDateChange={setChosenDate}
               onEditRide={() => navigate('setup')}
-              rideOpen={route.screen === 'setup'}
+              onEditLocation={() => navigate('location')}
+              sheetOpen={isSheet(route.screen)}
               onOpenMountain={openMountain('home')}
               onOpenProfile={openProfile('home')}
             />
             {route.screen === 'setup' && (
               <RideSheet
-                origin={origin}
-                onOriginChange={setOrigin}
                 settings={settings}
                 onSettingsChange={updateSettings}
                 onSettingsReset={resetSettings}
-                onClose={closeRide}
+                onClose={closeSheet}
                 onCompareRange={() => navigate('later')}
+              />
+            )}
+            {route.screen === 'location' && (
+              <LocationSheet
+                origin={origin}
+                onChange={(next) => {
+                  setOrigin(next);
+                  closeSheet();
+                }}
+                onClose={closeSheet}
               />
             )}
           </>
