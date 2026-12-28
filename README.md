@@ -35,17 +35,21 @@ fix competes everything within 300 miles.
 
 ## The flow
 
-POW NOW opens on **Snow**: where the most fell, by name, with nothing to set
-up first. Three destinations sit in the bottom nav:
+POW NOW is one page: every mountain, once, sorted by the question you are
+asking.
 
-| | Path | What you get |
+| Sort | Leads with | Then |
 |---|---|---|
-| **Snow** | Where the app opens: Fallen · Falling · Coming, as a list or a map | Where the snow fell in the last 24 hours, where it is falling now, where it is coming, ranked across every mountain. Each number says whether a SNOTEL station measured it or the weather model estimated or forecast it. |
-| **Plan** | Your ride → your mountains → one mountain's day | Say where you're starting, which day and how you ride; every reachable mountain comes back ranked as a card, winner first. The winner says why it won and, when something could ruin the day, carries a **Watch out** line with its source. It is all remembered, so today's answer is Plan → SHOW ME. |
-| **Mountains** | The directory → a mountain → its profile | Every mountain by name, A to Z, with its score and five-day snow. |
+| **Best day** (where it opens) | The winner as a card: why it won and, when something could ruin the day, a **Watch out** line with its source | Every other mountain in reach, ranked: when to leave, the drive, overnight snow, what's open, the ticket |
+| **Fallen** · **Falling** · **Coming** | The most snow, by name, over that mountain | The rest by snow. Each number says whether a SNOTEL station measured it or the weather model estimated or forecast it |
 
-Each tab remembers where you left it. The logo in every header goes back to
-Snow.
+Best day ranks for today, tomorrow, the weekend or any day up to two months
+out. One row under the answer decides which mountains: a search by name,
+region, state or pass; near you, everywhere or one state; list or map. **Your
+ride** (where you start, your passes, how you ride) opens over the page as a
+sheet and is remembered, so today's answer is there when the app opens. A
+mountain opens its day from the ranking and its profile from the snow, and
+going back finds the page as you left it.
 
 Every path lands on the same mountain screen — the verdict card, parking, the
 route, the trail map, the snow clock, the timeline, when to leave and when to
@@ -54,8 +58,8 @@ with Grub & Brews — built from the same `recommend()` call, so a mountain neve
 has two different days depending on the door you came in.
 
 Today is the real call. Any other day is a projection, and the cards and the
-plan say so, with how sure each call is. Weighing several days at once? The
-Your ride step hands off to the range planner, which ranks a whole range and
+plan say so, with how sure each call is. Weighing several days at once?
+Your ride hands off to the range planner, which ranks a whole range and
 names a best bet with its confidence.
 
 ---
@@ -85,8 +89,8 @@ page. See "Going live" below for what each optional variable turns on.
 
 The engine has always modeled a person — how much they value sleep, powder,
 quiet, an early night, a short drive — but until recently the only person it
-modeled was the default one. The **Your ride** step — the first screen of
-Plan — is the whole personal layer:
+modeled was the default one. The **Your ride** sheet is the whole personal
+layer:
 
 - **Passes you hold** (Epic, Ikon, Mountain Collective, Indy). A mountain on
   your pass scores as if the ticket were free, because for you it is; the
@@ -99,8 +103,8 @@ Plan — is the whole personal layer:
   field the optimiser and scorer already read.
 
 Settings live in this browser only (`localStorage`), are validated field by
-field on the way back in, and reset from the step. Nothing here changes what a
-ski day means — only whose day it is optimising.
+field on the way back in, and reset from the sheet. The ranking
+follows once, when the sheet closes. Nothing here changes what a ski day means — only whose day it is optimising.
 
 Every plan can leave the app: **Share plan** (the native share sheet, or the
 clipboard), **Add to calendar** (an `.ics` with the departure as the event and
@@ -330,7 +334,7 @@ Neon (`snow_observations_latest`):
   memory or from Neon, whichever was observed later. The panel says SAVED in
   a neutral chip and names the day the station measured it ("Saved station
   reading for Dec 4; NRCS isn't answering right now."). Its feed row reads
-  STALE with the time NRCS gave it out. The Snow screen's last-24-hours list
+  STALE with the time NRCS gave it out. The Fallen sort's last-24-hours list
   uses the weather model for that mountain instead, and a no-snow call says
   it rests on a saved reading.
 - **Unavailable**: nothing in the last three days. The panel shows the
@@ -538,12 +542,11 @@ src/
   ui/           React. Renders plans; contains no business logic.
     hooks/useScreen.ts       Hash routing: every screen is a URL and a history entry
     hooks/usePreferences.ts  Your ride, remembered and validated
-    screens/      Snow (where the app opens: fallen, falling, coming; list or map) ·
-                  Setup (Plan: your ride) · Picks (ranked cards) · List (Mountains) ·
+    screens/      Home (the one page; homeView.ts is how it is set) · Map ·
                   Mountain (one day, whole) · Profile (a mountain's reference) ·
                   Later (the range planner)
-    components/MountainCard.tsx · MountainList.tsx · MountainMap.tsx (Leaflet) ·
-                  RiderSettings.tsx · PlanActions.tsx · NavigateLinks.tsx
+    components/MountainCard.tsx · MountainRows.tsx · MountainMap.tsx (Leaflet) ·
+                  RideSheet.tsx · RiderSettings.tsx · PlanActions.tsx · NavigateLinks.tsx
 
 server/
   index.mjs     The data proxy and router: roads, resort boards, the Google
@@ -715,9 +718,9 @@ tables and anything that needs to be studied.
   third-party font host. External requests in demo mode are the map tiles
   and HaveAnApp Pulse, the cookieless usage counter (`index.html`), which
   keeps a random returning-visitor id on the device
-- each screen is a real history entry (`#/snow`, `#/setup`,
-  `#/picks`, `#/list`, `#/mountain/vail`, `#/profile/vail`, `#/later`; older
-  `#/map`, `#/plan`, `#/now` and `#/today` links still land), so the phone's Back
+- each screen is a real history entry (`#/setup`,
+  `#/mountain/vail`, `#/profile/vail`, `#/later`; the links of the old tabs,
+  `#/snow`, `#/map`, `#/list`, `#/picks`, `#/plan`, still land), so the phone's Back
   gesture retraces the flow instead of leaving the app, and the in-app back
   arrow pops history rather than piling up entries
 - the starting city and your ride settings are remembered between visits; a

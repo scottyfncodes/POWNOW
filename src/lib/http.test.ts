@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchJson, ProviderHttpError, ProviderTimeoutError } from './http';
+import { fetchJson, ProviderHttpError, ProviderTimeoutError, takeRetryDelay } from './http';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -74,5 +74,28 @@ describe('fetchJson', () => {
       'https://example.test/data',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ a: 1 }) }),
     );
+  });
+});
+
+describe('takeRetryDelay: a refusal that says when to come back is not an outage', () => {
+  const answer = (status: number, retryAfter?: string) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status, headers: retryAfter ? { 'retry-after': retryAfter } : {} })));
+    return fetchJson('/api/x').catch(() => undefined);
+  };
+
+  it('gives the longest wait asked for, once', async () => {
+    takeRetryDelay();
+    await answer(403, '15');
+    await answer(429, '4');
+    expect(takeRetryDelay()).toBe(15_000);
+    expect(takeRetryDelay()).toBeNull();
+  });
+
+  it('ignores a plain refusal, a missing page, an outage-length wait and a date', async () => {
+    await answer(403);
+    await answer(404, '5');
+    await answer(503, '3600');
+    await answer(503, 'Wed, 21 Oct 2026 07:28:00 GMT');
+    expect(takeRetryDelay()).toBeNull();
   });
 });

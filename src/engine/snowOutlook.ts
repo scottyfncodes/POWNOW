@@ -5,6 +5,9 @@ import type { ProviderContext, ProviderRegistry } from '@/providers/types';
 
 export type SnowOutlooks = Record<string, Availability<SnowHistory>>;
 
+/** Every mountain's snow outlook as a screen sees it: loading, loaded, or the whole request failed. */
+export type ListSnow = { status: 'loading' } | { status: 'ready'; byId: SnowOutlooks } | { status: 'error' };
+
 /**
  * Every mountain's five-day snowfall, for the views that compare mountains at
  * a glance. Uses the weather provider's batch call when it has one (live

@@ -4,9 +4,11 @@ import { MOUNTAINS, findMountain } from '@/data/mountains';
 import { mountainProfileFor } from '@/data/mountainProfiles';
 import type { Origin } from '@/domain/mountain';
 import type { SkiDayPlan } from '@/domain/plan';
-import { formatDuration } from '@/domain/time';
+import type { DateKey } from '@/domain/dates';
+import { at, formatDuration } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
 import { recommend } from '@/engine/plan';
+import type { ListSnow } from '@/engine/snowOutlook';
 import { resolveAccessRoutes } from '@/engine/routing';
 import { travelAt } from '@/engine/travel';
 import { MAP_TRAFFIC_REASON, withoutLiveTraffic } from '@/providers/live/unavailable';
@@ -16,7 +18,6 @@ import { useAsync } from '@/ui/hooks/useRecommendation';
 import { tierFor } from '@/ui/scoreTier';
 import { MountainMap, type MapRoutePreview, type MountainMarkerInfo, type SnowPin } from '@/ui/components/MountainMap';
 import { MountainProfile } from '@/ui/components/MountainProfile';
-import type { ListSnow } from '@/ui/components/MountainList';
 import { NavigateLinks } from '@/ui/components/NavigateLinks';
 import { OriginPicker } from '@/ui/components/OriginPicker';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
@@ -29,6 +30,8 @@ export interface MapScreenProps {
   /** Every mountain's next five days of snow, for the selected mountain's sheet. */
   snow?: ListSnow;
   clock: ClockState;
+  /** The day the pins and the sheet are ranked for. Today unless said otherwise. */
+  date?: DateKey;
   origin: Origin;
   onOriginChange: (origin: Origin) => void;
   preferences?: RiderPreferences;
@@ -37,8 +40,8 @@ export interface MapScreenProps {
   /** Leave the map for the mountain's own profile — facts and logistics, no ranking. */
   onOpenProfile?: (mountainId: string) => void;
   /**
-   * Inside the Snow screen: no header, intro or origin picker of its own
-   * (Snow has them), and the pins show snow instead of the score tier.
+   * Inside the page: no header, intro or origin picker of its own (the page
+   * has them). With `snowPins`, the pins show snow instead of the score tier.
    */
   embedded?: boolean;
   snowPins?: Record<string, SnowPin | undefined>;
@@ -65,6 +68,7 @@ export function MapScreen({
   registry,
   snow,
   clock,
+  date = clock.today,
   origin,
   onOriginChange,
   preferences,
@@ -87,18 +91,18 @@ export function MapScreen({
       const recommendation = await recommend(mapRegistry, {
         mountains: MOUNTAINS,
         origin,
-        date: clock.today,
+        date,
         today: clock.today,
-        now: clock.now,
+        now: date === clock.today ? clock.now : at(6, 0),
         preferences: preferences ?? DEFAULT_PREFERENCES,
       });
-      // No BEST NOW pin on a day nobody can call, or on a mountain that isn't open.
-      const pinless = recommendation.best.noCall || recommendation.noneConfirmedOpen;
+      // No BEST NOW pin on a day ahead, a day nobody can call, or a mountain that isn't open.
+      const pinless = date !== clock.today || recommendation.best.noCall || recommendation.noneConfirmedOpen;
       return { all: recommendation.all, bestId: pinless ? '' : recommendation.best.mountain.id };
     },
     // `clock.now` is read inside but deliberately not a dependency: the
     // whole-map ranking must not re-run every minute the tab is open.
-    [origin.id, origin.coordinates.lat, origin.coordinates.lon, clock.today, preferences],
+    [origin.id, origin.coordinates.lat, origin.coordinates.lon, date, clock.today, preferences],
   );
 
   const plans = recState.status === 'ready' ? recState.data.all : null;
@@ -129,7 +133,7 @@ export function MapScreen({
       if (!selectedMountain) return null;
       const [route] = resolveAccessRoutes(selectedMountain, origin);
       if (!route) return { kind: 'unavailable', message: 'No route known from this origin.' };
-      const context = makeContext(clock.today, clock.today, clock.now);
+      const context = makeContext(date, clock.today, clock.now);
       const availability = await registry.traffic.getTravelCurve(route, 'outbound', context);
       if (availability.status !== 'ok') return { kind: 'unavailable', message: "Couldn't reach the route service." };
       const curve = availability.data;
@@ -147,7 +151,7 @@ export function MapScreen({
     },
     // `clock.now` is read inside but deliberately not a dependency: the
     // fallback should not re-run every minute the tab is open.
-    [selectedMountain?.id, origin.id, origin.coordinates.lat, origin.coordinates.lon, clock.today],
+    [selectedMountain?.id, origin.id, origin.coordinates.lat, origin.coordinates.lon, date, clock.today],
     { enabled: needsFallback },
   );
 

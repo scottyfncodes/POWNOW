@@ -19,7 +19,7 @@ export function LoadingScreen({ label = 'Working on it' }: { label?: string }) {
   }, []);
 
   return (
-    <main className="loading" aria-busy="true">
+    <div className="loading" aria-busy="true">
       <Snowfall density={26} />
       <div className="loading-inner shell">
         <p className="loading-step" aria-hidden="true">
@@ -34,6 +34,6 @@ export function LoadingScreen({ label = 'Working on it' }: { label?: string }) {
           {label}
         </p>
       </div>
-    </main>
+    </div>
   );
 }

@@ -118,27 +118,6 @@
 
 /* ================================================================ sheets */
 
-.home-sources {
-  flex: none;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 12px;
-  font-weight: 800;
-  font-stretch: var(--wide);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-dim);
-}
-
-.home-sources:hover,
-.home-sources:focus-visible {
-  color: var(--ink);
-  border-color: var(--line-strong);
-}
-
 /* Sources: the credits, a sheet up from the bottom of the screen. */
 .home-sheet-backdrop {
   position: fixed;
@@ -876,6 +855,7 @@
 .ridersettings-field .pickchip {
   min-height: 44px;
   padding: 8px 14px;
+  justify-content: center;
 }
 
 .ridersettings-check {
@@ -1171,7 +1151,6 @@
   display: block;
   overflow: visible;
 }
-
 
 .snowclock-line {
   fill: none;
@@ -1926,14 +1905,288 @@
   color: var(--ink);
 }
 
-/* ============================================================ snow */
+/* ============================================================== the one page */
 
-/* Where the snow is, across every mountain. The answer leads in big type;
-   the list ranks the rest with the number on the right, its evidence under
-   the name. Brightness means more snow: nothing is ghosted, deep is ice. */
-.snowscreen-controls {
+/* Every mountain, once. The controls keep the same place whatever the list is
+   sorted by: what to sort by, then the answer, then which mountains, then the rows. */
+.homeride {
+  flex: none;
+  max-width: 48vw;
+  min-height: 44px;
+  padding: 0 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-dim);
+}
+
+.homeride:hover,
+.homeride:focus-visible {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.homesort {
+  padding-top: 14px;
+}
+
+.homesort .segmented-option {
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+@media (max-width: 359px) {
+  .homesort .segmented-option {
+    padding: 0;
+    font-size: 13px;
+  }
+}
+
+.homesection {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 14px;
+}
+
+.daypicker {
+  display: flex;
+  gap: 5px;
+}
+
+.daypicker .filterchip {
+  padding: 0 10px;
+}
+
+/* The field covers its chip, so a tap anywhere on it opens the calendar. */
+.daypicker-other {
+  position: relative;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.daypicker-other input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.daypicker-other:focus-within {
+  outline: 2px solid var(--ice);
+  outline-offset: -2px;
+}
+
+/* What the ranking believes about you, as a line of text that opens Your ride. */
+.homeridelink {
+  min-height: 44px;
+  padding: 0;
+  margin-bottom: -10px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--ink-faint);
+}
+
+.homeridelink-edit {
+  font-weight: 800;
+  color: var(--ice);
+}
+
+.homebest {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.homeerror {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.homefilters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.homefilters-search,
+.homefilters-scope {
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  /* Under 16px, iOS zooms in on focus and stays there. */
+  font-size: 16px;
+}
+
+.homefilters-search {
+  flex: 1 1 0;
+  padding: 0 12px;
+}
+
+.homefilters-search::placeholder {
+  color: var(--ink-faint);
+}
+
+.homefilters-scope {
+  flex: 0 1 auto;
+  max-width: 44%;
+  padding: 0 8px;
+  text-overflow: ellipsis;
+}
+
+.homefilters-scope option {
+  background: var(--bg-raise);
+  color: var(--ink);
+}
+
+.homefilters :is(input, select):focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: 2px;
+}
+
+.homefilters-all {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-dim);
+}
+
+.snowlist ~ .caveats {
+  margin-top: 18px;
+}
+
+.homelist-empty {
+  padding: 30px 0;
+  text-align: center;
+  color: var(--ink-dim);
+}
+
+.homefoot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   padding-top: 18px;
 }
+
+/* A day score takes the same colours as the map's pins. */
+.snowrow-amount.is-go {
+  color: var(--go);
+}
+
+.snowrow-amount.is-mixed {
+  color: var(--wait);
+}
+
+.snowrow-amount.is-skip {
+  color: var(--ink-faint);
+}
+
+.snowrow-evidence.is-day {
+  column-gap: 12px;
+}
+
+.snowrow-risk {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--stop);
+}
+
+/* The row already says the total and the sort says the days: only the bars are news here. */
+.snowrow-evidence .snowoutlook {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.snowrow-evidence :is(.snowoutlook-label, .snowoutlook-total) {
+  display: none;
+}
+
+/* Your ride, over the page. */
+.ridesheet {
+  gap: 14px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.ridesheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  background: var(--bg-raise);
+}
+
+.ridesheet-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  word-spacing: 0.12em;
+}
+
+.ridesheet > * {
+  flex: none;
+}
+
+.ridesheet-head .home-sheet-close {
+  align-self: center;
+  min-height: 44px;
+}
+
+.ridesheet-range {
+  align-self: center;
+}
+
+/* The way back to the answer stays under the thumb while the settings scroll beneath it. */
+.ridesheet-cta {
+  position: sticky;
+  bottom: max(14px, var(--safe-b));
+  z-index: 2;
+  min-height: 56px;
+  margin-bottom: max(14px, var(--safe-b));
+  border-radius: 999px;
+  background: var(--ice);
+  box-shadow: var(--slab), 0 10px 22px 14px var(--bg-raise);
+  color: var(--bg);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.ridesheet-cta:active {
+  opacity: var(--press);
+}
+
+/* A control reached by keyboard scrolls clear of the pinned header and button. */
+.ridesheet :is(button, input, select) {
+  scroll-margin: 70px 0 100px;
+}
+
+/* ============================================================ snow */
 
 .segmented {
   display: grid;
@@ -1967,23 +2220,13 @@
   outline-offset: 2px;
 }
 
-.segmented-small {
-  flex: none;
-}
-
-.segmented-small .segmented-option {
-  min-height: 36px;
-  font-size: 13px;
-}
-
 /* The answer, on the sky over the mountain it names; full-bleed on a phone. */
 .snowhero {
   position: relative;
-  margin-top: 18px;
 }
 
 .snowhero.has-scene {
-  margin: 18px calc(-1 * var(--gutter)) 0;
+  margin: 0 calc(-1 * var(--gutter));
   padding: 18px var(--gutter) 34px;
 }
 
@@ -2015,37 +2258,6 @@
   line-height: 1.12;
   letter-spacing: -0.02em;
   color: var(--ink);
-}
-
-.snowscreen-explain {
-  margin-top: 8px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--ink-faint);
-}
-
-.snowscreen-filters {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 18px 0 14px;
-}
-
-.snowscreen-states {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.snowscreen-states::-webkit-scrollbar {
-  display: none;
-}
-
-.snowscreen-states .filterchip {
-  min-height: 36px;
 }
 
 .snowlist {
@@ -2240,64 +2452,6 @@
   opacity: 0.55;
 }
 
-/* ============================================================ bottom nav */
-
-/* The three destinations. Flat, the board's own background, a hairline above:
-   it belongs to the page rather than floating over it. Labels lead; the
-   active tab is the only thing in ice. */
-.bottomnav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 15;
-  background: var(--bg);
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-.bottomnav-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: var(--shell);
-  margin: 0 auto;
-}
-
-.bottomnav-tab {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  width: 100%;
-  height: 60px;
-  border: none;
-  background: none;
-  color: var(--ink-faint);
-  cursor: pointer;
-}
-
-.bottomnav-tab:active {
-  opacity: var(--press);
-}
-
-.bottomnav-tab.is-active {
-  color: var(--ice);
-}
-
-.bottomnav-tab:focus-visible {
-  outline: 2px solid var(--ice);
-  outline-offset: -4px;
-  border-radius: var(--radius-sm);
-}
-
-.bottomnav-label {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
 /* ============================================================ risk notice */
 
 /* What could ruin the day. A severity rule down the left and type that
@@ -2348,7 +2502,6 @@
   line-height: 1.45;
   color: var(--ink-dim);
 }
-
 
 /* ============================================================ data sources */
 
@@ -3283,7 +3436,7 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--nav-h);
+    bottom: var(--safe-b);
     z-index: 30;
     display: flex;
     flex-direction: column;
@@ -3918,89 +4071,12 @@
   color: var(--ice);
 }
 
-/* ============================================================== your ride */
-
-.setup {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-top: 18px;
-}
-
-.setup-intro {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--ink-dim);
-}
-
-.setup-when {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.setup-hint {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink-faint);
-}
-
-/* The way to the answer stays under the thumb while the settings scroll beneath it. */
-.setup-cta {
-  position: sticky;
-  bottom: calc(var(--nav-h) + 10px);
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  width: 100%;
-  min-height: 60px;
-  flex: none;
-  padding: 0 24px;
-  border-radius: 999px;
-  background: var(--ice);
-  box-shadow: var(--slab), 0 10px 22px 14px var(--bg);
-  color: var(--bg);
-  text-align: left;
-}
-
-/* A control reached by keyboard scrolls clear of the pinned button. */
-.setup :is(button, input, select):not(.setup-cta) {
-  scroll-margin-bottom: calc(var(--nav-h) + 90px);
-}
-
-.setup-cta:active {
-  opacity: var(--press);
-}
-
-.setup-cta-word {
-  flex: none;
-  font-size: 20px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-}
-
-.setup-cta-sub {
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.25;
-  text-align: right;
-}
-
-.setup-range {
-  align-self: center;
-}
-
 /* The settings as a page: a static heading where the disclosure toggle was. */
 .ridersettings-head {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 16px 16px 4px;
+  padding: 16px 16px 14px;
 }
 
 .ridersettings-head .ridersettings-title {
@@ -4017,40 +4093,6 @@
 }
 
 /* ============================================================ your mountains */
-
-.picks-body {
-  gap: 14px;
-  padding-top: 14px;
-}
-
-.picks-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: left;
-}
-
-.picks-summary-text {
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--ink-dim);
-}
-
-.picks-summary-edit {
-  flex: none;
-  font-size: 12px;
-  font-weight: 800;
-  font-stretch: var(--wide);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ice);
-}
 
 .picks-lead {
   margin: 0;
@@ -4076,7 +4118,7 @@
 .picks-demo {
   display: flex;
   gap: 10px;
-  align-items: flex-start;
+  align-items: center;
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
@@ -4261,95 +4303,6 @@
   color: var(--ice);
 }
 
-/* ============================================================ mountain list */
-
-.listscreen-head {
-  margin: 22px 0 16px;
-}
-
-.listscreen-title {
-  margin: 0 0 6px;
-  font-size: clamp(28px, 8vw, 38px);
-  font-weight: 900;
-  letter-spacing: -0.04em;
-  word-spacing: 0.16em;
-  line-height: 1;
-}
-
-.listscreen-title .numeral {
-  color: var(--ice);
-}
-
-.listscreen-intro {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--ink-dim);
-}
-
-.listscreen-filters {
-  position: sticky;
-  top: 64px;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0 calc(var(--gutter) * -1) 14px;
-  padding: 10px var(--gutter);
-  background: linear-gradient(180deg, rgba(4, 6, 10, 0.94) 70%, rgba(4, 6, 10, 0));
-  backdrop-filter: blur(10px);
-}
-
-.listscreen-search {
-  position: relative;
-  display: block;
-}
-
-.listscreen-search-icon {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-52%);
-  font-size: 18px;
-  color: var(--ink-faint);
-  pointer-events: none;
-}
-
-.listscreen-search input {
-  width: 100%;
-  min-height: 46px;
-  padding: 0 14px 0 40px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: 15px;
-  outline: none;
-  transition: border-color 150ms var(--ease), background 150ms var(--ease);
-}
-
-.listscreen-search input::placeholder {
-  color: var(--ink-ghost);
-}
-
-.listscreen-search input:focus {
-  border-color: rgba(124, 231, 255, 0.55);
-  background: var(--surface-2);
-}
-
-/* A tint of the border is not a focus ring: Tab lands here with the same outline as everything else. */
-.listscreen-search input:focus-visible {
-  outline: 2px solid var(--ice);
-  outline-offset: 2px;
-}
-
-.listscreen-passes {
-  display: flex;
-  gap: 6px;
-  padding-bottom: 2px;
-}
-
 .filterchip {
   flex: none;
   min-height: 44px;
@@ -4367,225 +4320,6 @@
 .filterchip.is-active {
   background: rgba(124, 231, 255, 0.14);
   border-color: rgba(124, 231, 255, 0.5);
-  color: var(--ice);
-}
-
-.listscreen-empty {
-  padding: 30px 0;
-  text-align: center;
-  color: var(--ink-dim);
-}
-
-.mountainlist {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mountainlist-row {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  width: 100%;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: left;
-  overflow: hidden;
-  transition:
-    background 180ms var(--ease),
-    border-color 180ms var(--ease),
-    transform 180ms var(--ease),
-    box-shadow 180ms var(--ease);
-}
-
-.mountainlist-row:hover,
-.mountainlist-row:focus-visible {
-  border-color: rgba(124, 231, 255, 0.35);
-  background: var(--surface-2);
-}
-
-.mountainlist-row:active {
-  transform: scale(0.99);
-}
-
-.mountainlist-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-}
-
-/* Room for the score badge, so a long name wraps before it reaches it. */
-.mountainlist-row:has(.mountainlist-score) .mountainlist-top {
-  padding-right: 72px;
-}
-
-.mountainlist-name {
-  font-size: 20px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-}
-
-.mountainlist-region {
-  font-size: 12px;
-  font-weight: 800;
-  font-stretch: var(--wide);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-/* Today's score, pinned to the card's top-right corner, coloured like the map's pins. */
-.mountainlist-score {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 1px;
-  padding: 5px 9px;
-  border-radius: var(--radius-sm);
-  font-size: 18px;
-  font-weight: 900;
-  line-height: 1;
-  color: var(--bg);
-  background: var(--ice);
-}
-
-.mountainlist-score-of {
-  font-size: 12px;
-  font-weight: 800;
-  opacity: 0.72;
-}
-
-.mountainlist-score.is-go {
-  background: var(--go);
-}
-
-.mountainlist-score.is-mixed {
-  background: var(--wait);
-}
-
-.mountainlist-score.is-skip {
-  background: var(--stop);
-}
-
-.mountainlist-score.is-off,
-.mountainlist-score.is-loading,
-.mountainlist-score.is-none {
-  color: var(--ink-dim);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-}
-
-.mountainlist-score.is-none {
-  padding: 6px 9px;
-  font-size: 12px;
-  font-weight: 800;
-  font-stretch: var(--wide);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-/* The day's snow: the last 24 hours beside the next five. */
-.mountainlist-snow {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.mountainlist-snow .snowoutlook {
-  flex: 1;
-  min-width: 0;
-}
-
-/* Beside the 24-hour cell the strip's label matches it, small, so the bars keep their room. */
-.mountainlist-snow .snowoutlook-label {
-  max-width: 7.5ch;
-  font-size: 10px;
-  line-height: 1.25;
-}
-
-
-.mountainlist-recent {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-width: 64px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-
-.mountainlist-recent-label,
-.mountainlist-recent-src {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-.mountainlist-recent-src {
-  color: var(--ink-ghost);
-}
-
-.mountainlist-recent-value {
-  font-size: 18px;
-  font-weight: 900;
-  line-height: 1;
-  color: var(--ink);
-}
-
-.mountainlist-recent.is-big .mountainlist-recent-value {
-  color: var(--ice);
-}
-
-/* A narrow phone has no room for both side by side: the last day becomes one line above the strip. */
-@media (max-width: 359px) {
-  .mountainlist-snow {
-    flex-direction: column;
-  }
-
-  .mountainlist-recent {
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: flex-start;
-    gap: 8px;
-  }
-}
-
-/* What's open, only from a real lift report. */
-.mountainlist-open {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-/* The passes as a quiet line of text, the rider's own first and in ice. */
-.mountainlist-passes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-}
-
-.mountainlist-pass {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-faint);
-}
-
-.mountainlist-pass.is-mine {
   color: var(--ice);
 }
 
@@ -5344,7 +5078,6 @@
 }
 
 /* iOS Safari zooms into any field under 16px on focus and stays zoomed, so fields are 16px everywhere. */
-.listscreen-search input,
 .originpicker select,
 .ridersettings-select select {
   font-size: 16px;
@@ -5359,8 +5092,7 @@
 .profilestat dt,
 .profilenow-snow dt,
 .snowoutlook-label,
-.ridersettings-select,
-.mountainlist-region {
+.ridersettings-select {
   font-stretch: 94%;
   letter-spacing: 0.04em;
 }
@@ -5385,10 +5117,6 @@
 
 .ridersettings-select select {
   font-stretch: 100%;
-}
-
-.mountainlist-region {
-  line-height: 1.3;
 }
 
 /* The header holds the back arrow, the name, the screen and the day on one
@@ -5450,10 +5178,6 @@
 .mountainprofile-verdict,
 .mapscreen-peek-verdict {
   word-spacing: 0.16em;
-}
-
-.snowscreen-demo {
-  margin-top: 12px;
 }
 
 /* Under the day's timeline: what its drive times rest on. */

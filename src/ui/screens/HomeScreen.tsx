@@ -1,0 +1,482 @@
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { resolveEnvironment } from '@/config/env';
+import type { RiderPreferences } from '@/config/weights';
+import { MOUNTAINS } from '@/data/mountains';
+import { ORIGIN_STATE_LABELS } from '@/data/origins';
+import { type DateKey, relativeDateLabel } from '@/domain/dates';
+import { type Mountain, type Origin, PASS_LABELS, passCovering } from '@/domain/mountain';
+import type { Recommendation } from '@/domain/plan';
+import { mountainsInReach } from '@/engine/routing';
+import type { ListSnow } from '@/engine/snowOutlook';
+import { formatSnow, rankSnow, type SnowMode, type SnowRow, snowLevel, snowRow, type StationReadings } from '@/engine/snowReport';
+import type { ProviderRegistry } from '@/providers/types';
+import { outlookMoment } from '@/scene/conditions';
+import { Byline } from '@/ui/components/Byline';
+import { Caveats } from '@/ui/components/Caveats';
+import { DayPicker } from '@/ui/components/DayPicker';
+import { isEstimatedDrive } from '@/ui/components/DriveSource';
+import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
+import { LiveTrafficCheck } from '@/ui/components/LiveTrafficCheck';
+import { MountainCard } from '@/ui/components/MountainCard';
+import type { SnowPin } from '@/ui/components/MountainMap';
+import { RankedRow, SnowListRow, UnrankedRow } from '@/ui/components/MountainRows';
+import { MountainScene } from '@/ui/components/MountainScene';
+import { summarizeSettings } from '@/ui/components/RiderSettings';
+import { ScreenHeader } from '@/ui/components/ScreenHeader';
+import { SourcesSheet } from '@/ui/components/SourcesSheet';
+import type { ClockState } from '@/ui/hooks/useClock';
+import type { RiderSettings } from '@/ui/hooks/usePreferences';
+import type { AsyncState } from '@/ui/hooks/useRecommendation';
+import type { HomeSort, HomeView } from './homeView';
+import { LoadingScreen } from './LoadingScreen';
+import { MapScreen } from './MapScreen';
+
+export interface HomeScreenProps {
+  registry: ProviderRegistry;
+  clock: ClockState;
+  view: HomeView;
+  onViewChange: (patch: Partial<HomeView>) => void;
+  /** The ranked day, the same answer every mountain's own screen shows. */
+  plans: AsyncState<Recommendation> & { reload: () => void };
+  /** Every mountain's snow outlook. */
+  snow: ListSnow;
+  stations: AsyncState<StationReadings>;
+  origin: Origin;
+  onOriginChange: (origin: Origin) => void;
+  settings: RiderSettings;
+  preferences: RiderPreferences;
+  date: DateKey;
+  onDateChange: (date: DateKey) => void;
+  onEditRide: () => void;
+  /** Your ride is open over the page. */
+  rideOpen: boolean;
+  /** A mountain's whole day, as ranked. */
+  onOpenMountain: (mountainId: string) => void;
+  /** A mountain on its own terms: snow, facts, logistics. */
+  onOpenProfile: (mountainId: string) => void;
+}
+
+const SORTS: { sort: HomeSort; label: string }[] = [
+  { sort: 'best', label: 'Best day' },
+  { sort: 'fallen', label: 'Fallen' },
+  { sort: 'falling', label: 'Falling' },
+  { sort: 'coming', label: 'Coming' },
+];
+
+const EXPLAIN: Record<SnowMode, string> = {
+  fallen: 'Last 24 hours. A nearby SNOTEL station where there is one (it reads low as new snow settles), the weather model elsewhere.',
+  falling: "Snowing now, by the weather model's hour in progress. A model's estimate, not radar.",
+  coming: "The next five days, by the weather model's forecast.",
+};
+
+const STATES = Object.keys(ORIGIN_STATE_LABELS).filter((state) => MOUNTAINS.some((mountain) => mountain.state === state));
+
+const matches = (mountain: Mountain, needle: string): boolean =>
+  [
+    mountain.name,
+    mountain.shortName,
+    mountain.region,
+    ORIGIN_STATE_LABELS[mountain.state] ?? mountain.state,
+    ...mountain.passAffiliations.map((pass) => PASS_LABELS[pass]),
+  ]
+    .join(' ')
+    .toLowerCase()
+    .includes(needle);
+
+/**
+ * The whole app on one page: every mountain, once, sorted by the question
+ * being asked. Best day ranks them around the rider and leads with the
+ * winner; Fallen, Falling and Coming sort the same list by snow and lead with
+ * the most. The controls sit in the same place whatever the sort, and a row
+ * opens its mountain.
+ */
+export function HomeScreen(props: HomeScreenProps) {
+  const { registry, clock, view, onViewChange, snow, stations, origin, onOriginChange, preferences, date, rideOpen, onOpenMountain, onOpenProfile } = props;
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  // Closing Your ride puts the keyboard back on the button that opened it.
+  const rideButtonRef = useRef<HTMLButtonElement | null>(null);
+  const rideWasOpenRef = useRef(rideOpen);
+  useEffect(() => {
+    if (rideWasOpenRef.current && !rideOpen) rideButtonRef.current?.focus({ preventScroll: true });
+    rideWasOpenRef.current = rideOpen;
+  }, [rideOpen]);
+  const from = origin.id === 'gps' ? 'you' : origin.shortName;
+  const near = useMemo(() => new Set(mountainsInReach(MOUNTAINS, origin).map((mountain) => mountain.id)), [origin]);
+  const needle = view.query.trim().toLowerCase();
+  // A search looks everywhere: a name typed is a mountain wanted, wherever it is.
+  const inView = (mountain: Mountain): boolean => {
+    if (needle) return matches(mountain, needle);
+    if (view.scope === 'near') return near.has(mountain.id);
+    return view.scope === 'all' || mountain.state === view.scope;
+  };
+
+  const mode = view.sort === 'best' ? null : view.sort;
+  const outlooks = snow.status === 'ready' ? snow.byId : null;
+  const stationData = stations.status === 'ready' ? stations.data : null;
+  const snowLoading = snow.status === 'loading' || (mode === 'fallen' && (stations.status === 'loading' || stations.status === 'idle'));
+  const snowRows = useMemo(
+    () => (mode ? rankSnow(MOUNTAINS.map((mountain) => snowRow(mode, mountain, outlooks, stationData))) : []),
+    [mode, outlooks, stationData],
+  );
+  const snowPins = useMemo(() => {
+    if (!mode || snowLoading) return undefined;
+    return Object.fromEntries(
+      snowRows.map((row): [string, SnowPin] => [
+        row.mountain.id,
+        { label: row.value === null ? null : formatSnow(mode, row.value), level: snowLevel(mode, row.value), value: row.value },
+      ]),
+    );
+  }, [mode, snowLoading, snowRows]);
+
+  const filters = (
+    <div className="homefilters">
+      {view.map ? (
+        <span className="homefilters-all">All {MOUNTAINS.length} mountains</span>
+      ) : (
+        <>
+          <input
+            type="search"
+            className="homefilters-search"
+            aria-label="Search mountains by name, region, state or pass"
+            placeholder="Name or pass"
+            value={view.query}
+            onChange={(event) => onViewChange({ query: event.target.value })}
+          />
+          <select
+            className="homefilters-scope"
+            aria-label="Which mountains"
+            value={view.scope}
+            onChange={(event) => onViewChange({ scope: event.target.value, query: '' })}
+          >
+            <option value="near">Near {from}</option>
+            <option value="all">All {MOUNTAINS.length}</option>
+            {STATES.map((state) => (
+              <option key={state} value={state}>
+                {ORIGIN_STATE_LABELS[state]}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      <button type="button" className="filterchip homefilters-view" onClick={() => onViewChange({ map: !view.map })}>
+        {view.map ? 'List' : 'Map'}
+      </button>
+    </div>
+  );
+
+  const map = view.map && (
+    <MapScreen
+      embedded
+      snowPins={snowPins}
+      registry={registry}
+      snow={snow}
+      clock={clock}
+      date={mode ? clock.today : date}
+      origin={origin}
+      onOriginChange={onOriginChange}
+      preferences={preferences}
+      onOpenMountain={onOpenMountain}
+      onOpenProfile={onOpenProfile}
+    />
+  );
+
+  const nothingFound = (
+    <p className="homelist-empty">
+      No mountain matches that.{' '}
+      <button type="button" className="linkbutton" onClick={() => onViewChange({ query: '' })}>
+        Clear the search
+      </button>
+    </p>
+  );
+
+  const demo = registry.usingDemoData && (
+    <p className="picks-demo">
+      <span className="chip chip-demo">DEMO DATA</span>
+      <span>Every number here is simulated.</span>
+    </p>
+  );
+
+  return (
+    <div className="screen homescreen" inert={rideOpen}>
+      <ScreenHeader
+        right={
+          <button ref={rideButtonRef} type="button" className="homeride" onClick={props.onEditRide} aria-haspopup="dialog">
+            From {origin.id === 'gps' ? 'your location' : origin.shortName}
+          </button>
+        }
+      />
+      <div role="main" className="screen-body">
+        <h1 className="visually-hidden">Every mountain, sorted for you</h1>
+        <div className="shell homesort">
+          <div className="segmented" role="group" aria-label="Sort mountains by">
+            {SORTS.map(({ sort, label }) => (
+              <button
+                key={sort}
+                type="button"
+                className={`segmented-option${view.sort === sort ? ' is-active' : ''}`}
+                aria-pressed={view.sort === sort}
+                onClick={() => onViewChange({ sort })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {mode ? (
+          <SnowSection
+            key="snow"
+            mode={mode}
+            rows={snowRows}
+            inView={inView}
+            scope={view.map ? 'all' : view.scope}
+            from={from}
+            near={near}
+            loading={snowLoading}
+            failed={snow.status === 'error'}
+            clock={clock}
+            demo={demo}
+            filters={filters}
+            map={map}
+            empty={nothingFound}
+            onOpen={onOpenProfile}
+          />
+        ) : (
+          <BestSection key="best" {...props} inView={inView} near={near} demo={demo} filters={filters} map={map} empty={nothingFound} />
+        )}
+
+        <footer className="shell homefoot">
+          <button type="button" className="linkbutton" onClick={() => setSourcesOpen(true)} aria-haspopup="dialog">
+            Sources
+          </button>
+          <Byline />
+        </footer>
+      </div>
+      {sourcesOpen && <SourcesSheet usingDemoData={registry.usingDemoData} onClose={() => setSourcesOpen(false)} />}
+    </div>
+  );
+}
+
+interface SectionParts {
+  inView: (mountain: Mountain) => boolean;
+  /** The mountains within reach of the starting point. */
+  near: Set<string>;
+  demo: ReactNode;
+  filters: ReactNode;
+  /** The map, when it is showing; it takes the list's place. */
+  map: ReactNode;
+  empty: ReactNode;
+}
+
+/**
+ * The rider's day. The winner is a card, with what could ruin it before why
+ * it won; everything after it is a row. When nothing can be called (all
+ * closed, no lift reports, or no forecast) the lead says that, and no
+ * mountain claims to have won.
+ */
+function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, onOpenMountain, onOpenProfile, view, inView, near, demo, filters, map, empty, origin }: HomeScreenProps & SectionParts) {
+  const isToday = date === clock.today;
+  const dayLabel = relativeDateLabel(date, clock.today);
+  const recommendation = plans.status === 'ready' ? plans.data : null;
+
+  const days = <DayPicker today={clock.today} date={date} onChange={onDateChange} />;
+  const ride = (
+    <button type="button" className="homeridelink" onClick={onEditRide} aria-haspopup="dialog">
+      {summarizeSettings(settings)} <span className="homeridelink-edit">Edit</span>
+    </button>
+  );
+
+  if (!recommendation) {
+    return (
+      <div className="shell homesection">
+        {days}
+        {plans.status === 'error' ? (
+          <div className="homeerror" role="alert">
+            <p className="picks-lead">We can't rank this one. {plans.message}</p>
+            {ride}
+            <button type="button" className="button picks-retry" onClick={plans.reload}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <LoadingScreen label="Checking the mountain, the snow and the roads" />
+        )}
+      </div>
+    );
+  }
+
+  const ranked = recommendation.all;
+  const nothingToCall = recommendation.noneConfirmedOpen;
+  const narrowedToPasses = settings.onlyMyPasses && settings.passes.length > 0 && ranked.every((plan) => plan.passCoverage !== null);
+  // Live traffic is a rider's choice, offered only where a proxy with the key can answer it.
+  const environment = resolveEnvironment();
+  const liveCheck = isToday && environment.dataMode === 'live' && environment.proxyConfigured;
+
+  // The winner has its card; in a plain ranking it isn't also a row. A search or a wider scope lists everything it covers.
+  const searching = view.query.trim() !== '';
+  const plain = view.scope === 'near' && !searching;
+  const rows = ranked.map((plan, index) => ({ plan, rank: index + 1 })).filter(({ plan, rank }) => (plain ? rank > 1 : inView(plan.mountain)));
+  const inRanking = new Set(ranked.map((plan) => plan.mountain.id));
+  const left = plain
+    ? []
+    : MOUNTAINS.filter((mountain) => !inRanking.has(mountain.id) && inView(mountain)).sort((a, b) => a.name.localeCompare(b.name));
+  const whyLeft = (mountain: Mountain): string =>
+    near.has(mountain.id) && passCovering(mountain, settings.passes) === null
+      ? 'Not on your pass'
+      : `Too far from ${origin.id === 'gps' ? 'you' : origin.shortName} for the day`;
+
+  return (
+    <>
+      <div className="shell homesection">
+        {days}
+        <div>
+          <p className="picks-lead" aria-live="polite">
+            {nothingToCall ? (
+              recommendation.comparison
+            ) : (
+              <>
+                {ranked.length === 1 ? 'One mountain' : `${ranked.length} mountains`} within reach of{' '}
+                {recommendation.origin.id === 'gps' ? 'you' : recommendation.origin.shortName}, ranked for {dayLabel.toLowerCase()}.
+              </>
+            )}
+            {narrowedToPasses && ' Only mountains on your pass, as you asked.'}
+            {!isToday && ' A projection, not a promise. Open a mountain to see how sure each call is.'}
+          </p>
+          {ride}
+        </div>
+        {/* A forecast outage passes: the useful action is to ask again. */}
+        {recommendation.noCallCause === 'weather' && (
+          <button type="button" className="button picks-retry" onClick={plans.reload}>
+            Try again
+          </button>
+        )}
+        {demo}
+        {!map && (
+          <ul className="homebest" aria-label="The best day">
+            <MountainCard
+              plan={recommendation.best}
+              rank={1}
+              why={nothingToCall ? undefined : recommendation.comparison}
+              projected={!isToday}
+              now={isToday ? clock.now : null}
+              onOpen={() => onOpenMountain(recommendation.best.mountain.id)}
+            />
+            {liveCheck && (
+              <li className="picks-live">
+                <LiveTrafficCheck key={recommendation.generatedAt} recommendation={recommendation} apiBaseUrl={environment.trafficApiBaseUrl} />
+              </li>
+            )}
+          </ul>
+        )}
+        {filters}
+      </div>
+      {map || (
+        <div className="shell">
+          {rows.length + left.length > 0 ? (
+            <ol className="snowlist" aria-label="Mountains, best day first">
+              {rows.map(({ plan, rank }) => (
+                <RankedRow key={plan.mountain.id} plan={plan} rank={rank} onOpen={() => onOpenMountain(plan.mountain.id)} />
+              ))}
+              {left.map((mountain) => (
+                <UnrankedRow key={mountain.id} mountain={mountain} reason={whyLeft(mountain)} onOpen={() => onOpenProfile(mountain.id)} />
+              ))}
+            </ol>
+          ) : (
+            searching && empty
+          )}
+          {ranked.some(isEstimatedDrive) && (
+            <p className="snowscreen-note">Drive times are estimated from the route, typical ski traffic and any road report. Not live traffic.</p>
+          )}
+          {ranked.some(usesGoogleRouting) && <GoogleMapsAttribution className="picks-gmaps" />}
+          <Caveats items={recommendation.caveats} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Where the snow is. It answers first, the most by name over that mountain, and then ranks the rest. */
+function SnowSection({ mode, rows: all, inView, scope, from, near, loading, failed, clock, demo, filters, map, empty, onOpen }: SectionParts & {
+  mode: SnowMode;
+  rows: SnowRow[];
+  scope: string;
+  from: string;
+  loading: boolean;
+  failed: boolean;
+  clock: ClockState;
+  onOpen: (mountainId: string) => void;
+}) {
+  // The answer is about the place chosen; a search only finds a row in the list under it.
+  const scoped = all.filter(({ mountain }) => (scope === 'near' ? near.has(mountain.id) : scope === 'all' || mountain.state === scope));
+  const rows = all.filter((row) => inView(row.mountain));
+  const place = scope === 'near' ? `near ${from}` : scope === 'all' ? 'on any mountain' : `in ${ORIGIN_STATE_LABELS[scope]}`;
+
+  // The mountain the answer names stands behind it. The map needs the room more than the picture does.
+  const windowRef = useRef<HTMLDivElement | null>(null);
+  const leader = !map && !loading && scoped[0]?.value ? scoped[0] : null;
+  const history = leader?.outlook?.status === 'ok' ? leader.outlook.data : null;
+  const moment = useMemo(
+    () => (leader ? outlookMoment(leader.mountain, clock.today, clock.now, history) : null),
+    [leader, history, clock.today, clock.now],
+  );
+
+  return (
+    <>
+      <div className="shell homesection">
+        <div className={`snowhero${leader ? ' has-scene' : ''}`}>
+          {leader && moment && <MountainScene mountain={leader.mountain} moment={moment} windowRef={windowRef} className="snowhero-scene" />}
+          <p className="snowscreen-lead" aria-live="polite">
+            {loading ? 'Checking the snow…' : failed ? "Couldn't reach the snow forecast. Try again in a moment." : leadFor(mode, scoped, place)}
+          </p>
+          {leader && <div ref={windowRef} className="snowhero-window" />}
+        </div>
+        {demo}
+        {filters}
+      </div>
+      {map || (
+        <div className="shell">
+          {rows.length > 0 ? (
+            <ol className="snowlist" aria-label={`Mountains, most ${mode} snow first`} aria-busy={loading}>
+              {rows.map((row) => (
+                <SnowListRow
+                  key={row.mountain.id}
+                  row={row}
+                  mode={mode}
+                  rank={scoped.indexOf(row) + 1 || all.indexOf(row) + 1}
+                  loading={loading}
+                  onOpen={() => onOpen(row.mountain.id)}
+                />
+              ))}
+            </ol>
+          ) : (
+            empty
+          )}
+        </div>
+      )}
+      <p className="shell snowscreen-note">
+        {EXPLAIN[mode]} None of these numbers are a resort's own report.
+      </p>
+    </>
+  );
+}
+
+/** The answer before the list: the most snow by name, or plainly that there is none. */
+function leadFor(mode: SnowMode, rows: SnowRow[], place: string): string {
+  const top = rows.find((row) => row.value !== null);
+  if (!top) return `No snow numbers ${place} right now.`;
+  const name = top.mountain.name;
+  if ((top.value ?? 0) <= 0) {
+    if (mode === 'falling') {
+      const next = rows.find((row) => (row.tiebreak ?? 0) >= 0.1);
+      return next
+        ? `Nothing falling ${place} right now. Next to start: ${next.mountain.name}, ${formatSnow('coming', next.tiebreak as number)} in the next 6 hours.`
+        : `Nothing falling ${place} right now, or in the next 6 hours.`;
+    }
+    if (mode === 'coming') return `Nothing in the forecast ${place} over the next five days.`;
+    return `No new snow ${place} in the last 24 hours.`;
+  }
+  const amount = formatSnow(mode, top.value as number);
+  if (mode === 'falling') return `Snowing hardest at ${name}: ${amount}.`;
+  if (mode === 'coming') return `Most coming in the next five days: ${name}, ${amount}.`;
+  return `Most in the last 24 hours: ${name}, ${amount}.`;
+}

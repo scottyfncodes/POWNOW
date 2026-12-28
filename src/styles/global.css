@@ -84,8 +84,8 @@
   --radius-lg: 14px;
 
   --gutter: 20px;
-  /* The bottom nav's height, safe area included; content and pinned sheets clear it. */
-  --nav-h: calc(60px + env(safe-area-inset-bottom, 0px));
+  /* The phone's own strip at the bottom; content and pinned sheets clear it. */
+  --safe-b: env(safe-area-inset-bottom, 0px);
   --shell: 620px;
 
   --font: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -122,9 +122,9 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Everything scrolls clear of the bottom nav. */
+/* Everything scrolls clear of the home indicator. */
 #root {
-  padding-bottom: var(--nav-h);
+  padding-bottom: var(--safe-b);
 }
 
 button,

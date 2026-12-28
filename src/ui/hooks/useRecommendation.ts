@@ -6,6 +6,13 @@ export type AsyncState<T> =
   | { status: 'ready'; data: T }
   | { status: 'error'; message: string };
 
+export type AsyncResult<T> = AsyncState<T> & {
+  /** Ask again from scratch, through the loading state. */
+  reload: () => void;
+  /** Ask again behind the answer on screen: it stays until a new one arrives, and stays if none does. */
+  refresh: () => void;
+};
+
 /**
  * A tiny async runner with an artificial floor on how fast it can finish.
  *
@@ -24,17 +31,9 @@ export function useAsync<T>(
   options: {
     enabled?: boolean;
     minimumMs?: number;
-    /**
-     * Keep a finished answer through a stretch of being disabled, and show it
-     * again on return without re-running, while the inputs are unchanged and
-     * the answer is younger than this. For a run that spends something real
-     * per call (the ranking's live traffic): leaving a screen and coming back
-     * must not pay for the same answer twice.
-     */
-    keepForMs?: number;
   } = {},
-): AsyncState<T> & { reload: () => void } {
-  const { enabled = true, keepForMs = 0 } = options;
+): AsyncResult<T> {
+  const { enabled = true } = options;
   const minimumMs = (options.minimumMs ?? 0) * FLOOR_SCALE;
   const [state, setState] = useState<AsyncState<T>>({ status: 'idle' });
   const [nonce, setNonce] = useState(0);
@@ -44,28 +43,21 @@ export function useAsync<T>(
   // alters the floor must not throw away an answer already computed.
   const minimumRef = useRef(minimumMs);
   minimumRef.current = minimumMs;
-  // The inputs and finish time of the answer on screen, when it may be kept.
-  const keptRef = useRef<{ deps: unknown[]; at: number; data: T } | null>(null);
-  const runDeps = [...deps, nonce];
+  const quietRef = useRef(false);
 
   useEffect(() => {
-    const kept = keptRef.current;
-    const reusable =
-      kept !== null &&
-      Date.now() - kept.at < keepForMs &&
-      kept.deps.length === runDeps.length &&
-      kept.deps.every((value, i) => Object.is(value, runDeps[i]));
+    const quiet = quietRef.current;
+    quietRef.current = false;
     if (!enabled) {
       setState({ status: 'idle' });
       return;
     }
-    if (!reusable) keptRef.current = null;
     let cancelled = false;
-    setState({ status: 'loading' });
+    setState((current) => (quiet && current.status === 'ready' ? current : { status: 'loading' }));
     const startedAt = Date.now();
 
-    // A kept answer still takes the screen's floor: the loading sequence is part of the screen.
-    (reusable ? Promise.resolve(kept.data) : runRef.current())
+    runRef
+      .current()
       .then(async (data) => {
         const elapsed = Date.now() - startedAt;
         const floor = minimumRef.current;
@@ -73,15 +65,12 @@ export function useAsync<T>(
           await new Promise((resolve) => setTimeout(resolve, floor - elapsed));
         }
         if (cancelled) return;
-        if (keepForMs > 0 && !reusable) keptRef.current = { deps: runDeps, at: Date.now(), data };
         setState({ status: 'ready', data });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        setState({
-          status: 'error',
-          message: error instanceof Error ? error.message : 'Something went sideways.',
-        });
+        const failed = { status: 'error' as const, message: error instanceof Error ? error.message : 'Something went sideways.' };
+        setState((current) => (quiet && current.status === 'ready' ? current : failed));
       });
 
     return () => {
@@ -91,5 +80,9 @@ export function useAsync<T>(
   }, [...deps, enabled, nonce]);
 
   const reload = useCallback(() => setNonce((value) => value + 1), []);
-  return { ...state, reload };
+  const refresh = useCallback(() => {
+    quietRef.current = true;
+    setNonce((value) => value + 1);
+  }, []);
+  return { ...state, reload, refresh };
 }
