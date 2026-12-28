@@ -29,7 +29,7 @@ export interface MountainScreenProps {
  * One mountain's whole day: the verdict card, parking, the route, the
  * trail map, the snow clock, the timeline, when to leave and when to head
  * home, the alternatives, how the score was built, and the reference sheet
- * with Grub & Brews. Reached from the ranked picks, the list or the map —
+ * with Grub & Brews. Reached from the ranked list, a profile or the map:
  * all three land here, on the same `SkiDayPlan` the ranking computed, so a
  * mountain never has two different days depending on the door you came in.
  */
@@ -69,7 +69,11 @@ export function MountainScreen({
   );
 
   if (state.status === 'loading' || state.status === 'idle') {
-    return <LoadingScreen label={`Checking ${mountain.name}, the snow and the roads`} />;
+    return (
+      <main>
+        <LoadingScreen label={`Checking ${mountain.name}, the snow and the roads`} />
+      </main>
+    );
   }
   if (state.status === 'error') {
     return <ErrorScreen message={state.message} onRetry={state.reload} onBack={onBack} />;

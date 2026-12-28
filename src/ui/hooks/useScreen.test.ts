@@ -1,41 +1,42 @@
 import { describe, expect, it } from 'vitest';
+import { homeViewFor } from '@/ui/screens/homeView';
 import { hashFor, routeFromHash } from './useScreen';
 
-describe('routeFromHash — every screen is a URL', () => {
+const HOME = { screen: 'home', mountainId: null };
+
+describe('routeFromHash: every screen is a URL', () => {
   it('reads each screen and the mountain parameter', () => {
-    expect(routeFromHash('')).toEqual({ screen: 'snow', mountainId: null });
-    expect(routeFromHash('#/snow')).toEqual({ screen: 'snow', mountainId: null });
-    // Where the app opens is the bare address.
-    expect(hashFor(routeFromHash('#/snow'))).toBe('');
+    expect(routeFromHash('')).toEqual(HOME);
+    expect(hashFor(routeFromHash(''))).toBe('');
     expect(routeFromHash('#/setup')).toEqual({ screen: 'setup', mountainId: null });
-    expect(routeFromHash('#/picks')).toEqual({ screen: 'picks', mountainId: null });
-    expect(routeFromHash('#/list')).toEqual({ screen: 'list', mountainId: null });
     expect(routeFromHash('#/later')).toEqual({ screen: 'later', mountainId: null });
     expect(routeFromHash('#/mountain/wolf-creek')).toEqual({ screen: 'mountain', mountainId: 'wolf-creek' });
     expect(routeFromHash('#/profile/wolf-creek')).toEqual({ screen: 'profile', mountainId: 'wolf-creek' });
   });
 
   it('tolerates a missing slash and any case', () => {
-    expect(routeFromHash('#Snow')).toEqual({ screen: 'snow', mountainId: null });
+    expect(routeFromHash('#Setup')).toEqual({ screen: 'setup', mountainId: null });
     expect(routeFromHash('#/Mountain/VAIL')).toEqual({ screen: 'mountain', mountainId: 'vail' });
   });
 
-  it('keeps old links working: the map is Snow, plan is Your ride, NOW and Today are the ranked picks', () => {
-    expect(routeFromHash('#/map')).toEqual({ screen: 'snow', mountainId: null });
+  it('sends every tab the app used to have to the one page, opened on what it pointed at', () => {
+    for (const old of ['#/snow', '#/map', '#/list', '#/picks', '#/now', '#/today']) expect(routeFromHash(old)).toEqual(HOME);
     expect(routeFromHash('#/plan')).toEqual({ screen: 'setup', mountainId: null });
-    expect(routeFromHash('#/now')).toEqual({ screen: 'picks', mountainId: null });
-    expect(routeFromHash('#/today')).toEqual({ screen: 'picks', mountainId: null });
+    expect(homeViewFor('#/snow')).toMatchObject({ sort: 'fallen', map: false });
+    expect(homeViewFor('#/map')).toMatchObject({ sort: 'fallen', map: true });
+    expect(homeViewFor('#/list')).toMatchObject({ sort: 'best', scope: 'all' });
+    for (const best of ['', '#/picks', '#/today']) expect(homeViewFor(best)).toMatchObject({ sort: 'best', scope: 'near' });
   });
 
-  it('sends anything unknown to Snow', () => {
-    expect(routeFromHash('#/nonsense')).toEqual({ screen: 'snow', mountainId: null });
+  it('sends anything unknown to the page', () => {
+    expect(routeFromHash('#/nonsense')).toEqual(HOME);
     // A mountain screen with no mountain is not a place.
-    expect(routeFromHash('#/mountain')).toEqual({ screen: 'snow', mountainId: null });
-    expect(routeFromHash('#/profile')).toEqual({ screen: 'snow', mountainId: null });
+    expect(routeFromHash('#/mountain')).toEqual(HOME);
+    expect(routeFromHash('#/profile')).toEqual(HOME);
   });
 
   it('round-trips through hashFor', () => {
-    for (const hash of ['', '#/list', '#/setup', '#/picks', '#/later', '#/mountain/eldora', '#/profile/eldora']) {
+    for (const hash of ['', '#/setup', '#/later', '#/mountain/eldora', '#/profile/eldora']) {
       expect(hashFor(routeFromHash(hash))).toBe(hash);
     }
   });

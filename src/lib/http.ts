@@ -21,6 +21,31 @@ export class ProviderTimeoutError extends Error {
   }
 }
 
+/** Longer than this is an outage to report, not a pause to wait out. */
+const MAX_RETRY_AFTER_S = 60;
+let retryAfterMs: number | null = null;
+
+/**
+ * How long the busiest refusal since the last call asked us to wait, or
+ * `null` when nothing was refused. A ranking asks for dozens of small feeds at
+ * once, and a rate limit in front of any of them (429, or 403 from an edge)
+ * otherwise reads as "No lift report" until the next visit. Whoever is showing
+ * the answer takes the delay and asks again; everything that did arrive is
+ * still cached, so only the refused requests go out a second time.
+ */
+export function takeRetryDelay(): number | null {
+  const delay = retryAfterMs;
+  retryAfterMs = null;
+  return delay;
+}
+
+function noteRefusal(response: Response): void {
+  if (![403, 429, 503].includes(response.status)) return;
+  const seconds = Number(response.headers?.get('retry-after') ?? NaN);
+  if (!(seconds > 0 && seconds <= MAX_RETRY_AFTER_S)) return;
+  retryAfterMs = Math.max(retryAfterMs ?? 0, seconds * 1000);
+}
+
 export interface FetchJsonOptions extends RequestInit {
   /** Aborts and throws ProviderTimeoutError past this. Default 8s. */
   timeoutMs?: number;
@@ -50,6 +75,7 @@ export async function fetchJson<T>(url: string, options: FetchJsonOptions = {}):
   }
 
   if (!response.ok) {
+    noteRefusal(response);
     throw new ProviderHttpError(`${response.status} ${response.statusText}`, response.status, url);
   }
 

@@ -89,7 +89,7 @@ export function weatherQuery(kind, span, points) {
 }
 
 /**
- * What the Snow tab reads from a forecast payload: daily snowfall and hourly
+ * What the snow sorts read from a forecast payload: daily snowfall and hourly
  * snowfall, nothing else. Cut from the same cached forecast the mountain page
  * uses, so a mountain's "next 5 days" is the same number on both screens.
  */

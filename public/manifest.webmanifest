@@ -30,10 +30,10 @@
   ],
   "shortcuts": [
     {
-      "name": "POW NOW: rank my mountains",
-      "short_name": "POW NOW",
-      "description": "Say how you ride, get every mountain ranked for your day.",
-      "url": "./#/setup",
+      "name": "Best day",
+      "short_name": "Best day",
+      "description": "Every mountain in reach, ranked for your day.",
+      "url": "./#/",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -44,8 +44,8 @@
     },
     {
       "name": "Mountain map",
-      "short_name": "MAP",
-      "description": "Every mountain on a real map.",
+      "short_name": "Map",
+      "description": "Where the snow is, on a real map.",
       "url": "./#/map",
       "icons": [
         {
@@ -56,10 +56,10 @@
       ]
     },
     {
-      "name": "All mountains",
-      "short_name": "LIST",
-      "description": "Every mountain, A to Z.",
-      "url": "./#/list",
+      "name": "Snow",
+      "short_name": "Snow",
+      "description": "Where it fell, where it is falling, where it is coming.",
+      "url": "./#/snow",
       "icons": [
         {
           "src": "./icon-192.png",

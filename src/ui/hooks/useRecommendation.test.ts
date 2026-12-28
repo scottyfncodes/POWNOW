@@ -1,54 +1,29 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useAsync } from './useRecommendation';
 
-afterEach(() => vi.useRealTimers());
+const setup = (run: () => Promise<string>) => renderHook(({ enabled }) => useAsync(run, [], { enabled }), { initialProps: { enabled: true } });
 
-describe('useAsync keepForMs: a paid-for answer is not paid for again on a return trip', () => {
-  const setup = (keepForMs: number) => {
-    const run = vi.fn(async () => 'ranking');
-    const view = renderHook(({ enabled, input }) => useAsync(run, [input], { enabled, keepForMs }), {
-      initialProps: { enabled: true, input: 'denver' },
-    });
-    return { run, view };
-  };
-
-  it('shows the same answer again, without running, when the screen comes back with the same inputs', async () => {
-    const { run, view } = setup(15 * 60 * 1000);
-    await waitFor(() => expect(view.result.current.status).toBe('ready'));
-    view.rerender({ enabled: false, input: 'denver' });
-    // Another screen changed an input and changed it back meanwhile.
-    view.rerender({ enabled: false, input: 'boulder' });
-    view.rerender({ enabled: true, input: 'denver' });
-    await waitFor(() => expect(view.result.current).toMatchObject({ status: 'ready', data: 'ranking' }));
-    expect(run).toHaveBeenCalledTimes(1);
+describe('useAsync refresh: the answer on screen is never taken away to ask again', () => {
+  it('keeps the old answer until the new one arrives', async () => {
+    let finish: (value: string) => void = () => undefined;
+    const run = vi.fn<() => Promise<string>>().mockResolvedValueOnce('first').mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const view = setup(run);
+    await waitFor(() => expect(view.result.current).toMatchObject({ status: 'ready', data: 'first' }));
+    act(() => view.result.current.refresh());
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(view.result.current).toMatchObject({ status: 'ready', data: 'first' });
+    await act(async () => finish('second'));
+    expect(view.result.current).toMatchObject({ status: 'ready', data: 'second' });
   });
 
-  it('runs again when the inputs changed, when the answer is older than the window, or on reload', async () => {
-    const { run, view } = setup(60_000);
+  it('keeps the old answer when the new one fails; a reload says so', async () => {
+    const run = vi.fn<() => Promise<string>>().mockResolvedValueOnce('first').mockRejectedValue(new Error('down'));
+    const view = setup(run);
     await waitFor(() => expect(view.result.current.status).toBe('ready'));
-    view.rerender({ enabled: true, input: 'boulder' });
-    await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(view.result.current.status).toBe('ready'));
-
-    const later = Date.now() + 61_000;
-    vi.spyOn(Date, 'now').mockReturnValue(later);
-    view.rerender({ enabled: false, input: 'boulder' });
-    view.rerender({ enabled: true, input: 'boulder' });
-    await waitFor(() => expect(run).toHaveBeenCalledTimes(3));
-    await waitFor(() => expect(view.result.current.status).toBe('ready'));
-
-    act(() => view.result.current.reload());
-    await waitFor(() => expect(run).toHaveBeenCalledTimes(4));
-    vi.restoreAllMocks();
-  });
-
-  it('keeps nothing by default: a return trip runs again', async () => {
-    const { run, view } = setup(0);
-    await waitFor(() => expect(view.result.current.status).toBe('ready'));
-    view.rerender({ enabled: false, input: 'denver' });
-    expect(view.result.current.status).toBe('idle');
-    view.rerender({ enabled: true, input: 'denver' });
-    await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    await act(async () => view.result.current.refresh());
+    expect(view.result.current).toMatchObject({ status: 'ready', data: 'first' });
+    await act(async () => view.result.current.reload());
+    await waitFor(() => expect(view.result.current).toMatchObject({ status: 'error', message: 'down' }));
   });
 });

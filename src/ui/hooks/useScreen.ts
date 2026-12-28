@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type Screen = 'snow' | 'setup' | 'picks' | 'mountain' | 'profile' | 'list' | 'later';
+export type Screen = 'home' | 'setup' | 'mountain' | 'profile' | 'later';
 
 /** The screens that carry a mountain id in their URL. */
 const takesMountain = (screen: Screen): boolean => screen === 'mountain' || screen === 'profile';
@@ -11,11 +11,8 @@ export interface Route {
   mountainId: string | null;
 }
 
-/**
- * Where the app opens: the snow. It needs nothing from the rider first, and
- * the ranking and the directory are each one tab away.
- */
-const HOME: Route = { screen: 'snow', mountainId: null };
+/** Where the app opens, and where it all happens: every mountain on one page. */
+const HOME: Route = { screen: 'home', mountainId: null };
 
 /** Marks history entries this app pushed, so Back knows whether it may pop one. */
 const HISTORY_MARK = 'pownow';
@@ -24,26 +21,17 @@ export const routeFromHash = (hash: string): Route => {
   const path = hash.replace(/^#\/?/, '').toLowerCase();
   const [head = '', param] = path.split('/');
   switch (head) {
-    case '':
-      return HOME;
-    case 'list':
-    case 'snow':
+    // Your ride opens over the page, so the phone's Back closes it.
     case 'setup':
-    case 'picks':
-    case 'later':
-      return { screen: head, mountainId: null };
-    // Older links: the map is the Snow tab now, and Plan starts at Your ride.
-    case 'map':
-      return { screen: 'snow', mountainId: null };
     case 'plan':
       return { screen: 'setup', mountainId: null };
+    case 'later':
+      return { screen: 'later', mountainId: null };
     case 'mountain':
     case 'profile':
       return param ? { screen: head, mountainId: param } : HOME;
-    // The old NOW and Today screens: today's answer leads the ranked picks.
-    case 'now':
-    case 'today':
-      return { screen: 'picks', mountainId: null };
+    // Everything else is the one page, older links included (`#/snow`, `#/list`,
+    // `#/picks`…): `homeViewFor` opens it on what they pointed at.
     default:
       return HOME;
   }
@@ -60,9 +48,9 @@ const urlFor = (route: Route): string => `${window.location.pathname}${window.lo
 /** The hash as this app would write it — so a foreign spelling (`#now`, `#/Map`) still matches its own entry. */
 const canonicalHash = (hash: string): string => hashFor(routeFromHash(hash));
 
-const scrollToTop = () => {
+const scrollTo = (top: number) => {
   try {
-    window.scrollTo(0, 0);
+    window.scrollTo(0, top);
   } catch {
     // Not every environment implements scrolling; a new screen at the old
     // scroll offset is cosmetic, not worth failing over.
@@ -74,10 +62,10 @@ const scrollToTop = () => {
  *
  * A phone's Back gesture is how people leave a screen; when navigation lived
  * only in React state, that gesture left POW NOW altogether. Each screen is a
- * real history entry (`#/setup`, `#/picks`, `#/mountain/vail`) so
- * Back retraces the flow, and any screen can be bookmarked or shared.
+ * real history entry (`#/setup`, `#/mountain/vail`) so Back
+ * retraces the flow, and any screen can be bookmarked or shared.
  *
- * The flow is several screens deep (snow → your ride → picks → a mountain),
+ * The flow is several screens deep (the page → a mountain → its profile),
  * so this keeps its own record of the entries it pushed. Navigating "back"
  * to a screen already in that record pops history to it instead of pushing
  * a duplicate — the in-app back arrow and the phone's Back gesture then
@@ -88,6 +76,9 @@ export function useScreen(): [Route, (screen: Screen, mountainId?: string | null
   const [route, setRoute] = useState<Route>(() => routeFromHash(window.location.hash));
   // The hashes of the history entries under our control, oldest first.
   const stackRef = useRef<string[]>([canonicalHash(window.location.hash)]);
+
+  // How far down the page was when it was last left.
+  const homeScrollRef = useRef(0);
 
   useEffect(() => {
     const sync = () => {
@@ -107,9 +98,14 @@ export function useScreen(): [Route, (screen: Screen, mountainId?: string | null
     };
   }, []);
 
-  useEffect(scrollToTop, [route.screen, route.mountainId]);
+  // The page is long: coming back from a mountain lands on the row you left, not at the top.
+  useEffect(() => {
+    if (route.screen === 'setup') return;
+    scrollTo(route.screen === HOME.screen ? homeScrollRef.current : 0);
+  }, [route.screen, route.mountainId]);
 
   const navigate = useCallback((screen: Screen, mountainId: string | null = null) => {
+    if (stackRef.current.at(-1) === hashFor(HOME)) homeScrollRef.current = window.scrollY;
     const next: Route = { screen, mountainId: takesMountain(screen) ? mountainId : null };
     const target = hashFor(next);
     const stack = stackRef.current;
