@@ -288,7 +288,7 @@ Leave collection to accumulate. Look again only if:
 
 ## Known limits
 
-- Liftie answers cloud servers with a Cloudflare challenge, so the seven
+- Liftie answers cloud servers with a Cloudflare challenge, so the three
   mountains whose lift status comes only from Liftie have that feed
   unavailable in server-side snapshots. Each snapshot's `feeds` says so.
 - Snapshots use the default rider and the city's own clock; a real rider's

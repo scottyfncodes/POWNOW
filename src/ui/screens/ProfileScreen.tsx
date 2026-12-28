@@ -370,7 +370,7 @@ function GettingThere({ mountain, origin, onOriginChange }: { mountain: Mountain
         {origin && <span className="panel-head-note">from {from}</span>}
       </header>
       {!origin ? (
-        <OriginPicker origin={null} onChange={onOriginChange} />
+        <OriginPicker onChange={onOriginChange} />
       ) : route ? (
         <>
           <p className="profileroute-label">{route.label}</p>

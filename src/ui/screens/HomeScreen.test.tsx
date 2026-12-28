@@ -34,7 +34,8 @@ function show(data: Recommendation, { date = TODAY, view = {}, settings = {} }: 
     date,
     onDateChange: noop,
     onEditRide: noop,
-    rideOpen: false,
+    onEditLocation: noop,
+    sheetOpen: false,
     onOpenMountain: noop,
     onOpenProfile: noop,
   };

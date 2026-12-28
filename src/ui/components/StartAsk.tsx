@@ -12,7 +12,7 @@ export function StartAsk({ why, onChange }: { why: string; onChange: (origin: Or
         Where are you starting from?
       </h2>
       <p className="startask-why">{why}</p>
-      <OriginPicker origin={null} onChange={onChange} />
+      <OriginPicker onChange={onChange} />
     </section>
   );
 }

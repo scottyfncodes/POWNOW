@@ -3,15 +3,15 @@ import { type AccessRoute, type Mountain, type Origin, routesFrom } from '@/doma
 import { haversineMiles } from '@/lib/geo';
 
 /**
- * The location/origin abstraction: turns *any* origin — one of the six
- * hand-authored manual cities, or a live GPS fix — into the same
+ * The location/origin abstraction: turns *any* origin — one of the
+ * hand-authored manual cities, a typed address, or a live GPS fix — into the same
  * `AccessRoute[]` shape every downstream consumer (`engine/inputs.ts`,
  * `engine/plan.ts`, both traffic providers) already knows how to route.
  * Neither caller needs to know which kind of origin it received.
  *
  * Manual cities keep their exact, unmodified pre-authored routes (including
  * a mountain having *no* route from a given city — Purgatory has none from
- * Denver, deliberately). Any other origin — above all a GPS coordinate — has
+ * Denver, deliberately). Any other origin — an address or a GPS coordinate — has
  * no pre-authored data, so one direct route is synthesized from its actual
  * coordinates straight to the mountain. This is the one place a GPS fix
  * could be snapped to a city instead of routed from directly; it isn't.

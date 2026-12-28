@@ -41,12 +41,16 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { parse as parseHtml } from 'node-html-parser';
 import { neon } from '@neondatabase/serverless';
 import { outlookOf, parsePointKey } from './openMeteo.mjs';
+import { findPlaces, PLACE_QUERY_MAX } from './places.mjs';
 import { createMemoryStore, createNeonStore } from './routesStore.mjs';
 import { SUPPORTED_DESTINATIONS, SUPPORTED_WEATHER_POINTS } from './supported.mjs';
 import { createHistoryStore, HISTORY_JOBS, historyAllowed, historyCaller, runHistoryJob } from './history.mjs';
 import { INTERNAL_CALLER } from './internalFetch.mjs';
+import { MARKUP_PAGES } from './markupPages.mjs';
 import { createNeonSnotelFallback, createSnotelService, isTriplet, SNOTEL_BATCH_MAX, SNOTEL_ENDPOINT as NRCS_AWDB_ENDPOINT } from './snotel.mjs';
 import { createNeonWeatherStore, createWeatherService } from './weather.mjs';
+
+export { MARKUP_PAGES };
 
 const PORT = Number(process.env.PORT ?? 8787);
 const API_KEY = process.env.GOOGLE_ROUTES_API_KEY ?? '';
@@ -80,6 +84,7 @@ const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN ?? '*')
 
 /** Per-IP request budget: this many requests per minute, then 429. */
 const RATE_LIMIT_PER_MINUTE = Number(process.env.RATE_LIMIT_PER_MINUTE ?? 90);
+const PLACES_PER_MINUTE = 20;
 
 const ROUTES_ENDPOINT = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 const COTRIP_ENDPOINT = process.env.COTRIP_BASE_URL ?? 'https://data.cotrip.org/api/v1';
@@ -179,13 +184,13 @@ async function cachedOrCompute(key, ttlMs, compute) {
 /** Fixed-window per-IP counter: cheap, and enough to stop one client from draining the Google budget. */
 const rateWindows = new Map();
 
-function rateLimited(ip) {
+function rateLimited(key, limit = RATE_LIMIT_PER_MINUTE) {
   const now = Date.now();
   const windowStart = Math.floor(now / 60_000) * 60_000;
-  let entry = rateWindows.get(ip);
+  let entry = rateWindows.get(key);
   if (!entry || entry.windowStart !== windowStart) {
     entry = { windowStart, count: 0 };
-    rateWindows.set(ip, entry);
+    rateWindows.set(key, entry);
   }
   entry.count += 1;
   // Keep the map from growing forever under a slow trickle of new IPs.
@@ -194,7 +199,7 @@ function rateLimited(ip) {
       if (value.windowStart !== windowStart) rateWindows.delete(key);
     }
   }
-  return entry.count > RATE_LIMIT_PER_MINUTE;
+  return entry.count > limit;
 }
 
 function clientIp(req) {
@@ -1446,7 +1451,7 @@ async function snotelReadings(stations, days) {
  * not an open proxy. The response is normalized to counts; a feed this code
  * doesn't understand is a 502, never a guessed "closed".
  */
-export const MTNPOWDER_IDS = new Set(['5', '6', '49', '57', '58', '59', '60', '61', '65', '93']);
+export const MTNPOWDER_IDS = new Set(['5', '6', '49', '57', '58', '59', '60', '61', '65', '93', '173']);
 export const POWDR_HOSTS = {
   copper: 'api.coppercolorado.com',
   eldora: 'api.eldora.com',
@@ -1467,7 +1472,7 @@ export function liftWord(value) {
   if (!text) return 'unknown';
   if (/^open/.test(text)) return 'open';
   if (/hold|delay/.test(text)) return 'hold';
-  if (/schedul|expected|planned|anticipated|pending/.test(text)) return 'scheduled';
+  if (/schedul|expected|projected|planned|anticipated|pending/.test(text)) return 'scheduled';
   if (/clos/.test(text)) return 'closed';
   return 'unknown';
 }
@@ -1681,83 +1686,6 @@ export function parseLovelandPage(html) {
   };
 }
 
-/**
- * Resorts whose lift status is plain markup, read with a real HTML parser
- * (node-html-parser) and the resort's own markup, each checked against the
- * live page on 2026-10-31 with robots.txt allowing it. Each returns
- * [lift name, status word] pairs; `liftsFromRows` counts them.
- *
- * Not covered, and why: Taos lists lifts in one feed with its restaurant and
- * pickleball courts, no reliable way to tell them apart; Angel Fire builds
- * its report in the browser; Purgatory's and Wolf Creek's pages carry no
- * lift list at all.
- */
-const text = (node) => (node ? node.text.replace(/\s+/g, ' ').trim() : '');
-
-export const MARKUP_PAGES = {
-  telluride: {
-    url: 'https://tellurideskiresort.com/snow-report',
-    // Status is the row's icon. The last column holds the day's hours, or the
-    // word CLOSED, which wins: on 2026-10-31 the icon beside it still read open.
-    // The free gondola is town transport, not a ski lift.
-    rows: (root) =>
-      root
-        .querySelectorAll('.tsr-report-app-lift-status tbody tr')
-        .map((tr) => [tr.querySelectorAll('td'), tr.querySelector('[class*="tsr-report-app-icon-"]')?.getAttribute('class')])
-        .map(([td, icon]) => [text(td[1]), /closed/i.test(text(td[3])) ? 'closed' : /icon-(open|hold|closed)/.exec(icon ?? '')?.[1]])
-        .filter(([name]) => !/free gondola/i.test(name)),
-    // The page's own count of runs: "Open 67/149 Groomed 36/149". The lift count beside it is not groomed.
-    trails: (root) => {
-      const summary = root.querySelectorAll('.tsr-report-app-lifts-wrapper').map(text).find((line) => /groomed/i.test(line));
-      const counts = /open\s*(\d+)\s*\/\s*(\d+)/i.exec(summary ?? '');
-      return counts && { open: Number(counts[1]), total: Number(counts[2]) };
-    },
-  },
-  monarch: {
-    url: 'https://skimonarch.com/conditions/',
-    rows: (root) =>
-      root
-        .querySelectorAll('.lifts-table tbody tr')
-        .map((tr) => tr.querySelectorAll('td'))
-        .map((td) => [text(td[0]), text(td[1])])
-        .filter(([name]) => !/tubing/i.test(name)),
-  },
-  snowbasin: {
-    url: 'https://www.snowbasin.com/the-mountain/conditions',
-    // "Lift Closed" / "Lift Open", in the cell's screen-reader text.
-    rows: (root) =>
-      root
-        .querySelectorAll('.mc-lifts__table tbody tr')
-        .map((tr) => tr.querySelectorAll('td'))
-        .map((td) => [text(td[0]), text(td[2]?.querySelector('.sr-only')).replace(/^lift\s+/i, '')]),
-  },
-  brianhead: {
-    url: 'https://www.brianhead.com/weather-conditions-webcams/',
-    // Status is the list item's class: m-lift-status-open / -closed.
-    rows: (root) =>
-      root
-        .querySelectorAll('li')
-        .filter((li) => /^m-lift-status-/.test(li.getAttribute('class') ?? ''))
-        .map((li) => [text(li.querySelector('h3')), (li.getAttribute('class') ?? '').replace(/^m-lift-status-/, '')]),
-  },
-  sugarbowl: {
-    url: 'https://www.sugarbowl.com/conditions',
-    rows: (root) =>
-      root
-        .querySelectorAll('.lift_status_top')
-        .map((card) => [text(card.querySelector('.fw_semi_bold')), text(card.querySelector('[data-update-id$="_status_text"]'))]),
-  },
-  sierra: {
-    url: 'https://www.sierraattahoe.com/lifts-trails-grooming/',
-    rows: (root) =>
-      root
-        .querySelectorAll('.sierra-lift-row')
-        .filter((row) => row.getAttribute('data-panel') === 'lift-status')
-        .map((row) => [text(row.querySelector('h4')), text(row.querySelector('.sierra-status-badge'))])
-        .filter(([name]) => !/tubing/i.test(name)),
-  },
-};
-
 /** Counts [name, status] rows; null when there are none, or too many status words this code doesn't know. */
 export function liftsFromRows(rows, feed) {
   const named = rows.filter(([name]) => name);
@@ -1771,16 +1699,21 @@ export function parseMarkupPage(id, html) {
   const page = MARKUP_PAGES[id];
   if (!page) return null;
   try {
-    const root = parseHtml(html);
+    // Scripts and styles are dropped, so only words a visitor could read are ever matched.
+    const root = page.json ? JSON.parse(html) : parseHtml(html, { blockTextElements: { script: false, style: false } });
     const report = liftsFromRows(page.rows(root), 'markup');
-    return report && { ...report, trails: page.trails?.(root) ?? report.trails };
+    return report && { ...report, trails: page.trails?.(root) ?? report.trails, boardUpdatedAt: page.updatedAt?.(root) ?? null };
   } catch {
     return null;
   }
 }
 
-async function fetchPageOrThrow(url) {
-  const response = await fetchWithTimeout(url, { headers: { Accept: 'text/html', 'User-Agent': SCRAPER_UA } }, 12000);
+async function fetchPageOrThrow(url, form = null) {
+  const response = await fetchWithTimeout(
+    url,
+    { headers: { Accept: 'text/html, application/json', 'User-Agent': SCRAPER_UA }, ...(form && { method: 'POST', body: new URLSearchParams(form) }) },
+    12000,
+  );
   if (!response.ok) throw new Error(`${new URL(url).host} returned ${response.status}`);
   return response.text();
 }
@@ -1793,7 +1726,7 @@ async function fetchJsonOrThrow(url) {
 
 async function buildResortStatus(feed, id) {
   if (feed === 'markup') {
-    const parsed = parseMarkupPage(id, await fetchPageOrThrow(MARKUP_PAGES[id].url));
+    const parsed = parseMarkupPage(id, await fetchPageOrThrow(MARKUP_PAGES[id].url, MARKUP_PAGES[id].form));
     return parsed && { ...parsed, sourceTimestamp: new Date().toISOString() };
   }
   if (feed === 'vail' || feed === 'alta' || feed === 'loveland') {
@@ -1940,8 +1873,11 @@ async function handle(req, res) {
   }
 
   // The history job's in-process requests (server/internalFetch.mjs) are not a browser's and skip the limit.
-  if (!req[INTERNAL_CALLER] && rateLimited(clientIp(req))) {
-    sendJson(req, res, 429, { error: 'Too many requests. Try again in a minute.' });
+  // Address lookups count on their own: someone setting a start must not be refused because the page behind them just loaded.
+  const findingPlace = url.pathname === '/api/places';
+  if (!req[INTERNAL_CALLER] && rateLimited(findingPlace ? `places:${clientIp(req)}` : clientIp(req), findingPlace ? PLACES_PER_MINUTE : undefined)) {
+    const wait = 60 - Math.floor((Date.now() % 60_000) / 1000);
+    sendJson(req, res, 429, { error: 'Too many requests. Try again in a minute.' }, { 'Retry-After': String(wait) });
     return;
   }
 
@@ -2019,6 +1955,28 @@ async function handle(req, res) {
       return;
     }
     sendJson(req, res, 200, { curves: answer.curves });
+    return;
+  }
+
+  // A POST so the address stays out of URLs, and so out of request logs. Never cached.
+  if (req.method === 'POST' && url.pathname === '/api/places') {
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      sendJson(req, res, 400, { error: 'Malformed JSON body.' });
+      return;
+    }
+    const query = typeof body?.query === 'string' ? body.query.replace(/\s+/g, ' ').trim() : '';
+    if (query.length < 2 || query.length > PLACE_QUERY_MAX) {
+      sendJson(req, res, 400, { error: `query must be an address, town or ZIP of 2 to ${PLACE_QUERY_MAX} characters.` });
+      return;
+    }
+    try {
+      sendJson(req, res, 200, { places: await findPlaces(query, { fetchJson: fetchJsonOrThrow, isWest: isPlausibleOrigin }) });
+    } catch {
+      sendJson(req, res, 502, { error: 'Address lookup is not answering.' });
+    }
     return;
   }
 

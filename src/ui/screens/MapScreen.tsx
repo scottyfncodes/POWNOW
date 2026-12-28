@@ -196,7 +196,7 @@ export function MapScreen({
           {liveTraffic ? "Tap one for today's snow and its profile." : "Tap one for the drive, today's snow and its profile."}
         </p>
 
-        <OriginPicker origin={origin} onChange={onOriginChange} />
+        <OriginPicker onChange={onOriginChange} />
 
         {registry.usingDemoData ? (
           <p className="home-demo mapscreen-demo">

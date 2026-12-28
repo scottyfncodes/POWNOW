@@ -6,7 +6,7 @@ import { DEFAULT_WEIGHTS } from '@/config/weights';
 import { MOUNTAINS } from '@/data/mountains';
 import { fetchJson } from '@/lib/http';
 import { createDemoRegistry } from '@/providers/demo';
-import { ORIGIN_STORAGE_KEY } from '@/ui/hooks/useOrigin';
+import { ORIGIN_STORAGE_KEY, PLACE_STORAGE_KEY } from '@/ui/hooks/useOrigin';
 import { PREFERENCES_STORAGE_KEY } from '@/ui/hooks/usePreferences';
 
 /**
@@ -46,9 +46,18 @@ const untilRanked = () => waitFor(() => expect(winner()).toBeInTheDocument(), { 
 /** Your ride: a sheet over the page. */
 const rideSheet = () => screen.getByRole('dialog', { name: 'Your ride' });
 async function openRide() {
-  await user().click(screen.getByRole('button', { name: /^From / }));
+  await user().click(await screen.findByRole('button', { name: / Edit$/ }, { timeout: 12_000 }));
   return rideSheet();
 }
+/** The location button in the header, and the sheet it opens. */
+const locationButton = (place: string | RegExp = /^(Your location: |Set location)/) => screen.getByRole('button', { name: place });
+async function openLocation() {
+  await user().click(locationButton());
+  return within(screen.getByRole('dialog', { name: 'Your location' }));
+}
+const typePlace = async (place: string, within_: Pick<typeof screen, 'getByRole'> = screen) => {
+  await user().type(within_.getByRole('textbox', { name: /or set/i }), `${place}{Enter}`);
+};
 async function showMe() {
   await user().click(within(rideSheet()).getByRole('button', { name: 'Show me' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -171,7 +180,7 @@ describe('one page', () => {
     const sheet = screen.getByRole('dialog', { name: /where the data comes from/i });
     const credits = within(sheet).getByRole('region', { name: /where the data comes from/i });
     for (const who of ['Open-Meteo', 'USDA NRCS SNOTEL', 'National Weather Service', 'Google Maps Routes', 'CDOT COtrip']) {
-      expect(within(credits).getByRole('link', { name: new RegExp(who) })).toHaveAttribute('href', expect.stringMatching(/^https:\/\//));
+      expect(within(credits).getByRole('link', { name: who })).toHaveAttribute('href', expect.stringMatching(/^https:\/\//));
     }
     expect(within(credits).getByText(/demo data right now/i)).toBeInTheDocument();
     expect(within(credits).getByText(/reference, not live/i)).toBeInTheDocument();
@@ -266,27 +275,28 @@ describe('GPS location flow', () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
 
     render(<App />);
-    await openRide();
-    await user().click(screen.getByRole('button', { name: /use my current location/i }));
-    await waitFor(() => expect(screen.getByText(/using your current location/i)).toBeInTheDocument());
-
-    await showMe();
+    const sheet = await openLocation();
+    await user().click(sheet.getByRole('button', { name: /use my current location/i }));
+    // Saying where you are is all it takes: the sheet closes itself.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(locationButton('Your location: Current location')).toHaveFocus();
+    await untilRanked();
     await user().click(winner());
     await waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getAllByText(/Leave your location/i).length).toBeGreaterThan(0);
 
-    // Back to the page, edit the ride, choose a city instead.
+    // Back to the page, and a city instead.
     await user().click(screen.getByRole('button', { name: /back to start/i }));
-    await user().click(await screen.findByRole('button', { name: /edit/i }));
-    const select = screen.getByLabelText(/starting from/i);
-    await user().selectOptions(select, 'denver');
-    await showMe();
+    expect((await openLocation()).getByText('your current location')).toBeInTheDocument();
+    await typePlace('denver');
+    await waitFor(() => expect(locationButton('Your location: Denver')).toBeInTheDocument());
+    await untilRanked();
     await user().click(winner());
     await waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getAllByText(/Leave Denver/i).length).toBeGreaterThan(0);
   }, 30_000);
 
-  it('stays fully usable with manual cities when location permission is denied', async () => {
+  it('stays fully usable with a typed place when location permission is denied', async () => {
     const getCurrentPosition = vi.fn(
       (_success: PositionCallback, error: PositionErrorCallback) => {
         error({ code: 1, PERMISSION_DENIED: 1, message: 'denied' } as GeolocationPositionError);
@@ -295,18 +305,14 @@ describe('GPS location flow', () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
 
     render(<App />);
-    await openRide();
+    await openLocation();
     await user().click(screen.getByRole('button', { name: /use my current location/i }));
-    await waitFor(() =>
-      expect(screen.getByText(/location access is off.*choose a starting city instead/i)).toBeInTheDocument(),
-    );
+    expect(await screen.findByText(/location access is off.*set an address instead/i)).toBeInTheDocument();
 
-    // The city dropdown and the rest of the flow are untouched by the denial.
-    const select = screen.getByLabelText(/starting from/i);
-    await user().selectOptions(select, 'boulder');
-    expect((select as HTMLSelectElement).value).toBe('boulder');
-
-    await showMe();
+    // The field below it and the rest of the flow are untouched by the denial.
+    await typePlace('boulder');
+    await waitFor(() => expect(locationButton('Your location: Boulder')).toBeInTheDocument());
+    await untilRanked();
     await user().click(winner());
     await waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getAllByText(/Leave Boulder/i).length).toBeGreaterThan(0);
@@ -709,14 +715,25 @@ describe('remembering where you start from', () => {
 
   it('keeps the chosen city for the next visit', async () => {
     const { unmount } = render(<App />);
-    await openRide();
-    await user().selectOptions(screen.getByLabelText(/starting from/i), 'durango');
+    await openLocation();
+    await typePlace('durango');
+    await waitFor(() => expect(locationButton('Your location: Durango')).toBeInTheDocument());
     unmount();
-    window.history.replaceState(null, '', '/');
-
     render(<App />);
-    await openRide();
-    expect((screen.getByLabelText(/starting from/i) as HTMLSelectElement).value).toBe('durango');
+    expect(locationButton('Your location: Durango')).toBeInTheDocument();
+  });
+
+  it('keeps a typed address on the device for the next visit, and drops it when a city replaces it', async () => {
+    const first = render(<App />);
+    first.unmount();
+    window.localStorage.setItem(ORIGIN_STORAGE_KEY, 'place');
+    window.localStorage.setItem(PLACE_STORAGE_KEY, JSON.stringify({ name: '100 Main St, Moab, UT 84532', shortName: 'Moab', lat: 38.57, lon: -109.55 }));
+    render(<App />);
+    expect(locationButton('Your location: Moab')).toBeInTheDocument();
+    expect((await openLocation()).getByText('100 Main St, Moab, UT 84532')).toBeInTheDocument();
+    await typePlace('reno');
+    await waitFor(() => expect(locationButton('Your location: Reno')).toBeInTheDocument());
+    expect(window.localStorage.getItem(PLACE_STORAGE_KEY)).toBeNull();
   });
 
   it('never writes a GPS fix to storage', async () => {
@@ -726,30 +743,39 @@ describe('remembering where you start from', () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
 
     const { unmount } = render(<App />);
-    await openRide();
-    await user().selectOptions(screen.getByLabelText(/starting from/i), 'boulder');
+    await openLocation();
+    await typePlace('boulder');
+    await waitFor(() => expect(locationButton('Your location: Boulder')).toBeInTheDocument());
+    await openLocation();
     await user().click(screen.getByRole('button', { name: /use my current location/i }));
-    await waitFor(() => expect(screen.getByText(/using your current location/i)).toBeInTheDocument());
+    await waitFor(() => expect(locationButton('Your location: Current location')).toBeInTheDocument());
     expect(JSON.stringify({ ...window.localStorage })).not.toContain('39.70');
     unmount();
-    window.history.replaceState(null, '', '/');
 
     render(<App />);
-    await openRide();
-    expect((screen.getByLabelText(/starting from/i) as HTMLSelectElement).value).toBe('boulder');
+    expect(locationButton('Your location: Boulder')).toBeInTheDocument();
   });
+
+  it.each(['null', '{"name":"Home","shortName":"Home","lat":"39","lon":null}', '{"name":"Home","shortName":"Home","lat":390,"lon":0}', '{'])(
+    'treats a damaged stored address (%s) as not having said',
+    (stored) => {
+      window.localStorage.setItem(ORIGIN_STORAGE_KEY, 'place');
+      window.localStorage.setItem(PLACE_STORAGE_KEY, stored);
+      render(<App />);
+      expect(locationButton('Set location')).toBeInTheDocument();
+    },
+  );
 
   it('treats a stored value that is not a known city as not having said', () => {
     window.localStorage.setItem(ORIGIN_STORAGE_KEY, 'atlantis');
     render(<App />);
-    expect(screen.getByRole('button', { name: 'Set your start' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set location' })).toBeInTheDocument();
   });
 });
 
 describe('a first visit: nobody has said where they start', () => {
   beforeEach(() => window.localStorage.removeItem(ORIGIN_STORAGE_KEY));
   const asked = () => screen.getByRole('heading', { name: /where are you starting from/i });
-  const chooseCity = (id: string) => user().selectOptions(screen.getByRole('combobox', { name: /starting from/i }), id);
 
   it('opens on the snow coming to every mountain, assumes no city, and ranks nothing', async () => {
     const registry = createDemoRegistry();
@@ -768,22 +794,22 @@ describe('a first visit: nobody has said where they start', () => {
     const { unmount } = render(<App />);
     await sortBy('Best day');
     expect(asked()).toBeInTheDocument();
-    await chooseCity('reno');
+    await typePlace('reno');
     await untilRanked();
     expect(screen.getByText(/within reach of Reno, ranked for today/)).toBeInTheDocument();
     expect(which()).toHaveValue('near');
     unmount();
     render(<App />);
-    expect(screen.getByRole('button', { name: 'From Reno' })).toBeInTheDocument();
+    expect(locationButton('Your location: Reno')).toBeInTheDocument();
     await untilRanked();
   }, 20_000);
 
   it('goes straight to the ranking when the start is set from the header', async () => {
     render(<App />);
-    await user().click(screen.getByRole('button', { name: 'Set your start' }));
-    expect(within(rideSheet()).getByRole('button', { name: 'Done' })).toBeInTheDocument();
-    await chooseCity('salt-lake-city');
-    await showMe();
+    expect((await openLocation()).getByText(/which mountains are in reach/)).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/location');
+    await typePlace('SLC');
+    await untilRanked();
     expect(screen.getByText(/within reach of SLC, ranked for today/)).toBeInTheDocument();
   }, 20_000);
 
@@ -791,7 +817,7 @@ describe('a first visit: nobody has said where they start', () => {
     window.history.replaceState(null, '', '/#/mountain/northstar');
     render(<App />);
     expect(asked()).toBeInTheDocument();
-    await chooseCity('sacramento');
+    await typePlace('sacramento');
     await waitFor(() => expect(screen.getByText(/full northstar.* profile/i)).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getAllByText(/Leave Sacramento/i).length).toBeGreaterThan(0);
   }, 20_000);
@@ -805,8 +831,8 @@ describe('a first visit: nobody has said where they start', () => {
     window.history.replaceState(null, '', '/#/profile/vail');
     render(<App />);
     const gettingThere = within(screen.getByRole('region', { name: /getting there/i }));
-    await user().selectOptions(gettingThere.getByLabelText(/starting from/i), 'boulder');
-    expect(gettingThere.getByText('from Boulder')).toBeInTheDocument();
+    await typePlace('boulder', gettingThere);
+    expect(await gettingThere.findByText('from Boulder')).toBeInTheDocument();
     expect(gettingThere.getByText('Distance')).toBeInTheDocument();
   }, 20_000);
 
@@ -825,7 +851,8 @@ describe('your ride — the rider settings', () => {
     render(<App />);
     const sheet = within(await openRide());
     expect(sheet.getByText(/No pass · balanced · up to 5 hours · home by 7:00 PM/i)).toBeInTheDocument();
-    expect(sheet.getByLabelText(/starting from/i)).toBeInTheDocument();
+    // Where you start is the location button's, not a second copy of it here.
+    expect(sheet.queryByRole('button', { name: /use my current location/i })).not.toBeInTheDocument();
     expect(sheet.getByText('Passes you hold')).toBeInTheDocument();
     expect(sheet.getByRole('slider', { name: /sleep or send/i })).toBeInTheDocument();
   });
@@ -843,7 +870,7 @@ describe('your ride — the rider settings', () => {
     await user().keyboard('{Escape}');
     await waitFor(() => expect(operations.mock.calls.length).toBe(calls * 2), { timeout: 12_000 });
     await untilRanked();
-    expect(screen.getByRole('button', { name: /^From Denver/ })).toHaveFocus();
+    expect(locationButton()).toHaveFocus();
   }, 20_000);
 
   it('remembers a pass between visits and shows it on every mountain instead of a ticket price', async () => {

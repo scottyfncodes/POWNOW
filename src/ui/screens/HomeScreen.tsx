@@ -50,8 +50,9 @@ export interface HomeScreenProps {
   date: DateKey;
   onDateChange: (date: DateKey) => void;
   onEditRide: () => void;
-  /** Your ride is open over the page. */
-  rideOpen: boolean;
+  onEditLocation: () => void;
+  /** Your location or your ride is open over the page. */
+  sheetOpen: boolean;
   /** A mountain's whole day, as ranked. */
   onOpenMountain: (mountainId: string) => void;
   /** A mountain on its own terms: snow, facts, logistics. */
@@ -93,15 +94,15 @@ const matches = (mountain: Mountain, needle: string): boolean =>
  * opens its mountain.
  */
 export function HomeScreen(props: HomeScreenProps) {
-  const { registry, clock, view, onViewChange, snow, stations, origin, onOriginChange, preferences, date, rideOpen, onOpenMountain, onOpenProfile } = props;
+  const { registry, clock, view, onViewChange, snow, stations, origin, onOriginChange, preferences, date, sheetOpen, onOpenMountain, onOpenProfile } = props;
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  // Closing Your ride puts the keyboard back on the button that opened it.
-  const rideButtonRef = useRef<HTMLButtonElement | null>(null);
-  const rideWasOpenRef = useRef(rideOpen);
+  // Closing a sheet puts the keyboard on the location button: the ranking, with its own Edit, is about to be replaced.
+  const locationButtonRef = useRef<HTMLButtonElement | null>(null);
+  const sheetWasOpenRef = useRef(sheetOpen);
   useEffect(() => {
-    if (rideWasOpenRef.current && !rideOpen) rideButtonRef.current?.focus({ preventScroll: true });
-    rideWasOpenRef.current = rideOpen;
-  }, [rideOpen]);
+    if (sheetWasOpenRef.current && !sheetOpen) locationButtonRef.current?.focus({ preventScroll: true });
+    sheetWasOpenRef.current = sheetOpen;
+  }, [sheetOpen]);
   const from = !origin || origin.id === 'gps' ? 'you' : origin.shortName;
   const near = useMemo(() => new Set((origin ? mountainsInReach(MOUNTAINS, origin) : []).map((mountain) => mountain.id)), [origin]);
   // Near means near somewhere: with no starting point yet, it is everywhere.
@@ -201,11 +202,13 @@ export function HomeScreen(props: HomeScreenProps) {
   );
 
   return (
-    <div className="screen homescreen" inert={rideOpen}>
+    <div className="screen homescreen" inert={sheetOpen}>
       <ScreenHeader
         right={
-          <button ref={rideButtonRef} type="button" className={`homeride${origin ? '' : ' is-unset'}`} onClick={props.onEditRide} aria-haspopup="dialog">
-            {origin ? `From ${origin.id === 'gps' ? 'your location' : origin.shortName}` : 'Set your start'}
+          <button ref={locationButtonRef} type="button" className={`homelocation${origin ? '' : ' is-unset'}`} onClick={props.onEditLocation} aria-haspopup="dialog">
+            <PeakPin />
+            {origin && <span className="visually-hidden">Your location: </span>}
+            <span className="homelocation-name">{!origin ? 'Set location' : origin.id === 'gps' ? 'Current location' : origin.shortName}</span>
           </button>
         }
       />
@@ -265,6 +268,15 @@ export function HomeScreen(props: HomeScreenProps) {
       </div>
       {sourcesOpen && <SourcesSheet usingDemoData={registry.usingDemoData} onClose={() => setSourcesOpen(false)} />}
     </div>
+  );
+}
+
+/** A map pin with a peak cut out of it. */
+function PeakPin() {
+  return (
+    <svg className="homelocation-pin" viewBox="0 0 16 20" aria-hidden="true">
+      <path fillRule="evenodd" d="M8 0a8 8 0 0 0-8 8c0 5.2 4.6 8.9 8 12 3.4-3.1 8-6.8 8-12a8 8 0 0 0-8-8Zm0 3.6 4.7 7.6H3.3Z" />
+    </svg>
   );
 }
 

@@ -12,14 +12,15 @@ import { cachedJson } from './fetchCache';
  * resort's own structured lift and trail board, read through the proxy's
  * `/api/resort-status`, which normalizes it to counts.
  *
- * Two platforms qualified, both checked against the live endpoints on
- * 2026-10-31 rather than written from documentation:
+ * The platforms and pages it reads were each checked against the live endpoint
+ * rather than written from documentation. The structured ones first:
  *  - MtnPowder (Alterra's conditions platform, also used by Arapahoe Basin).
  *    That morning A-Basin's board listed Black Mountain Express open and one
  *    run, High Noon, out of 9 lifts and 147 runs.
  *  - POWDR's day-of-report API (Copper, Eldora, Snowbird).
- * Vail Resorts, Loveland and the rest only publish their boards inside HTML
- * pages, which this project doesn't scrape; they stay on Liftie.
+ * Resorts that only publish a board on a web page (Vail Resorts, Alta,
+ * Loveland, and the ones in server/markupPages.mjs) are read from that page
+ * where its robots.txt allows it.
  *
  * Unlike Liftie this reports trails as well as lifts, so `terrainOpenShare`
  * is the real share of runs open, not a lift-count stand-in.
