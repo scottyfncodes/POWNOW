@@ -3,13 +3,18 @@ import { MARKUP_PAGES, parseMarkupPage } from '../../../server/index.mjs';
 import { MOUNTAINS } from '@/data/mountains';
 import { resortSourceFor } from '@/data/resortSources';
 
-/** Markup trimmed from each resort's page as served on 2026-10-31; the classes and structure are theirs. */
+/** Markup trimmed from each resort's page as served on 2026-10-31 (Telluride's on 2026-12-28); the classes and structure are theirs. */
 const pages = {
-  telluride: `<div class="tsr-report-app-lift-status"><table><tbody>
-    <tr><td><span class="tsr-report-app-icon-open"></span></td><td>Free Gondola &#8211; Town to MV</td><td>Village</td><td>CLOSED</td></tr>
-    <tr><td><span class="tsr-report-app-icon-closed"></span></td><td>Chondola</td><td>Meadows</td><td>CLOSED</td></tr>
-    <tr><td><span class="tsr-report-app-icon-open"></span></td><td>Village Express</td><td>Village</td><td>OPEN</td></tr>
-  </tbody></table></div>`,
+  telluride: `<div class="tsr-report-app-lift-status">
+    <div class="tsr-report-app-lifts"><div class="tsr-report-app-lifts-wrapper"><p>Open <span>2/17</span></p><p>On hold <span>0/17</span></p></div></div>
+    <table id="tsr-report-app-lift-table"><tbody>
+    <tr><td><span class="tsr-report-app-icon-open"></span></td><td>Free Gondola &#8211; Town to MV</td><td>Village</td><td>12:00am - 2:00am</td></tr>
+    <tr><td><span class="tsr-report-app-icon-open"></span></td><td>Chondola</td><td>Meadows</td><td>9:00am - 4:00pm</td></tr>
+    <tr><td><span class="tsr-report-app-icon-closed"></span></td><td>Village Express</td><td>Village</td><td>9:00am - 4:00pm</td></tr>
+    <tr><td><span class="tsr-report-app-icon-hold"></span></td><td>Gold Hill Express</td><td>Gold Hill</td><td>9:15am - 3:15pm</td></tr>
+    <tr><td><span class="tsr-report-app-icon-open"></span></td><td>Lynx</td><td>Prospect Bowl</td><td>CLOSED</td></tr>
+  </tbody></table></div>
+  <div class="tsr-report-app-lifts"><div class="tsr-report-app-lifts-wrapper"><p>Open <span>67/149</span></p><p>Groomed <span>36/149</span></p></div></div>`,
   monarch: `<table class="lifts-table"><tbody>
     <tr><td data-label="Lift Name"> Breezeway </td><td class="td_center_data" data-label="Status"><span style="color: red;">Closed</span></td></tr>
     <tr><td data-label="Lift Name"> Garfield </td><td class="td_center_data" data-label="Status"><span style="color: green;">Open</span></td></tr>
@@ -36,12 +41,17 @@ const pages = {
 
 describe('plain-markup resort pages', () => {
   it('counts each resort\'s lifts from its own markup, skipping town transport and tubing', () => {
-    expect(parseMarkupPage('telluride', pages.telluride)!.lifts).toMatchObject({ open: 1, closed: 1 });
+    expect(parseMarkupPage('telluride', pages.telluride)!.lifts).toMatchObject({ open: 1, hold: 1, closed: 2, unknown: 0 });
     expect(parseMarkupPage('monarch', pages.monarch)!.lifts).toMatchObject({ open: 1, closed: 1 });
     expect(parseMarkupPage('snowbasin', pages.snowbasin)!.lifts).toMatchObject({ open: 1, closed: 1 });
     expect(parseMarkupPage('brianhead', pages.brianhead)!.lifts).toMatchObject({ open: 1, closed: 1 });
     expect(parseMarkupPage('sugarbowl', pages.sugarbowl)!.lifts).toMatchObject({ hold: 1, closed: 1 });
     expect(parseMarkupPage('sierra', pages.sierra)!.lifts).toMatchObject({ open: 1, closed: 1 });
+  });
+
+  it("reads Telluride's own count of open runs, not its lift count, and no runs from a page that gives none", () => {
+    expect(parseMarkupPage('telluride', pages.telluride)!.trails).toEqual({ open: 67, total: 149 });
+    expect(parseMarkupPage('monarch', pages.monarch)!.trails).toEqual({ open: 0, total: 0 });
   });
 
   it('reads a redesigned page as unavailable, never as closed', () => {
