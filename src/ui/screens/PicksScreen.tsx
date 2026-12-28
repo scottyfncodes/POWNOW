@@ -1,6 +1,9 @@
+import { Fragment } from 'react';
+import { resolveEnvironment } from '@/config/env';
 import type { Recommendation } from '@/domain/plan';
 import { type DateKey, formatDateLabel, relativeDateLabel } from '@/domain/dates';
 import { Caveats } from '@/ui/components/Caveats';
+import { LiveTrafficCheck } from '@/ui/components/LiveTrafficCheck';
 import { MountainCard } from '@/ui/components/MountainCard';
 import { summarizeSettings } from '@/ui/components/RiderSettings';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
@@ -27,7 +30,9 @@ export interface PicksScreenProps {
  * POW NOW promised, as cards. The ranking is `recommend()`'s, the same
  * pipeline the map and every plan use; this screen only lays it out. The
  * winner leads with why it won; every other card wears its trade-offs
- * against the winner, so the list can be scanned rather than studied.
+ * against the winner, so the list can be scanned rather than studied. When
+ * nothing can be called (all closed, no lift reports, or no forecast) the
+ * lead says that, and no card claims to have won.
  */
 export function PicksScreen({ state, clock, date, settings, onBack, onEdit, onOpenMountain }: PicksScreenProps) {
   const isToday = date === clock.today;
@@ -67,6 +72,11 @@ export function PicksScreen({ state, clock, date, settings, onBack, onEdit, onOp
   const recommendation = state.data;
   const narrowedToPasses = settings.onlyMyPasses && settings.passes.length > 0 && recommendation.all.every((plan) => plan.passCoverage !== null);
 
+  const nothingToCall = recommendation.noneConfirmedOpen;
+  // Live traffic is a rider's choice, offered only where a proxy with the key can answer it.
+  const environment = resolveEnvironment();
+  const liveCheck = isToday && environment.dataMode === 'live' && environment.proxyConfigured;
+
   return (
     <div className="screen">
       {header}
@@ -74,12 +84,24 @@ export function PicksScreen({ state, clock, date, settings, onBack, onEdit, onOp
         {summary}
 
         <p className="picks-lead">
-          {recommendation.all.length === 1 ? 'One mountain' : `${recommendation.all.length} mountains`} within reach
-          of {recommendation.origin.id === 'gps' ? 'you' : recommendation.origin.shortName}, ranked for{' '}
-          {dayLabel.toLowerCase()}.
+          {nothingToCall ? (
+            recommendation.comparison
+          ) : (
+            <>
+              {recommendation.all.length === 1 ? 'One mountain' : `${recommendation.all.length} mountains`} within
+              reach of {recommendation.origin.id === 'gps' ? 'you' : recommendation.origin.shortName}, ranked for{' '}
+              {dayLabel.toLowerCase()}.
+            </>
+          )}
           {narrowedToPasses && ' Only mountains on your pass, as you asked.'}
           {!isToday && ' A projection, not a promise. Open a mountain to see how sure each call is.'}
         </p>
+        {/* A forecast outage passes: the useful action is to ask again. */}
+        {recommendation.noCallCause === 'weather' && (
+          <button type="button" className="button picks-retry" onClick={state.reload}>
+            Try again
+          </button>
+        )}
 
         {recommendation.usingDemoData && (
           <p className="picks-demo">
@@ -91,15 +113,25 @@ export function PicksScreen({ state, clock, date, settings, onBack, onEdit, onOp
         {recommendation.all.some(usesGoogleRouting) && <GoogleMapsAttribution className="picks-gmaps" />}
         <ol className="picks" aria-label="Mountains, best first">
           {recommendation.all.map((plan, index) => (
-            <MountainCard
-              key={plan.mountain.id}
-              plan={plan}
-              rank={index + 1}
-              why={index === 0 ? recommendation.comparison : undefined}
-              projected={!isToday}
-              now={isToday ? clock.now : null}
-              onOpen={() => onOpenMountain(plan.mountain.id)}
-            />
+            <Fragment key={plan.mountain.id}>
+              <MountainCard
+                plan={plan}
+                rank={index + 1}
+                why={index === 0 && !nothingToCall ? recommendation.comparison : undefined}
+                projected={!isToday}
+                now={isToday ? clock.now : null}
+                onOpen={() => onOpenMountain(plan.mountain.id)}
+              />
+              {index === 0 && liveCheck && (
+                <li className="picks-live">
+                  <LiveTrafficCheck
+                    key={recommendation.generatedAt}
+                    recommendation={recommendation}
+                    apiBaseUrl={environment.trafficApiBaseUrl}
+                  />
+                </li>
+              )}
+            </Fragment>
           ))}
         </ol>
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type Screen = 'today' | 'snow' | 'setup' | 'picks' | 'mountain' | 'profile' | 'list' | 'later';
+export type Screen = 'snow' | 'setup' | 'picks' | 'mountain' | 'profile' | 'list' | 'later';
 
 /** The screens that carry a mountain id in their URL. */
 const takesMountain = (screen: Screen): boolean => screen === 'mountain' || screen === 'profile';
@@ -12,11 +12,10 @@ export interface Route {
 }
 
 /**
- * Where the app opens: today's call. Whatever the hour, the first thing
- * POW NOW says is where to ski, why, and what could ruin the day. Planning
- * ahead, the snow picture and the directory are each one tab away.
+ * Where the app opens: the snow. It needs nothing from the rider first, and
+ * the ranking and the directory are each one tab away.
  */
-const HOME: Route = { screen: 'today', mountainId: null };
+const HOME: Route = { screen: 'snow', mountainId: null };
 
 /** Marks history entries this app pushed, so Back knows whether it may pop one. */
 const HISTORY_MARK = 'pownow';
@@ -27,7 +26,6 @@ export const routeFromHash = (hash: string): Route => {
   switch (head) {
     case '':
       return HOME;
-    case 'today':
     case 'list':
     case 'snow':
     case 'setup':
@@ -42,8 +40,9 @@ export const routeFromHash = (hash: string): Route => {
     case 'mountain':
     case 'profile':
       return param ? { screen: head, mountainId: param } : HOME;
-    // The old NOW screen — its bookmark lands on today's ranked picks.
+    // The old NOW and Today screens: today's answer leads the ranked picks.
     case 'now':
+    case 'today':
       return { screen: 'picks', mountainId: null };
     default:
       return HOME;
@@ -75,10 +74,10 @@ const scrollToTop = () => {
  *
  * A phone's Back gesture is how people leave a screen; when navigation lived
  * only in React state, that gesture left POW NOW altogether. Each screen is a
- * real history entry (`#/setup`, `#/picks`, `#/mountain/vail`, `#/map`) so
+ * real history entry (`#/setup`, `#/picks`, `#/mountain/vail`) so
  * Back retraces the flow, and any screen can be bookmarked or shared.
  *
- * The flow is several screens deep (home → your ride → picks → a mountain),
+ * The flow is several screens deep (snow → your ride → picks → a mountain),
  * so this keeps its own record of the entries it pushed. Navigating "back"
  * to a screen already in that record pops history to it instead of pushing
  * a duplicate — the in-app back arrow and the phone's Back gesture then

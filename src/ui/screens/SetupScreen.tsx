@@ -48,7 +48,8 @@ function presetsFor(today: DateKey): DayPreset[] {
  * The one step between "POW NOW" and the answer. Where you're starting,
  * which day, and how you ride — the three things the ranking is built
  * around and the only things it will ever ask. Everything here is
- * remembered (except a GPS fix), so the second visit is one tap.
+ * remembered (except a GPS fix), so the second visit is one tap: SHOW ME
+ * stays under the thumb however far down the settings go.
  */
 export function SetupScreen({
   clock,
@@ -66,6 +67,8 @@ export function SetupScreen({
   const presets = useMemo(() => presetsFor(clock.today), [clock.today]);
   const isPreset = presets.some((preset) => preset.date === date);
   const dayLabel = relativeDateLabel(date, clock.today);
+  // The label shouts the near days (TODAY, SATURDAY); beside SHOW ME only one of them should.
+  const dayName = dayLabel === dayLabel.toUpperCase() ? dayLabel.charAt(0) + dayLabel.slice(1).toLowerCase() : dayLabel;
 
   return (
     <div className="screen">
@@ -118,11 +121,10 @@ export function SetupScreen({
 
         <RiderSettingsPanel settings={settings} onChange={onSettingsChange} onReset={onSettingsReset} alwaysOpen />
 
-        <button type="button" className="bigbutton bigbutton-now setup-cta" onClick={onShow}>
-          <span className="bigbutton-word">SHOW ME</span>
-          <span className="bigbutton-sub">
-            Every mountain from {origin.id === 'gps' ? 'your location' : origin.shortName}, ranked for{' '}
-            {dayLabel.toLowerCase()}.
+        <button type="button" className="setup-cta" onClick={onShow}>
+          <span className="setup-cta-word">SHOW ME</span>
+          <span className="setup-cta-sub">
+            {dayName} from {origin.id === 'gps' ? 'your location' : origin.shortName}
           </span>
         </button>
 

@@ -22,7 +22,7 @@ export function ScreenHeader({ onBack, title, right }: ScreenHeaderProps) {
         )}
         <span className="screenhead-title">
           {goHome ? (
-            <button type="button" className="logobutton" onClick={goHome} aria-label="POW NOW: today's pick">
+            <button type="button" className="logobutton" onClick={goHome} aria-label="POW NOW: back to Snow">
               <Wordmark size="sm" />
             </button>
           ) : (

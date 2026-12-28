@@ -8,6 +8,7 @@ import { formatClock, formatDuration } from '@/domain/time';
 import { SNOW_STATE_LABEL } from '@/engine/snowState';
 import { planMoment } from '@/scene/conditions';
 import { MountainScene } from './MountainScene';
+import { RiskNotice } from './RiskNotice';
 import { ScoreDial } from './ScoreDial';
 import { shortTimingLabel } from './timingLabel';
 import { EstimateTag, isEstimatedDrive } from '@/ui/components/DriveSource';
@@ -30,7 +31,8 @@ export interface MountainCardProps {
  * where, how good, what the snow's doing, when to leave, what it costs.
  * Every number is the same one the full plan shows — this is the plan's
  * cover, not a second summary — and the whole card is the button that opens
- * it. The ranking already put the winner first; the card only says so.
+ * it. The ranking already put the winner first; the card only says so, and
+ * says what could ruin that day before it says why it won.
  */
 export function MountainCard({ plan, rank, why, projected = false, now = null, onOpen }: MountainCardProps) {
   const offSeason = plan.offSeasonMessage;
@@ -68,6 +70,7 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
         <span ref={windowRef} className="mcard-window" />
 
         <span className="mcard-verdict">{offSeason ? offSeason.line : plan.verdict}</span>
+        {best && <RiskNotice risks={plan.score.risks} className="mcard-risks" />}
         {why && <span className="mcard-why">{why}</span>}
 
         {!offSeason && (

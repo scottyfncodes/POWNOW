@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type Tab = 'today' | 'snow' | 'plan' | 'mountains';
+export type Tab = 'snow' | 'plan' | 'mountains';
 
 export interface BottomNavProps {
   active: Tab;
@@ -8,19 +8,11 @@ export interface BottomNavProps {
 }
 
 /*
- * Four marks drawn for this app at one stroke weight, not a stock icon set:
- * a sun clearing the ridge (today), a six-arm flake (snow), a route between
- * two points (plan), and the double peak the map pins already use
- * (mountains). The label carries the meaning; the mark only helps the eye.
+ * Three marks drawn for this app at one stroke weight, not a stock icon set:
+ * a six-arm flake (snow), a route between two points (plan), and the double
+ * peak the map pins already use (mountains). The label carries the meaning; the mark only helps the eye.
  */
 const ICONS: Record<Tab, ReactNode> = {
-  today: (
-    <>
-      <path d="M3 18h18" />
-      <path d="M7.5 18a4.5 4.5 0 0 1 9 0" />
-      <path d="M12 7.5v2M5.6 10.6l1.4 1.4M18.4 10.6 17 12" />
-    </>
-  ),
   snow: (
     <>
       <path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" />
@@ -44,13 +36,12 @@ const ICONS: Record<Tab, ReactNode> = {
 };
 
 const TABS: { tab: Tab; label: string }[] = [
-  { tab: 'today', label: 'Today' },
   { tab: 'snow', label: 'Snow' },
   { tab: 'plan', label: 'Plan' },
   { tab: 'mountains', label: 'Mountains' },
 ];
 
-/** The app's four destinations, always one tap away. */
+/** The app's three destinations, always one tap away. */
 export function BottomNav({ active, onSelect }: BottomNavProps) {
   return (
     <nav className="bottomnav" aria-label="Main">

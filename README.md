@@ -35,21 +35,17 @@ fix competes everything within 300 miles.
 
 ## The flow
 
-POW NOW opens on **Today**, whatever the hour: the mountain to ski, the
-verdict and score, the three facts behind it (snow, lifts, the drive), and,
-when something could ruin the day, a **Watch out** line with its source.
-**SEE WHY** opens that mountain's whole day. Four destinations sit in the
-bottom nav:
+POW NOW opens on **Snow**: where the most fell, by name, with nothing to set
+up first. Three destinations sit in the bottom nav:
 
 | | Path | What you get |
 |---|---|---|
-| **Today** | Where the app opens → SEE WHY | The engine's winner for today and what could ruin it. Always today, whatever day Plan is set to. |
-| **Snow** | Fallen · Falling · Coming, as a list or a map | Where the snow fell in the last 24 hours, where it is falling now, where it is coming, ranked across every mountain. Each number says whether a SNOTEL station measured it or the weather model estimated or forecast it. |
-| **Plan** | Your ride → your mountains → one mountain's day | Say where you're starting, which day and how you ride; every reachable mountain comes back ranked as a card, winner first. |
+| **Snow** | Where the app opens: Fallen · Falling · Coming, as a list or a map | Where the snow fell in the last 24 hours, where it is falling now, where it is coming, ranked across every mountain. Each number says whether a SNOTEL station measured it or the weather model estimated or forecast it. |
+| **Plan** | Your ride → your mountains → one mountain's day | Say where you're starting, which day and how you ride; every reachable mountain comes back ranked as a card, winner first. The winner says why it won and, when something could ruin the day, carries a **Watch out** line with its source. It is all remembered, so today's answer is Plan → SHOW ME. |
 | **Mountains** | The directory → a mountain → its profile | Every mountain by name, A to Z, with its score and five-day snow. |
 
 Each tab remembers where you left it. The logo in every header goes back to
-Today.
+Snow.
 
 Every path lands on the same mountain screen — the verdict card, parking, the
 route, the trail map, the snow clock, the timeline, when to leave and when to
@@ -89,8 +85,8 @@ page. See "Going live" below for what each optional variable turns on.
 
 The engine has always modeled a person — how much they value sleep, powder,
 quiet, an early night, a short drive — but until recently the only person it
-modeled was the default one. The **Your ride** step — reached from POW PLANNER
-on the map or the list — is the whole personal layer:
+modeled was the default one. The **Your ride** step — the first screen of
+Plan — is the whole personal layer:
 
 - **Passes you hold** (Epic, Ikon, Mountain Collective, Indy). A mountain on
   your pass scores as if the ticket were free, because for you it is; the
@@ -425,11 +421,11 @@ outage or a weather day, and lifts on hold are a hold day, not a closure.
 
 Closed and preseason mountains rank below every open one. When nothing in
 reach is confirmed open (everything is closed, not open yet, or has no lift
-report in a month when that can mean it isn't open), the home screen says
-so ("NOT YET.") and names the first announced opening day instead of
-dressing a closed or uncallable mountain up as a pick. The line explaining
-a pick only compares it against a mountain that is open and callable, and
-never on a factor that was a stand-in on either side.
+report in a month when that can mean it isn't open), the ranking says so
+and names the first announced opening day instead of dressing a closed or
+uncallable mountain up as a pick. The line explaining a pick only compares it
+against a mountain that is open and callable, and never on a factor that was a
+stand-in on either side.
 
 A mountain with lifts turning but under 45% of its terrain open is open with
 limited operations, and its score is capped at 3.0 plus the open share, shown
@@ -542,7 +538,7 @@ src/
   ui/           React. Renders plans; contains no business logic.
     hooks/useScreen.ts       Hash routing: every screen is a URL and a history entry
     hooks/usePreferences.ts  Your ride, remembered and validated
-    screens/      Home (Today) · Snow (fallen, falling, coming; list or map) ·
+    screens/      Snow (where the app opens: fallen, falling, coming; list or map) ·
                   Setup (Plan: your ride) · Picks (ranked cards) · List (Mountains) ·
                   Mountain (one day, whole) · Profile (a mountain's reference) ·
                   Later (the range planner)
@@ -719,9 +715,9 @@ tables and anything that needs to be studied.
   third-party font host. External requests in demo mode are the map tiles
   and HaveAnApp Pulse, the cookieless usage counter (`index.html`), which
   keeps a random returning-visitor id on the device
-- each screen is a real history entry (`#/today`, `#/snow`, `#/setup`,
+- each screen is a real history entry (`#/snow`, `#/setup`,
   `#/picks`, `#/list`, `#/mountain/vail`, `#/profile/vail`, `#/later`; older
-  `#/map`, `#/plan` and `#/now` links still land), so the phone's Back
+  `#/map`, `#/plan`, `#/now` and `#/today` links still land), so the phone's Back
   gesture retraces the flow instead of leaving the app, and the in-app back
   arrow pops history rather than piling up entries
 - the starting city and your ride settings are remembered between visits; a
@@ -750,7 +746,7 @@ per candidate departure time.
   Specific Terms allow it, and for the Routes API (20.3) that is latitude
   and longitude only.
 
-**Estimate-first.** Every ranking (Today, Plan, the map, the multi-day range,
+**Estimate-first.** Every ranking (Plan, the map, the multi-day range,
 a GPS start) is timed on the app's own route estimate
 (`providers/live/estimateTraffic.ts`): each route's authored free-flow time,
 shaped by the usual ski-traffic rush and the corridor's severity, weighted by
