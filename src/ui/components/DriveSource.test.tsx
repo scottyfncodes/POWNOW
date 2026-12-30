@@ -38,7 +38,8 @@ describe('an estimated drive is never shown as a verified one', () => {
     expect(screen.getAllByText('Estimate').length).toBeGreaterThanOrEqual(2);
     unmount();
     render(<ol><MountainCard plan={plan} rank={1} onOpen={() => {}} /></ol>);
-    expect(screen.getByText('Estimate')).toBeInTheDocument();
+    // Both directions: the drive home is no better known than the drive up.
+    expect(screen.getAllByText('Estimate')).toHaveLength(2);
   });
 
   it('calls the planner\'s congestion "typical", and notes the timeline\'s drives are estimates', () => {

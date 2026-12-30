@@ -35,12 +35,18 @@ export const DEFAULT_WEIGHTS: ScoringWeights = {
     wind: 0.7,
     terrain: 1.0,
     operations: 0.8,
-    // Traffic and crowds are deliberately light here: both already depress the
-    // snow clock and the travel burden, and double-counting them would let a
-    // two-hour dawn patrol outscore a full powder day.
-    travel: 1.2,
-    traffic: 0.7,
-    roads: 0.9,
+    /*
+     * The drive, both ways, as three separate facts so nothing is counted twice: how long it takes (`travel`), how
+     * much of it is stop and go (`traffic`), and what the road itself is doing on each leg (`roads`: snow, warnings,
+     * the agency's report). Together they weigh a little more than the three snow factors, because the mountain with
+     * the most snow is not always the one worth driving to. A big snow lead still wins when the drives are alike,
+     * and `roundTrip.test.ts` holds both. Much heavier and the plan starts leaving good snow at lunch to dodge a
+     * twenty minute slowdown.
+     */
+    travel: 1.6,
+    traffic: 1.0,
+    roads: 1.4,
+    // Light on purpose: a crowd already wears down the snow clock.
     crowds: 0.6,
     usableTime: 2.0,
     /*

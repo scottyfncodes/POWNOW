@@ -359,7 +359,7 @@ clear or open.
 |---|---|
 | Avoid travel | an official closure of every route in that direction, about now; or an NWS warning in force on the drive whose own words advise against travel |
 | High risk | a closure on the way home that is hours off; a blizzard, ice storm, high wind or snow squall warning; a winter storm warning saying travel may be impossible; a forecast past the high line; CDOT timing the highway 45 minutes or more over an empty road |
-| Elevated risk | a chain or traction law, or snow on a fifth of the reported miles, for a drive in the next two hours; a winter storm warning or advisory; a forecast past the elevated line; CDOT timing it 20 minutes over; or a usual pattern 25 minutes over |
+| Elevated risk | the usual road closed with another way open, which the drive time then takes; a chain or traction law, or snow on a fifth of the reported miles, for a drive in the next two hours; a winter storm warning or advisory; a forecast past the elevated line; CDOT timing it 20 minutes over; or a usual pattern 25 minutes over |
 | Not enough data | no drive time, no forecast or fresh report for the road, a gap in the forecast of more than two hours of driving, or a day more than five days out |
 | Favorable | none of the above, with a drive time and a forecast (or a road report under six hours old) for that direction. A usual pattern alone is never enough |
 
@@ -380,9 +380,14 @@ six of every seven of those hours.
   forecast takes its place, in the outlook and in the estimated drive time.
 - **NWS alerts** (public domain) are also read for those places, from the
   browser, cached five minutes. A warning is matched to the clock at the place.
-- **The score has no outlook factor.** The drive's minutes, traffic and roads
-  are already in it. High risk caps the score at 6.4, the cap every serious risk
-  shares, and Avoid travel at 4.5. Elevated risk changes nothing.
+- **The score reads it once, as the `roads` factor.** Weather, warnings, road
+  reports and closures on each leg set it; the worse leg counts for about two
+  thirds, whichever way it is. Slow traffic is left out there, because the
+  drive's minutes and the traffic factor already charge for it. High risk also
+  caps the score at 6.4, the cap every serious risk shares, and Avoid travel at
+  4.5.
+- **Leave home and head home windows** (`engine/windows.ts`) add no source. They
+  are the plan's own drive estimates at other times, and carry its Estimate tag.
 
 ## When should I leave
 

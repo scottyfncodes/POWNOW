@@ -120,8 +120,8 @@ function alertRisks(alerts: WeatherAlert[]): DayRisk[] {
 function roadRisk(inputs: DayInputs): DayRisk | null {
   const road = inputs.primaryRoadStatus?.status === 'ok' ? inputs.primaryRoadStatus.data : null;
   if (!road) return null;
-  // Shut one way: the outlook names the direction.
-  if (inputs.drive?.closed.outbound || inputs.drive?.closed.return) return null;
+  // Shut one way or both, with or without a way around: the outlook names the road and the direction.
+  if (inputs.drive && [inputs.drive.closed, inputs.drive.detour].some(({ outbound, return: home }) => outbound || home)) return null;
   if (road.tractionLawInEffect || road.condition === 'chains-required') {
     return {
       key: 'roads',

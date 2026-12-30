@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OUTLOOK_CONFIG } from '@/config/outlook';
+import { DEFAULT_PREFERENCES } from '@/config/weights';
 import type { WeatherAlert } from '@/domain/alerts';
 import type { DriveHour } from '@/domain/driveWeather';
 import type { OutlookSignal, OutlookState } from '@/domain/outlook';
@@ -11,7 +12,8 @@ import type { DayInputs, DriveInputs } from './inputs';
 import { AVOID_TRAVEL_CEILING, inForceAt, legOutlook, travelOutlook } from './outlook';
 import { buildPlan } from './plan';
 import { assessRisks } from './risks';
-import { SERIOUS_RISK_CEILING } from './scoring';
+import { scoreDay, SERIOUS_RISK_CEILING } from './scoring';
+import { buildSnowClock } from './snowClock';
 
 const NOW = Date.parse('2027-01-30T13:00:00Z');
 beforeEach(() => void vi.useFakeTimers({ now: NOW, toFake: ['Date'] }));
@@ -25,10 +27,11 @@ const PASS = 'pass';
 const provenance = { source: 'live', observation: 'forecast', confidence: 'high', provider: 'open-meteo', horizonDays: 0, fetchedAt: new Date(NOW).toISOString() } as const;
 
 /** One stop, halfway along a 100 minute drive each way, with the weather and reports given. */
-function inputs({ hours = day(), alerts = [], closed = {}, road = 'unavailable', congestion = 0.1, now = at(6), horizonDays = 0 }: {
+function inputs({ hours = day(), alerts = [], closed = {}, detour = {}, road = 'unavailable', congestion = 0.1, now = at(6), horizonDays = 0 }: {
   hours?: DriveHour[] | null;
   alerts?: WeatherAlert[];
   closed?: Partial<DriveInputs['closed']>;
+  detour?: Partial<DriveInputs['detour']>;
   road?: RoadStatus | 'unavailable';
   congestion?: number;
   now?: number;
@@ -53,6 +56,7 @@ function inputs({ hours = day(), alerts = [], closed = {}, road = 'unavailable',
       alerts: { [PASS]: alerts },
       legs: { outbound: { leg: null, stops }, return: { leg: null, stops } },
       closed: { outbound: null, return: null, ...closed },
+      detour: { outbound: null, return: null, ...detour },
     },
   };
 }
@@ -161,6 +165,14 @@ describe('avoid travel takes an official closure or an official warning', () => 
     expect(leg.because.text).toBe('CDOT reports I-70 closed on the way up.');
   });
 
+  it('a closed road with a way around it is elevated, never favorable, and is not warned about twice', () => {
+    const around = inputs({ road: closedRoad, detour: { outbound: 'I-70' } });
+    const leg = legOutlook(around, 'outbound', UP);
+    expect(leg).toMatchObject({ state: 'elevated', because: { about: 'closure', kind: 'live', text: 'CDOT reports I-70 closed on the way up. The drive time takes the longer way around.' } });
+    expect(legOutlook(around, 'return', HOME).state).toBe('favorable');
+    expect(buildPlan(around).score.risks.filter((risk) => /closure/i.test(risk.title))).toEqual([]);
+  });
+
   it('closed both ways is said once', () => {
     const outlook = travelOutlook(inputs({ road: closedRoad, closed: { outbound: 'I-70', return: 'I-70' } }), null, null);
     expect(outlook).toMatchObject({ state: 'avoid', governs: 'both', because: { text: 'CDOT reports I-70 closed both ways.' } });
@@ -204,19 +216,40 @@ describe('the score: capped by a bad drive, never charged for it twice', () => {
   const score = (value: DayInputs) => buildPlan(value).score;
   const storm = day(() => ({ snowfallIn: 1.5 }));
 
-  it('elevated risk changes nothing, and there is no travel outlook factor', () => {
-    const calmDay = score(inputs());
-    const elevated = score(inputs({ hours: day(() => ({ gustMph: 50 })) }));
-    expect(elevated.raw).toBe(calmDay.raw);
-    expect(elevated.factors.map((factor) => factor.key)).toEqual(calmDay.factors.map((factor) => factor.key));
-    expect(calmDay.factors.map((factor) => factor.key).join()).not.toMatch(/outlook/);
+  /** The same day, times and all, with a different road under it. */
+  const calmPlan = () => buildPlan(inputs());
+  const onRoad = (value: DayInputs) => {
+    const { departure, return: ret } = calmPlan();
+    return scoreDay({ inputs: value, clock: buildSnowClock(value), departure, ret, preferences: DEFAULT_PREFERENCES });
+  };
+  const roads = (value: DayInputs) => onRoad(value).factors.find((factor) => factor.key === 'roads')!;
+  const others = (value: DayInputs) => onRoad(value).factors.filter((factor) => factor.key !== 'roads').map(({ key, value: points }) => [key, points]);
+  const windyUntil = at(11);
+
+  it('elevated risk costs the day through the roads factor alone', () => {
+    const elevated = inputs({ hours: day(() => ({ gustMph: 50 })) });
+    expect(roads(elevated).value).toBeLessThan(roads(inputs()).value - 20);
+    expect(others(elevated)).toEqual(others(inputs()));
+    expect(onRoad(elevated).raw).toBeLessThan(onRoad(inputs()).raw - 3);
+    expect(onRoad(elevated).penalties).toEqual([]);
   });
 
-  it('high risk caps at the ceiling every serious risk shares, and leaves the factors alone', () => {
-    const calmDay = score(inputs());
+  it('the way home counts as much as the way up, and the note says which it is', () => {
+    const up = roads(inputs({ hours: day((from) => (from < windyUntil ? { gustMph: 50 } : {})) }));
+    const home = roads(inputs({ hours: day((from) => (from >= windyUntil ? { gustMph: 50 } : {})) }));
+    expect(home.value).toBe(up.value);
+    expect(up.note).toMatch(/^Way up: Gusts near 50 mph/);
+    expect(home.note).toMatch(/^Way home: Gusts near 50 mph/);
+    expect(roads(inputs({ hours: day(() => ({ gustMph: 50 })) })).value).toBeLessThan(up.value);
+  });
+
+  it('a slow road is charged as minutes and traffic, never as a bad road too', () => {
+    expect(roads(inputs()).note).not.toMatch(/slower|traffic/i);
+  });
+
+  it('high risk caps at the ceiling every serious risk shares, and the cap is not added on top', () => {
     const high = score(inputs({ hours: storm }));
-    expect(high.uncappedRaw).toBeCloseTo(calmDay.uncappedRaw, 5);
-    expect(high.raw).toBeLessThanOrEqual(SERIOUS_RISK_CEILING);
+    expect(high.raw).toBeCloseTo(Math.min(SERIOUS_RISK_CEILING, high.uncappedRaw), 0);
     expect(high.risks.filter((risk) => risk.key === 'travel')).toHaveLength(1);
   });
 

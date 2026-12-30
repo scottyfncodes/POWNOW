@@ -87,6 +87,8 @@ export interface DriveInputs {
   legs: Record<DriveDirection, { leg: CorridorLeg | null; stops: DriveStop[] }>;
   /** The road, when every route in that direction is reported closed right now. */
   closed: Record<DriveDirection, string | null>;
+  /** The usual road, when it is reported closed right now and another way is open. The drive goes around it. */
+  detour: Record<DriveDirection, string | null>;
 }
 
 export function makeContext(date: DateKey, today: DateKey, now: MinuteOfDay): ProviderContext {
@@ -308,6 +310,9 @@ export async function loadDayInputs(
     ? (roadStatusByRoute.get(primaryRoute.id) ?? null)
     : null;
 
+  const aroundClosure = (direction: DriveDirection): string | null =>
+    primaryRoute && closed[direction] === null && isRouteClosed(primaryRoute, direction) ? closedRoadOf(primaryRoute, routes.indexOf(primaryRoute)) : null;
+
   const outbound = pickBest(outboundOptions, outboundResults, closed.outbound);
   const inbound = pickBest(inboundOptions, inboundResults, closed.return);
   // The chosen route each way, or the primary one when there is no drive to choose.
@@ -347,6 +352,7 @@ export async function loadDayInputs(
       alerts: Object.fromEntries(driveAlerts.flatMap(([id, result]) => (result?.status === 'ok' ? [[id, result.data]] : []))),
       legs: { outbound: legInputs(outbound, 'outbound'), return: legInputs(inbound, 'return') },
       closed,
+      detour: { outbound: aroundClosure('outbound'), return: aroundClosure('return') },
     },
     usingDemoData: registry.usingDemoData,
   };

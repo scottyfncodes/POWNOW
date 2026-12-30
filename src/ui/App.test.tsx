@@ -528,7 +528,7 @@ describe('when today is over', () => {
     await untilRanked();
     expect(screen.getByRole('button', { name: 'Tomorrow' })).toHaveAttribute('aria-pressed', 'true');
     expect(winner().textContent).toMatch(/^BEST BET/);
-    expect(winner().textContent).toMatch(/Leave \d/);
+    expect(winner().textContent).toMatch(/Leave home\d.*Head home\d/);
     // Its page is about the same day.
     await user().click(winner());
     await waitFor(() => expect(screen.getByText(/^Projected$/)).toBeInTheDocument(), { timeout: 12_000 });

@@ -7,6 +7,7 @@ import type {
   TimingIssue,
   Tradeoff,
 } from '@/domain/plan';
+import type { LegOutlook } from '@/domain/outlook';
 import { cannotMakeIt } from '@/domain/plan';
 import { runsOpenLabel } from '@/domain/conditions';
 import { fromDateKey } from '@/domain/dates';
@@ -116,7 +117,7 @@ export function reasonsFor(inputs: DayInputs, clock: SnowClock, score: DayScore)
   // strongest opinion first, so a real problem is never the fourth line.
   // A risk already shown in the Watch out notice isn't said twice.
   const spoken = new Set<string>(
-    score.risks.flatMap((risk) => (risk.key === 'wind' || risk.key === 'wind-holds' ? ['wind'] : risk.key === 'roads' ? ['roads'] : [])),
+    score.risks.flatMap((risk) => (risk.key === 'wind' || risk.key === 'wind-holds' ? ['wind'] : risk.key === 'roads' || risk.key === 'travel' ? ['roads'] : [])),
   );
   const speak = (key: string) => {
     const factor = score.factors.find((candidate) => candidate.key === key);
@@ -192,7 +193,7 @@ const LESS_DRIVING_MINUTES = 20;
 /**
  * The pick gave up snow for a better round trip: say so in one line, in the
  * two numbers that decided it. "4 inches less than Vail, about 50 minutes less
- * driving." Null when that is not why it won.
+ * driving." With the driving even, a road that reads worse on the rival's side is the reason. Null when that is not why it won.
  */
 export function roundTripEdge(best: SkiDayPlan, rivals: SkiDayPlan[]): string | null {
   const driving = (plan: SkiDayPlan) => (plan.departure && plan.return ? plan.departure.driveMinutes + plan.return.driveMinutes : null);
@@ -202,13 +203,23 @@ export function roundTripEdge(best: SkiDayPlan, rivals: SkiDayPlan[]): string | 
     const theirs = driving(rival);
     if (rival.freshSnowIn === null || theirs === null) continue;
     const snow = rival.freshSnowIn - best.freshSnowIn;
-    const minutes = Math.round((theirs - mine) / 5) * 5;
-    if (snow < LESS_SNOW_IN || minutes < LESS_DRIVING_MINUTES) continue;
+    if (snow < LESS_SNOW_IN) continue;
     const whole = Math.round(snow);
-    const less = minutes < 90 ? `${minutes} minutes` : formatDuration(minutes);
-    return `${whole} ${whole === 1 ? 'inch' : 'inches'} less than ${rival.mountain.name}, about ${less} less driving.`;
+    const lead = `${whole} ${whole === 1 ? 'inch' : 'inches'} less than ${rival.mountain.name}`;
+    const minutes = Math.round((theirs - mine) / 5) * 5;
+    if (minutes >= LESS_DRIVING_MINUTES) return `${lead}, about ${minutes < 90 ? `${minutes} minutes` : formatDuration(minutes)} less driving.`;
+    const leg = worseLeg(best, rival);
+    if (leg) return `${lead}, without its ${leg}.`;
   }
   return null;
+}
+
+/** The leg on which the rival's road reads worse than the pick's, from a report, a forecast or a warning. Traffic is in the minutes. */
+function worseLeg(best: SkiDayPlan, rival: SkiDayPlan): string | null {
+  const bad = (leg: LegOutlook) => leg.signals.some(({ about, state }) => about !== 'traffic' && (state === 'elevated' || state === 'high' || state === 'avoid'));
+  const worse = (direction: 'outbound' | 'return') => bad(rival.outlook[direction]) && !bad(best.outlook[direction]);
+  if (worse('return')) return worse('outbound') ? 'risk on the road both ways' : 'risk on the road home';
+  return worse('outbound') ? 'risk on the road up' : null;
 }
 
 /** "Vail has more snow, but Breck is the better overall day." */

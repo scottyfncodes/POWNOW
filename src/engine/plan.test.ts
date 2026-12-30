@@ -125,7 +125,9 @@ describe('recommend', () => {
       now: at(4, 47),
     });
     expect(result.comparison.length).toBeGreaterThan(20);
-    expect(result.comparison).toContain(result.best.mountain.shortName);
+    // Named for the pick, or for the mountain it beat with less snow.
+    const names = result.all.flatMap(({ mountain }) => [mountain.shortName, mountain.name]);
+    expect(names.some((name) => result.comparison.includes(name))).toBe(true);
     for (const alternative of result.alternatives) {
       expect(alternative.tradeoffs.length).toBeGreaterThan(0);
     }

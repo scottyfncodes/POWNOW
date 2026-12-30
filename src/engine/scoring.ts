@@ -9,6 +9,7 @@ import type {
   ScorePenalty,
   SnowClock,
 } from '@/domain/plan';
+import type { DriveDirection, LegOutlook, OutlookState, TravelOutlook } from '@/domain/outlook';
 import type { DayRisk } from '@/domain/risk';
 import { type ConfidenceLevel, weakestConfidence } from '@/domain/provenance';
 import { PASS_LABELS, passCovering } from '@/domain/mountain';
@@ -86,6 +87,7 @@ export function scoreDay(input: ScoreInput): DayScore {
   const skiEnd = Math.min(ret?.departure ?? clock.close, clock.close);
   const skiWindow: [MinuteOfDay, MinuteOfDay] = [skiStart, Math.max(skiStart, skiEnd)];
 
+  const outlook = travelOutlook(inputs, departure, ret);
   const raw: Record<ScoreFactorKey, RawFactor> = {
     snow: snowFactor(inputs, clock, skiStart, weather),
     snowCycle: snowCycleFactor(inputs, weather),
@@ -96,7 +98,7 @@ export function scoreDay(input: ScoreInput): DayScore {
     operations: operationsFactor(inputs, ops),
     travel: travelFactor(clock, departure, ret, preferences),
     traffic: trafficFactor(departure, ret),
-    roads: roadsFactor(inputs),
+    roads: roadsFactor(inputs, outlook),
     crowds: crowdsFactor(crowds, skiWindow, preferences),
     usableTime: usableTimeFactor(departure, ret),
     ticket: ticketFactor(inputs, preferences),
@@ -140,7 +142,7 @@ export function scoreDay(input: ScoreInput): DayScore {
   const uncapped = clamp(weighted - penalties.reduce((sum, p) => sum + p.points, 0), 0, 100);
   const limited = limitedTerrainPenalty(inputs, weighted - penalties.reduce((sum, p) => sum + p.points, 0));
   if (limited) penalties.push(limited);
-  const risks = assessRisks(inputs, skiWindow, travelOutlook(inputs, departure, ret));
+  const risks = assessRisks(inputs, skiWindow, outlook);
   const capped = seriousRiskPenalty(risks, weighted - penalties.reduce((sum, p) => sum + p.points, 0));
   if (capped) penalties.push(capped);
   const rawScore = clamp(weighted - penalties.reduce((sum, p) => sum + p.points, 0), 0, 100);
@@ -473,53 +475,82 @@ function trafficFactor(departure: DepartureOption | null, ret: ReturnOption | nu
   const worst = Math.max(departure.congestion, ret.congestion);
   const mean = (departure.congestion + ret.congestion) / 2;
   const value = clamp(100 - mean * 66 - worst * 24, 0, 100);
+  const slowLeg = Math.min(departure.congestion, ret.congestion) >= 0.3 ? 'both ways' : departure.congestion > ret.congestion ? 'on the way up' : 'on the way home';
   return {
     value,
     note:
       worst < 0.3
         ? 'Both drives usually run light at these times.'
         : worst < 0.62
-          ? 'Usually some slow going, nothing brutal.'
-          : 'Usually heavy on at least one leg.',
+          ? `Usually some slow going ${slowLeg}, nothing brutal.`
+          : `Usually heavy ${slowLeg}.`,
   };
 }
 
-function roadsFactor(inputs: DayInputs): RawFactor {
-  /*
-   * Two sources can speak to the road surface. The authoritative one is the
-   * corridor's road-condition feed (CDOT), which reports what the pavement
-   * is actually like and whether a chain law is in force. The secondary one
-   * is whatever the traffic source inferred — the demo model derives a
-   * surface from its own storm; Google Routes reports none at all (`null`).
-   * A route the feed says is *closed* never reaches this function: it was
-   * removed from consideration upstream (`engine/inputs.ts`).
-   */
-  const authoritative =
-    inputs.primaryRoadStatus && inputs.primaryRoadStatus.status === 'ok' ? inputs.primaryRoadStatus.data : null;
-  if (authoritative) {
-    const value = ROAD_SCORE[authoritative.condition];
-    const closures = authoritative.closures.length;
-    return {
-      value: clamp(value - closures * 5, 0, 100),
-      note: `${authoritative.agency ?? 'Road report'}: ${describeRoadReport(authoritative)}.`,
-    };
-  }
+/**
+ * What a forecast, a warning or a closure on one leg is worth, on the same scale as `ROAD_SCORE`: elevated sits
+ * between a snow-packed road and a chain law, and high well below a chain law.
+ */
+const LEG_ROAD_SCORE: Record<Exclude<OutlookState, 'unknown'>, number> = { favorable: 92, elevated: 52, high: 20, avoid: 0 };
+/** Both legs have to be driven, so the worse one decides most of it. */
+const WORSE_LEG_SHARE = 0.65;
 
-  if (inputs.outbound.status !== 'ok' || inputs.outbound.data.roadCondition === null) {
-    return { value: NEUTRAL, note: 'No road condition data.', imputed: true };
+interface LegRoad {
+  value: number;
+  note: string;
+  direction: DriveDirection;
+}
+
+/**
+ * The road itself, each way, at the time this plan drives it: the worst of the agency's report (while it still
+ * describes that drive), the forecast where the road passes, official warnings and closures. Minutes and congestion
+ * are not read here, since `travel` and `traffic` already count them. Until this read the way home, forecast snow on
+ * the return cost a mountain nothing, and a day planned ahead had no roads at all.
+ */
+function roadsFactor(inputs: DayInputs, outlook: TravelOutlook): RawFactor {
+  const [up, home] = [legRoad(inputs, outlook.outbound), legRoad(inputs, outlook.return)];
+  const known = [up, home].filter((leg): leg is LegRoad => leg !== null);
+  if (known.length === 0) return { value: NEUTRAL, note: 'No road condition data.', imputed: true };
+  const worse = known.reduce((a, b) => (b.value < a.value ? b : a));
+  const [upValue, homeValue] = [up?.value ?? NEUTRAL, home?.value ?? NEUTRAL];
+  const value = Math.min(upValue, homeValue) * WORSE_LEG_SHARE + Math.max(upValue, homeValue) * (1 - WORSE_LEG_SHARE);
+  // Named only when the two legs differ: "Way home: ..." on both would say nothing.
+  const oneWay = up !== null && home !== null && up.note !== home.note && Math.abs(up.value - home.value) >= 15;
+  return { value, note: oneWay ? `${worse.direction === 'return' ? 'Way home' : 'Way up'}: ${worse.note}` : worse.note };
+}
+
+function legRoad(inputs: DayInputs, leg: LegOutlook): LegRoad | null {
+  const { direction } = leg;
+  const seen = leg.signals.flatMap((signal): LegRoad[] =>
+    signal.state !== null && (signal.about === 'weather' || signal.about === 'alert' || signal.about === 'closure') ? [{ value: LEG_ROAD_SCORE[signal.state], note: signal.text, direction }] : [],
+  );
+  // The outlook lists the agency's report only for a leg it still describes. With nothing else to go on, an older one stands in.
+  const reported = leg.signals.some((signal) => signal.about === 'roads' && signal.kind !== 'unavailable');
+  const report = reported || seen.length === 0 ? reportedRoad(inputs, direction) : null;
+  const all = report ? [report, ...seen] : seen;
+  return all.length === 0 ? null : all.reduce((a, b) => (b.value < a.value ? b : a));
+}
+
+/**
+ * Two sources can speak to the road surface. The authoritative one is the corridor's road-condition feed (CDOT),
+ * which reports what the pavement is actually like and whether a chain law is in force. The secondary one is whatever
+ * the traffic source inferred: only the demo model does, from its own storm. A route the feed says is *closed* never
+ * reaches this function: it was removed from consideration upstream (`engine/inputs.ts`).
+ */
+function reportedRoad(inputs: DayInputs, direction: DriveDirection): LegRoad | null {
+  const authoritative = inputs.primaryRoadStatus?.status === 'ok' ? inputs.primaryRoadStatus.data : null;
+  if (authoritative) {
+    const value = clamp(ROAD_SCORE[authoritative.condition] - authoritative.closures.length * 5, 0, 100);
+    return { value, note: `${authoritative.agency ?? 'Road report'}: ${describeRoadReport(authoritative)}.`, direction };
   }
-  const outbound = inputs.outbound.data;
-  const outboundCondition = outbound.roadCondition as RoadCondition;
-  const inboundCondition =
-    inputs.inbound.status === 'ok' && inputs.inbound.data.roadCondition !== null
-      ? inputs.inbound.data.roadCondition
-      : outboundCondition;
-  const value = Math.min(ROAD_SCORE[outboundCondition], ROAD_SCORE[inboundCondition]);
-  const incidents = outbound.incidents.length + (inputs.inbound.status === 'ok' ? inputs.inbound.data.incidents.length : 0);
+  const curve = direction === 'outbound' ? inputs.outbound : inputs.inbound;
+  if (curve.status !== 'ok' || curve.data.roadCondition === null) return null;
+  const { roadCondition, incidents } = curve.data;
   return {
-    value: clamp(value - incidents * 5, 0, 100),
-    // Only the demo traffic model infers a surface: say so, and never call a road clear on its say-so.
-    note: outboundCondition === 'clear' ? 'No road trouble in the traffic model.' : `Traffic model: ${outboundCondition.replace('-', ' ')} roads.`,
+    value: clamp(ROAD_SCORE[roadCondition] - incidents.length * 5, 0, 100),
+    // Say whose word it is, and never call a road clear on a model's say-so.
+    note: roadCondition === 'clear' ? 'No road trouble in the traffic model.' : `Traffic model: ${roadCondition.replace('-', ' ')} roads.`,
+    direction,
   };
 }
 
