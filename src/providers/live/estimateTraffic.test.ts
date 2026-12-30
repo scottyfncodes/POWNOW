@@ -72,10 +72,11 @@ describe('storm days: the estimate takes the road report into account', () => {
     expect(packed.condition).toBe('snow-packed');
   });
 
-  it('degrades gracefully when CDOT is down: the plain estimate, still ranked and still labelled', async () => {
+  it('degrades gracefully when CDOT is down: the forecast stands in for the report, still ranked and still labelled', async () => {
     const down = await drive('down');
     const clear = await drive('clear');
-    expect(down.minutes).toBe(clear.minutes);
+    // It is snowing in this day's forecast: with no report to say otherwise, the drive is not timed as dry.
+    expect(down.minutes).toBeGreaterThan(clear.minutes);
     const plan = buildPlan(down.inputs);
     expect(plan.travelBasis).toBe('estimate');
     expect(plan.departure).not.toBeNull();

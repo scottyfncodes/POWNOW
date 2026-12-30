@@ -1,4 +1,4 @@
-export type WeatherKind = 'forecast' | 'point';
+export type WeatherKind = 'forecast' | 'point' | 'drive';
 export type WeatherSpan = 'near' | 'far';
 export interface WeatherPoint {
   lat: number;
@@ -8,6 +8,7 @@ export interface WeatherPoint {
 export const OPEN_METEO_FORECAST_URL: string;
 export const HOURLY_FIELDS: string[];
 export const ELEVATION_FIELDS: string[];
+export const DRIVE_FIELDS: string[];
 export const DAILY_FIELDS: string[];
 export const PAST_DAYS: number;
 export const SPAN_DAYS: Record<WeatherSpan, number>;

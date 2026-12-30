@@ -1,3 +1,4 @@
+import type { TravelOutlook } from './outlook';
 import type { DayRisk } from './risk';
 import type { WeatherAlert } from './alerts';
 import type { CorridorReading, CorridorSource, EvidenceBasis } from './corridor';
@@ -380,6 +381,8 @@ export interface SkiDayPlan {
    */
   roadReport: RoadReport | null;
   roadReportNote: string | null;
+  /** How the drive looks each way at this plan's own times. */
+  outlook: TravelOutlook;
   /** Human-readable notes about missing data that limited the call. */
   caveats: string[];
 }

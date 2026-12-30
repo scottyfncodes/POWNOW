@@ -66,6 +66,19 @@ export interface CorridorUse {
   exceptOrigins?: readonly string[];
 }
 
+/**
+ * A place on the drive whose own forecast is worth reading. On the highway it is a mile marker; on the
+ * road beyond, it is minutes from the highway exit, for routes on one of the app's corridors.
+ */
+export interface DriveWeatherPoint {
+  id: string;
+  /** As it reads after "at": "Vail Pass", "the west side of the Eisenhower Tunnel". */
+  name: string;
+  point: GeoPoint;
+  elevationFt: number;
+  where: { marker: number } | { corridorId: string; minutesFromExit: Minutes };
+}
+
 export interface CorridorProfile {
   id: string;
   /** "I-70", as a rider says it. */
@@ -80,6 +93,7 @@ export interface CorridorProfile {
   /** Points along the highway, in marker order. */
   nodes: readonly CorridorNode[];
   bottlenecks: readonly Bottleneck[];
+  weatherPoints: readonly DriveWeatherPoint[];
   uses: readonly CorridorUse[];
   /** Each mountain's exit, and the minutes from there to the lot. */
   exits: Record<string, { marker: number; fromLow?: number; minutesBeyond: number }>;

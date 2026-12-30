@@ -1,3 +1,4 @@
+import type { DriveWeatherPoint } from '@/domain/corridor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOUNTAINS } from '@/data/mountains';
 import { displayStatus } from '@/domain/provenance';
@@ -72,6 +73,8 @@ function buildResponse(options: {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+const DRIVE_DAY = '2027-01-26';
 
 describe('OpenMeteoWeatherProvider — normalization', () => {
   it('maps a realistic response into the normalized MountainWeather shape', async () => {
@@ -625,5 +628,38 @@ describe('OpenMeteoWeatherProvider — through the shared weather proxy', () => 
     expect(state.proxyRequests.map((url) => url.searchParams.get('kind'))).toEqual(['outlook']);
     expect(state.openMeteoRequests).toBe(0);
     expect(Object.keys(outlooks)).toHaveLength(field.length);
+  });
+});
+
+describe('OpenMeteoWeatherProvider: the road to the mountain', () => {
+  const place = (id: string, lat: number): DriveWeatherPoint => ({ id, name: id, point: { lat, lon: -106.2 }, elevationFt: 10_660, where: { marker: 190 } });
+  const time = Array.from({ length: 24 }, (_, hour) => `${DRIVE_DAY}T${String(hour).padStart(2, '0')}:00`);
+  const hourly = (over: Record<string, (number | null)[]> = {}) => ({
+    hourly: { time, snowfall: time.map((_, hour) => (hour === 8 ? 2.54 : 0)), windgusts_10m: time.map(() => 80.47), visibility: time.map(() => 1609.34), ...over },
+  });
+  const ask = (points: DriveWeatherPoint[]) => new OpenMeteoWeatherProvider().getDriveWeather(points, makeContext(DRIVE_DAY, DRIVE_DAY, at(5)));
+
+  it('reads the hour stamped 8:00 as what falls between 7 and 8, in inches, mph and miles', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(hourly()), { status: 200 })));
+    const result = await ask([place('road-a', 38.11)]);
+    if (result.status !== 'ok') throw new Error('no forecast');
+    const hours = result.data['road-a']!;
+    expect(hours.find((hour) => hour.from === at(7))).toEqual({ from: at(7), snowfallIn: 1, gustMph: 50, visibilityMiles: 1 });
+    expect(hours.find((hour) => hour.from === at(8))!.snowfallIn).toBe(0);
+  });
+
+  it('drops an hour with a number missing, and a place that failed, rather than calling either calm', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      String(url).includes('38.22') ? new Response('{}', { status: 500 }) : new Response(JSON.stringify(hourly({ visibility: time.map((_, hour) => (hour === 9 ? null : 1609.34)) })), { status: 200 }),
+    ));
+    const result = await ask([place('road-b', 38.33), place('road-c', 38.22)]);
+    if (result.status !== 'ok') throw new Error('no forecast');
+    expect(Object.keys(result.data)).toEqual(['road-b']);
+    expect(result.data['road-b']!.some((hour) => hour.from === at(8))).toBe(false);
+  });
+
+  it('is unavailable when every place fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
+    expect((await ask([place('road-d', 38.44)])).status).toBe('unavailable');
   });
 });

@@ -1,5 +1,7 @@
 import type { DailySnowfall, ElevationConditions, HourlyWeather, MountainWeather, RecentSnow, SnowHistory } from '@/domain/conditions';
+import type { DriveWeatherPoint } from '@/domain/corridor';
 import { addDays } from '@/domain/dates';
+import type { DriveHour, DriveWeather } from '@/domain/driveWeather';
 import type { Mountain } from '@/domain/mountain';
 import {
   type Availability,
@@ -8,10 +10,10 @@ import {
   observationForHorizon,
   unavailable,
 } from '@/domain/provenance';
-import { at, clamp, clamp01, HOUR, type MinuteOfDay } from '@/domain/time';
+import { at, clamp, clamp01, HOUR, minuteRange, type MinuteOfDay } from '@/domain/time';
 import { bell } from '@/lib/curve';
 import type { ProviderContext, WeatherProvider } from '@/providers/types';
-import { exposedWind, mountainRng, orographicFactor, patternFor, profileFor } from './scenario';
+import { exposedWind, mountainRng, orographicFactor, patternFor, profileFor, regionalPattern } from './scenario';
 
 const FIRST_HOUR = at(4);
 const LAST_HOUR = at(20);
@@ -118,6 +120,35 @@ export class DemoWeatherProvider implements WeatherProvider {
       provenance,
     );
   }
+
+  async getDriveWeather(points: readonly DriveWeatherPoint[], context: ProviderContext): Promise<Availability<DriveWeather>> {
+    const hours = demoDriveHours(context);
+    return ok(Object.fromEntries(points.map((point) => [point.id, hours])), {
+      source: 'demo',
+      observation: observationForHorizon(context.horizonDays),
+      confidence: confidenceForHorizon(context.horizonDays),
+      provider: this.id,
+      horizonDays: context.horizonDays,
+    });
+  }
+}
+
+/** The I-70 storm the demo's mountains share, unaltered by any one mountain's character. */
+function demoDriveHours(context: ProviderContext): DriveHour[] {
+  const pattern = regionalPattern(context.date, context.horizonDays, 'i70-corridor');
+  return minuteRange(0, 23 * HOUR, HOUR).map((from) => {
+    const hour = hourFor(Math.max(from, FIRST_HOUR), {
+      daytimeRate: pattern.daytimeRateInPerHour,
+      taper: pattern.stormTaperMinute,
+      baseTempF: pattern.baseTempF,
+      diurnalRangeF: pattern.diurnalRangeF,
+      windBaseMph: pattern.windBaseMph,
+      sunBase: pattern.sunBase,
+      density: pattern.density,
+      jitter: 0,
+    });
+    return { from, snowfallIn: hour.snowfallIn, gustMph: hour.windGustMph, visibilityMiles: hour.visibility * 10 };
+  });
 }
 
 /** The last 24 hours and the next six, read off the same simulated day: last night plus today so far. */

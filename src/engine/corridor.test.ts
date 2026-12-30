@@ -153,6 +153,10 @@ describe('another corridor is another config', () => {
       { marker: 50, name: 'Summit', point: { lat: 45.72, lon: -115 } },
     ],
     bottlenecks: [{ id: 'gap', name: 'The Gap', fromMarker: 20, toMarker: 24 }],
+    weatherPoints: [
+      { id: 'gap', name: 'The Gap', point: { lat: 45.3, lon: -115 }, elevationFt: 6000, where: { marker: 22 } },
+      { id: 'spur', name: 'Spur Road', point: { lat: 45.6, lon: -115.05 }, elevationFt: 7000, where: { corridorId: 'x9', minutesFromExit: 3 } },
+    ],
     uses: [{ corridorId: 'x9', exitFromHigh: 'by-mountain', exitFromLow: 'by-mountain' }],
     exits: { 'fixture-hill': { marker: 40, minutesBeyond: 5 } },
     days: {

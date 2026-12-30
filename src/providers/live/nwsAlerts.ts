@@ -1,5 +1,5 @@
 import type { AlertSeverity, WeatherAlert } from '@/domain/alerts';
-import type { Mountain } from '@/domain/mountain';
+import type { GeoPoint, Mountain } from '@/domain/mountain';
 import { type Availability, ok, unavailable } from '@/domain/provenance';
 import type { AlertsProvider, ProviderContext } from '@/providers/types';
 import { cachedJson } from './fetchCache';
@@ -21,6 +21,8 @@ interface NwsAlertFeature {
     /** When the *product* expires and will be reissued — not when the hazard ends. */
     expires?: string;
     areaDesc?: string;
+    description?: string | null;
+    instruction?: string | null;
   };
 }
 
@@ -71,8 +73,11 @@ export class NwsAlertsProvider implements AlertsProvider {
       return unavailable(this.id, 'NWS only covers the United States; no alert source was consulted for this mountain.');
     }
 
+    return this.getAlertsAt(mountain.coordinates, context);
+  }
+
+  async getAlertsAt({ lat, lon }: GeoPoint, context: ProviderContext): Promise<Availability<WeatherAlert[]>> {
     const base = this.options.baseUrl ?? BASE_URL;
-    const { lat, lon } = mountain.coordinates;
     const url = `${base}?point=${lat.toFixed(4)},${lon.toFixed(4)}`;
 
     let payload: NwsAlertResponse;
@@ -110,6 +115,7 @@ export class NwsAlertsProvider implements AlertsProvider {
           expires: ends,
           areaDesc: p.areaDesc ?? '',
           source: this.id,
+          travel: travelAdviceIn(`${p.description ?? ''} ${p.instruction ?? ''}`),
         },
       ];
     });
@@ -124,6 +130,23 @@ export class NwsAlertsProvider implements AlertsProvider {
       validUntil: new Date(fetchedAtMs + 15 * 60 * 1000).toISOString(),
     });
   }
+}
+
+/*
+ * Read from warnings in force on December 29, 2026. "Travel is highly discouraged", "Travel should be restricted
+ * to emergencies only" and "Do not attempt to travel!" tell people not to go. "Persons should consider
+ * delaying all travel" and "If you must travel" do not, and are left alone.
+ */
+const AGAINST =
+  /\b(travel (is|should be) ([a-z]+ )?(discouraged|restricted|avoided|prohibited|not (advised|recommended))|travel is not (advised|recommended)|do not (attempt to )?travel|avoid ((all|any) )?((unnecessary|non-?essential) )?travel|no (unnecessary )?travel is advised|should delay all travel)\b/i;
+const IMPOSSIBLE = /\btravel\b[^.]*\bimpossible\b|\bimpossible travel\b/i;
+
+export function travelAdviceIn(text: string): WeatherAlert['travel'] {
+  const sentences = text.replace(/\s+/g, ' ').split(/(?<=[.!])\s|\*/).map((sentence) => sentence.replace(/^[A-Z ]+\.\.\./, '').trim());
+  const against = sentences.find((sentence) => AGAINST.test(sentence));
+  if (against) return { advice: 'against', words: against };
+  const impossible = sentences.find((sentence) => IMPOSSIBLE.test(sentence));
+  return impossible ? { advice: 'impossible', words: impossible } : undefined;
 }
 
 /**

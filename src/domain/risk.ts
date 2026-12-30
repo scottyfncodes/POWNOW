@@ -10,10 +10,10 @@
  */
 export type RiskSeverity = 'serious' | 'caution';
 
-export type RiskKey = 'wind' | 'wind-holds' | 'alert' | 'roads' | 'upper-delay' | 'cold';
+export type RiskKey = 'wind' | 'wind-holds' | 'alert' | 'roads' | 'upper-delay' | 'cold' | 'travel';
 
 /** Where the evidence came from, so a warning is never stated without its source. */
-export type RiskSource = 'forecast' | 'lift report' | 'NWS' | 'road report';
+export type RiskSource = 'forecast' | 'lift report' | 'NWS' | 'road report' | 'live traffic';
 
 export interface DayRisk {
   key: RiskKey;
@@ -23,6 +23,8 @@ export interface DayRisk {
   /** One sentence with the numbers behind it. */
   detail: string;
   source: RiskSource;
+  /** A lower cap than the one every serious risk brings, on the 0..100 scale. */
+  ceiling?: number;
 }
 
 const SEVERITY_ORDER: Record<RiskSeverity, number> = { serious: 0, caution: 1 };

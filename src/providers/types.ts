@@ -1,5 +1,6 @@
 import type { WeatherAlert } from '@/domain/alerts';
-import type { CorridorSegment, RoadStretch } from '@/domain/corridor';
+import type { CorridorSegment, DriveWeatherPoint, RoadStretch } from '@/domain/corridor';
+import type { DriveWeather } from '@/domain/driveWeather';
 import type { DateKey } from '@/domain/dates';
 import type {
   CrowdCurve,
@@ -8,7 +9,7 @@ import type {
   SnowHistory,
   TravelCurve,
 } from '@/domain/conditions';
-import type { AccessRoute, Mountain, Origin } from '@/domain/mountain';
+import type { AccessRoute, GeoPoint, Mountain, Origin } from '@/domain/mountain';
 import type { ParkingInfo } from '@/domain/parking';
 import type { TicketPrice } from '@/domain/pricing';
 import type { Availability } from '@/domain/provenance';
@@ -50,6 +51,8 @@ export interface WeatherProvider {
     mountains: Mountain[],
     context: ProviderContext,
   ): Promise<Record<string, Availability<SnowHistory>>>;
+  /** The road's own weather on the planned day, at the places a corridor profile names. */
+  getDriveWeather?(points: readonly DriveWeatherPoint[], context: ProviderContext): Promise<Availability<DriveWeather>>;
 }
 
 export interface TrafficProvider {
@@ -85,6 +88,8 @@ export interface MountainProvider {
 export interface AlertsProvider {
   readonly id: string;
   getAlerts(mountain: Mountain, context: ProviderContext): Promise<Availability<WeatherAlert[]>>;
+  /** The same, for a place on the drive: a mountain's own zone says nothing about the pass on the way to it. */
+  getAlertsAt?(point: GeoPoint, context: ProviderContext): Promise<Availability<WeatherAlert[]>>;
 }
 
 /**

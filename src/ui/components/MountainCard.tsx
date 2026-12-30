@@ -10,6 +10,7 @@ import { planMoment } from '@/scene/conditions';
 import { MountainScene } from './MountainScene';
 import { RiskNotice } from './RiskNotice';
 import { ScoreDial } from './ScoreDial';
+import { OutlookLine, risksBesideOutlook } from './TravelOutlook';
 import { planTier } from '@/ui/scoreTier';
 import { shortTimingLabel } from './timingLabel';
 import { EstimateTag, isEstimatedDrive } from '@/ui/components/DriveSource';
@@ -87,7 +88,8 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
             </span>
           )}
         </span>
-        {best && <RiskNotice risks={plan.score.risks} className="mcard-risks" />}
+        {best && <OutlookLine plan={plan} />}
+        {best && <RiskNotice risks={risksBesideOutlook(plan)} className="mcard-risks" />}
         {why && <span className="mcard-why">{why}</span>}
 
         {!offSeason && (

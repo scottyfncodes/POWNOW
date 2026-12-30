@@ -14,6 +14,8 @@ export interface RoadClosure {
   location: string;
   /** The highway it is on, as the agency names it, when the report says: "I-70". */
   road?: string;
+  /** The one direction that is shut: "east", "west". Absent when both are, or when the report does not say. */
+  direction?: string;
   /** ISO 8601. */
   startedAt: string;
   /** ISO 8601, when known. */
@@ -36,6 +38,12 @@ export interface RoadStatus {
    * nothing here: "nothing reported", which is weaker than a report of good roads, and never "clear".
    */
   reported?: boolean;
+  /** When the agency last updated the reading that decided `condition`, ISO 8601. */
+  reportedAt?: string;
+  /** Share of the drive's reported miles that are snow-packed, icy or under a chain law, 0..1, when the report has miles. */
+  snowPackedShare?: number;
+  /** `ROAD_DELAY_FACTOR` averaged over those miles, so one icy section does not slow the whole drive. */
+  delayFactor?: number;
   /** The agency's own words for the governing report, when it publishes some (Caltrans does). */
   summary?: string | null;
   /** What the report does not cover, said beside it: e.g. Caltrans chain controls say nothing about closures. */

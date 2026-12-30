@@ -1,7 +1,9 @@
 import type { WeatherAlert } from '@/domain/alerts';
 import { type DayRisk, sortRisks } from '@/domain/risk';
 import type { MinuteOfDay } from '@/domain/time';
+import type { TravelOutlook } from '@/domain/outlook';
 import type { DayInputs } from './inputs';
+import { travelRisk } from './outlook';
 import { weatherAt } from './snowClock';
 
 /**
@@ -36,8 +38,10 @@ const DANGEROUS_WIND_CHILL_F = -25;
 /** Warnings that mean the mountain itself is compromised (lifts, visibility, exposure). */
 const SERIOUS_ALERT_EVENTS = /blizzard warning|high wind warning|extreme cold warning|wind chill warning|avalanche warning|ice storm warning/i;
 
-export function assessRisks(inputs: DayInputs, window: [MinuteOfDay, MinuteOfDay]): DayRisk[] {
+export function assessRisks(inputs: DayInputs, window: [MinuteOfDay, MinuteOfDay], outlook: TravelOutlook | null = null): DayRisk[] {
   const risks: DayRisk[] = [];
+  const travel = outlook && travelRisk(outlook);
+  if (travel) risks.push(travel);
   const wind = windRisk(inputs, window);
   if (wind) risks.push(wind);
   const holds = windHoldRisk(inputs);
@@ -116,6 +120,8 @@ function alertRisks(alerts: WeatherAlert[]): DayRisk[] {
 function roadRisk(inputs: DayInputs): DayRisk | null {
   const road = inputs.primaryRoadStatus?.status === 'ok' ? inputs.primaryRoadStatus.data : null;
   if (!road) return null;
+  // Shut one way: the outlook names the direction.
+  if (inputs.drive?.closed.outbound || inputs.drive?.closed.return) return null;
   if (road.tractionLawInEffect || road.condition === 'chains-required') {
     return {
       key: 'roads',

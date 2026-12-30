@@ -18,6 +18,8 @@ export interface WeatherAlert {
   expires: string;
   areaDesc: string;
   source: string;
+  /** The warning's own sentence telling people not to travel, or that they may not be able to. Absent when it says neither. */
+  travel?: { advice: 'against' | 'impossible'; words: string };
 }
 
 const SEVERITY_RANK: Record<AlertSeverity, number> = {

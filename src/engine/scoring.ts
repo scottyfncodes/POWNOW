@@ -16,6 +16,7 @@ import { formatPrice, savingsVsWindow } from '@/domain/pricing';
 import { clamp, formatDuration, type MinuteOfDay } from '@/domain/time';
 import { sampleCurve, saturate, scoreBetween } from '@/lib/curve';
 import type { DayInputs } from './inputs';
+import { travelOutlook } from './outlook';
 import { assessRisks } from './risks';
 import { resolveCrowds, resolveOperations, resolveWeather, weatherAt } from './snowClock';
 import { describeRoadReport } from '@/domain/road';
@@ -139,7 +140,7 @@ export function scoreDay(input: ScoreInput): DayScore {
   const uncapped = clamp(weighted - penalties.reduce((sum, p) => sum + p.points, 0), 0, 100);
   const limited = limitedTerrainPenalty(inputs, weighted - penalties.reduce((sum, p) => sum + p.points, 0));
   if (limited) penalties.push(limited);
-  const risks = assessRisks(inputs, skiWindow);
+  const risks = assessRisks(inputs, skiWindow, travelOutlook(inputs, departure, ret));
   const capped = seriousRiskPenalty(risks, weighted - penalties.reduce((sum, p) => sum + p.points, 0));
   if (capped) penalties.push(capped);
   const rawScore = clamp(weighted - penalties.reduce((sum, p) => sum + p.points, 0), 0, 100);
@@ -169,11 +170,13 @@ export function scoreDay(input: ScoreInput): DayScore {
  * limited-terrain one, so the number can still be taken apart.
  */
 export const SERIOUS_RISK_CEILING = 64;
+export const riskCeiling = (risk: DayRisk): number => risk.ceiling ?? SERIOUS_RISK_CEILING;
 
 function seriousRiskPenalty(risks: DayRisk[], current: number): ScorePenalty | null {
-  const serious = risks.find((risk) => risk.severity === 'serious');
+  // One cap, the lowest: two serious risks are not twice the deduction.
+  const serious = risks.filter((risk) => risk.severity === 'serious').sort((a, b) => riskCeiling(a) - riskCeiling(b))[0];
   if (!serious) return null;
-  const points = Math.round(Math.max(0, current - SERIOUS_RISK_CEILING) * 10) / 10;
+  const points = Math.round(Math.max(0, current - riskCeiling(serious)) * 10) / 10;
   if (points <= 0) return null;
   return { label: `Serious risk: ${serious.title.toLowerCase()}`, points };
 }

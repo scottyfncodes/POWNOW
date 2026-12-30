@@ -18,6 +18,7 @@ import { ParkingPanel } from '@/ui/components/ParkingPanel';
 import { RecommendationCard } from '@/ui/components/RecommendationCard';
 import { ReturnPlanner } from '@/ui/components/ReturnPlanner';
 import { SnowClockPanel } from '@/ui/components/SnowClockPanel';
+import { TravelOutlookPanel } from '@/ui/components/TravelOutlook';
 import { TrailMapPanel } from '@/ui/components/TrailMapPanel';
 import { planTier } from '@/ui/scoreTier';
 import { ShareSheet } from '@/ui/share/ShareSheet';
@@ -100,6 +101,8 @@ export function PlanView({ recommendation, plan, profile, today, now, projected,
         onShareSnow={plan.snowHistory ? () => setSharingSnow(true) : undefined}
         nowTick={now ?? undefined}
       />
+
+      <TravelOutlookPanel plan={plan} />
 
       <DepartureWhatIf plan={plan} />
 

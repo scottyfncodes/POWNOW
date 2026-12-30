@@ -10,7 +10,7 @@ import type { DepartureOption, HomeOption, ReturnOption, SnowClock, TimingIssue 
 import { clamp, formatDuration, minuteRange, overlapMinutes, type MinuteOfDay } from '@/domain/time';
 import type { DayInputs } from './inputs';
 import { createQualityIntegral, untrackedAt } from './snowClock';
-import { scoreDay } from './scoring';
+import { riskCeiling, scoreDay } from './scoring';
 import { travelAt, trafficLightFor } from './travel';
 
 /**
@@ -209,7 +209,11 @@ export function optimizeDay(
    */
   const rate = (departure: DepartureOption, ret: ReturnOption): { shown: number; choose: number } => {
     const score = scoreDay({ inputs, clock, departure, ret, preferences, weights });
-    return { shown: score.raw, choose: score.uncappedRaw };
+    // The one ceiling that moves with the clock: leave before the storm and it is gone. So it counts when
+    // timings are compared, with a trace of the uncapped score to order the timings that share it.
+    const travel = score.risks.find((risk) => risk.key === 'travel');
+    const choose = travel ? Math.min(score.uncappedRaw, riskCeiling(travel)) + score.uncappedRaw / 1000 : score.uncappedRaw;
+    return { shown: score.raw, choose };
   };
   const chooseScore = new Map<DepartureOption, number>();
 

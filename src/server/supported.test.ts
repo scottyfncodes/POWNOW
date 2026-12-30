@@ -6,7 +6,7 @@ import { MOUNTAINS } from '@/data/mountains';
 import { ORIGINS } from '@/data/origins';
 import { SNOTEL_STATIONS } from '@/data/snotelStations';
 import { mountainsInReach, resolveAccessRoutes } from '@/engine/routing';
-import { elevationPointsOf, forecastPointOf } from '@/providers/live/openMeteoWeather';
+import { drivePointOf, elevationPointsOf, forecastPointOf } from '@/providers/live/openMeteoWeather';
 import { pointKey } from '../../server/openMeteo.mjs';
 
 /**
@@ -16,7 +16,8 @@ import { pointKey } from '../../server/openMeteo.mjs';
  * plus every mountain end point (an opened mountain is routed from a GPS fix to
  * the mountain itself, or along a city's authored route). The weather proxy
  * serves only the forecast points the app reads: each mountain's mid-mountain
- * forecast point, and its base and summit. The historical record
+ * forecast point, and its base and summit, and the places on the road each
+ * corridor profile names. The historical record
  * (server/history.mjs) reads the last two lists: which mountains each forecast
  * point stands for, and which SNOTEL stations to record and under what name.
  *
@@ -56,7 +57,7 @@ function expected(): string {
   ].join('\n');
 }
 
-function weatherPoints(): { forecast: string[]; point: string[] } {
+function weatherPoints(): { forecast: string[]; point: string[]; drive: string[] } {
   const forecast = new Set(MOUNTAINS.map((mountain) => pointKey(forecastPointOf(mountain))));
   const point = new Set(
     MOUNTAINS.flatMap((mountain) => {
@@ -64,7 +65,8 @@ function weatherPoints(): { forecast: string[]; point: string[] } {
       return [pointKey(base), pointKey(summit)];
     }),
   );
-  return { forecast: [...forecast].sort(), point: [...point].sort() };
+  const drive = new Set(CORRIDOR_PROFILES.flatMap((profile) => profile.weatherPoints.map((place) => pointKey(drivePointOf(place)))));
+  return { forecast: [...forecast].sort(), point: [...point].sort(), drive: [...drive].sort() };
 }
 
 /** The stretch of each modelled highway whose published travel times are worth keeping. */
