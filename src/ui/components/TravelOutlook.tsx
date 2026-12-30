@@ -65,7 +65,7 @@ function Leg({ name, at, leg }: { name: string; at: MinuteOfDay | null; leg: Leg
             {signal.text}
             <span className="outlookleg-source">
               <span className="srctag is-lead">{EVIDENCE_LABEL[signal.kind]}</span>
-              {sourceLine(signal)}
+              {signalSource(signal)}
             </span>
           </li>
         ))}
@@ -74,7 +74,7 @@ function Leg({ name, at, leg }: { name: string; at: MinuteOfDay | null; leg: Leg
   );
 }
 
-function sourceLine({ about, kind, source, asOf }: OutlookSignal): string {
+export function signalSource({ about, kind, source, asOf }: OutlookSignal): string {
   if (kind === 'unavailable') return '';
   if (kind === 'typical') return `${source}, not live`;
   if (!asOf) return source;

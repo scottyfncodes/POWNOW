@@ -5,7 +5,7 @@ import type { DayRisk } from '@/domain/risk';
 import { describeRoadReport } from '@/domain/road';
 import { type DriveDirection, type LegOutlook, type OutlookSignal, type OutlookState, outlookTitle, type TravelOutlook } from '@/domain/outlook';
 import { formatClock, formatDuration, HOUR, type MinuteOfDay, type Minutes } from '@/domain/time';
-import { delaysAlong, type DriveStop, READING_FADE_MINUTES } from './corridor';
+import { delaysAlong, type DriveStop, READING_FADE_MINUTES, READING_MAX_AGE_MINUTES } from './corridor';
 import { AT_MOUNTAIN, hourAt, passingAt, recentSnowIn } from './driveWeather';
 import { type DayInputs, reportWeight } from './inputs';
 import { travelAt } from './travel';
@@ -236,7 +236,8 @@ function trafficSignal(inputs: DayInputs, direction: DriveDirection, drive: Driv
   if (!drive || curve.status !== 'ok') return unavailableSignal('traffic', 'No drive time for this trip right now.');
 
   const reading = inputs.readings?.[direction];
-  if (reading && minutesAhead(inputs, drive.departure) < READING_FADE_MINUTES / 2) {
+  const fresh = reading && Date.now() - Date.parse(reading.segment.updatedAt) <= READING_MAX_AGE_MINUTES * 60_000;
+  if (reading && fresh && minutesAhead(inputs, drive.departure) < READING_FADE_MINUTES / 2) {
     const over = reading.segment.minutes - reading.freeFlowMinutes;
     const { elevated, high } = OUTLOOK_CONFIG.liveDelayMinutes;
     return {

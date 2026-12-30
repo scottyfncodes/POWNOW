@@ -426,6 +426,26 @@ describe('Check live traffic: only when a rider asks, from the same budget, neve
   });
   const rider = { 'x-forwarded-for': '203.0.113.7' };
 
+  it('times the way home from a mountain: three departures, three calls, now and two predictions, nothing kept', async () => {
+    at(AT_0530);
+    const server = await coldInstance();
+    const google = stubGoogle();
+    const home = (minute?: number) => ({ origin: DESTINATIONS[0], destination: { lat: 39.739236, lon: -104.990251 }, minute, timeZone: 'America/Denver' });
+    const { status, json } = await call(server, 'POST', '/api/live-check', { routes: [home(), home(13 * 60 + 45), home(18 * 60 + 15)] }, rider);
+    expect(status).toBe(200);
+    expect(google.calls).toBe(3);
+    expect(google.bodies.map((body) => typeof body.departureTime)).toEqual(['undefined', 'string', 'string']);
+    // The tier is set by the preference, and it is the one every other call here uses.
+    expect(new Set(google.bodies.map((body) => body.routingPreference))).toEqual(new Set(['TRAFFIC_AWARE']));
+    expect(json.drives.map((drive: { departure: string | null }) => drive.departure === null)).toEqual([true, false, false]);
+    // The mountain is exact; the rider's home is only ever sent to about a kilometre.
+    const sent = JSON.stringify(google.bodies);
+    expect(sent).toContain(String(DESTINATIONS[0]!.lat));
+    expect(sent).not.toContain('39.739236');
+    // One end has to be a mountain, whichever way it runs.
+    expect((await call(server, 'POST', '/api/live-check', { routes: [{ origin: DENVER, destination: DENVER }] }, { 'x-forwarded-for': '203.0.113.99' })).status).toBe(400);
+  });
+
   it('makes one leave-now call per contender, from the Today pool, and keeps nothing', async () => {
     at(AT_0530);
     const server = await coldInstance();

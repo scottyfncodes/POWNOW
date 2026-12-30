@@ -86,6 +86,8 @@ export interface CorridorProfile {
   agency: string;
   /** The agency's own public page, linked beside anything it reported. */
   agencyPage: { name: string; url: string };
+  /** Other people's pages about this highway, linked and never read. */
+  morePages: readonly { name: string; url: string }[];
   directionLabel: Record<MarkerDirection, string>;
   /** The highway's name in the agency's travel-time feed, by direction. */
   feedRoute: Record<MarkerDirection, string>;

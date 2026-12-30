@@ -60,6 +60,8 @@ export interface HomeScreenProps {
   /** Set while the page has moved on to tomorrow by itself, because today is over. */
   todayIsOver: boolean;
   onOpenMountain: (mountainId: string) => void;
+  /** Already up there, and wondering when to go home. */
+  onAtMountain: () => void;
 }
 
 const SORTS: { sort: HomeSort; label: string }[] = [
@@ -232,6 +234,10 @@ export function HomeScreen(props: HomeScreenProps) {
               </button>
             ))}
           </div>
+          <button type="button" className="atmountain" onClick={props.onAtMountain}>
+            I'm at the mountain
+            <span className="atmountain-ask">When should I leave?</span>
+          </button>
         </div>
 
         {mode ? (

@@ -163,6 +163,15 @@ known; and CDOT's own published update intervals, which could not be found.
   through the same all-or-nothing reservation, breaker and fail-closed store;
   Preview spends nothing. One check per rider every 3 minutes, held in the
   shared store under a daily one-way hash of the IP (never the IP).
+- "Check live traffic home" (`ui/components/LiveTrafficHome.tsx`) is the same
+  endpoint, pool, breaker, 3-minute limit and 3-call maximum, run from a
+  mountain to the rider's home: leaving now, and up to two later times with
+  `departureTime`. Later times are labelled "Google prediction". The answer
+  lives in the open page and is stored nowhere, and the home end is rounded to
+  about a kilometre before it is sent. The billing tier does not change:
+  Google's Routes billing page puts `TRAFFIC_AWARE` requests in Compute Routes
+  Pro, which every call here already was, and does not list `departureTime`
+  as a trigger for a higher one (checked December 2026).
 - The live times sit beside the estimates with the Google Maps logo and "not
   saved. Rankings still use estimates." They never re-rank, and nothing
   derived from them is stored or aggregated.
@@ -331,6 +340,24 @@ six of every seven of those hours.
 - **The score has no outlook factor.** The drive's minutes, traffic and roads
   are already in it. High risk caps the score at 6.4, the cap every serious risk
   shares, and Avoid travel at 4.5. Elevated risk changes nothing.
+
+## When should I leave
+
+`engine/headHome.ts` adds no source. It reads the same return curve, outlook,
+CDOT travel time and road report as a plan, from now to 9 PM.
+
+- **Live means the stretch CDOT times**, now. The rest of the drive, and every
+  later departure, is the usual pattern and the forecast, and is tagged so.
+- **Arrival ranges** are allowances we chose: 5% early to 15% late with a live
+  highway time, 8% to 25% without, 15% more when the outlook has a concern.
+  They have not been checked against real drives.
+- **Closed or warned:** a CDOT closure on the way home, or an NWS warning that
+  says not to travel, replaces the answer. No departure is suggested.
+- **No road report** is said. It never reads as no closures.
+- **Location** is requested on tap, compared with the mountain list on the
+  device, and neither stored nor sent.
+- **Links only:** COtrip and the GoI70 weekend forecast (I-70 Coalition) are
+  linked from the corridor's config. Nothing is read or copied from GoI70.
 
 ## Rate limits
 

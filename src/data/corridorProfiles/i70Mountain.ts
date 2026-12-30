@@ -174,6 +174,7 @@ export const I70_MOUNTAIN: CorridorProfile = {
   highway: 'I-70',
   agency: 'CDOT',
   agencyPage: { name: 'COtrip', url: 'https://maps.cotrip.org/' },
+  morePages: [{ name: 'GoI70 weekend forecast', url: 'https://www.goi70.com/' }],
   directionLabel: DIRECTION_LABEL,
   feedRoute: { ascending: 'I-70E', descending: 'I-70W' },
   // CDOT's own quiet-hour travel times work out to about a mile a minute the length of the corridor.

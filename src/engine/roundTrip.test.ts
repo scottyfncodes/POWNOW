@@ -16,6 +16,7 @@ import type { ProviderRegistry } from '@/providers/types';
 import { loadDayInputs, makeContext } from './inputs';
 import { testInputs, testMountain, testTravel, testWeather } from '@/test/fixtures';
 import { roundTripEdge } from './explain';
+import { headHome } from './headHome';
 import { legOutlook } from './outlook';
 import { buildPlan, stayOrGo } from './plan';
 
@@ -326,5 +327,123 @@ describe('Keystone or Vail, a Saturday on I-70', () => {
 
   it('3 inches at Keystone loses to 13 at Vail', async () => {
     expect((await plan('vail', 13)).score.raw).toBeGreaterThan((await plan('keystone', 3)).score.raw);
+  });
+});
+
+describe("I'm at the mountain: when should I leave?", () => {
+  /** The answer with no plan behind it, as the page asks for it. */
+  const ask = async (registry: ProviderRegistry, id: string, date: DateKey, now: MinuteOfDay) =>
+    headHome(await loadDayInputs(registry, mountain(id), DENVER, makeContext(date, date, now)), now);
+
+  const answer = async (registry: ProviderRegistry, id: string, date: DateKey, now: MinuteOfDay) => {
+    const call = await ask(registry, id, date, now);
+    if (call.status !== 'answer') throw new Error(`expected an answer, got ${call.status}`);
+    return call;
+  };
+  const eastboundClosed: RoadEvent = { ...tunnelClosed, routeName: 'I-70E', direction: 'east' };
+  const stormFrom = (start: MinuteOfDay, end: MinuteOfDay) => (from: MinuteOfDay) => (from >= start && from < end ? 1.4 : 0);
+
+  it('powder Saturday at noon: a time to leave by, a time to wait for, and home as a range for each', async () => {
+    const call = await answer(under(world(), dry), 'vail', SATURDAY, at(12));
+    expect(call.headline).toMatch(/^Leave by \d+:\d\d or wait until \d+:\d\d\.$/);
+    for (const time of [call.now, call.best!.time, call.other!.time, call.avoid!.worst]) {
+      expect(time.home[1] - time.home[0]).toBeGreaterThanOrEqual(10);
+      expect(time.home.every((minute) => minute % 5 === 0)).toBe(true);
+      expect(time.home[0]).toBeLessThan(time.departure + time.driveMinutes);
+      expect(time.home[1]).toBeGreaterThan(time.departure + time.driveMinutes);
+    }
+    // The window to avoid is bounded by the two times on offer.
+    expect([call.avoid!.from, call.avoid!.until]).toEqual([call.best!.time.departure, call.other!.time.departure]);
+    expect(call.later).toEqual([call.avoid!.from, call.avoid!.until]);
+  });
+
+  it('Sunday afternoon, jammed: leads with what CDOT is timing, tagged live, and still says leaving gets you home sooner', async () => {
+    const call = await answer(under(world({ segments: JAMMED }), dry), 'vail', SUNDAY, at(14, 30));
+    expect(call.headline).toMatch(/^Wait until \d+:\d\d if you can\.$/);
+    expect(call).toMatchObject({ evidence: 'live', now: { basis: 'live' }, best: { time: { basis: 'typical' } } });
+    expect(call.detail).toContain('CDOT has Vail to C-470 at 2h45');
+    expect(call.detail).toContain('home sooner');
+  });
+
+  it('a page left open does not go on calling an old measurement live', async () => {
+    const inputs = await loadDayInputs(under(world({ segments: JAMMED }), dry), mountain('vail'), DENVER, makeContext(SUNDAY, SUNDAY, at(14, 30)));
+    vi.setSystemTime(NOW_MS + 30 * 60_000);
+    expect(headHome(inputs, at(15))).toMatchObject({ now: { basis: 'typical' }, evidence: 'typical' });
+  });
+
+  it('Sunday with nobody timing the road: never asks for a long wait to save a few minutes', async () => {
+    const call = await answer(under(world({ events: 'down', segments: 'down' }), dry), 'vail', SUNDAY, at(12));
+    expect(call.headline).toMatch(/^Leave now or wait until/);
+    expect(call).toMatchObject({ evidence: 'typical', now: { basis: 'typical' } });
+    expect(call.detail).toContain('usually');
+  });
+
+  it('quiet Tuesday: any time will do, and nothing is dressed up as a window', async () => {
+    const call = await answer(under(world(), dry), 'vail', TUESDAY, at(13));
+    expect(call).toMatchObject({ headline: "Leave when you're done.", best: null, avoid: null, concerns: [] });
+  });
+
+  it('holiday Monday: the rush home runs later than on an ordinary Sunday', async () => {
+    const until = async (date: DateKey) => (await answer(under(world(), dry), 'copper', date, at(11))).avoid!.until!;
+    expect(await until(PRESIDENTS_MONDAY)).toBeGreaterThan(await until(SUNDAY));
+  });
+
+  it('a storm at 2 PM: leave before it reaches the drive, with the snow as the reason and the forecast as the source', async () => {
+    const call = await answer(under(world(), stormFrom(at(14), at(18))), 'vail', TUESDAY, at(12));
+    expect(call.headline).toMatch(/^Leave by 12:\d\d or wait until/);
+    expect(call).toMatchObject({ evidence: 'forecast', concerns: [{ about: 'weather', state: 'high' }] });
+    expect(call.detail).toMatch(/snow an hour .+ around 2:00 PM/);
+  });
+
+  it('a second storm behind the rush: waiting is offered only for as long as it holds', async () => {
+    const evening = (from: MinuteOfDay) => stormFrom(at(14), at(15))(from) + stormFrom(at(20), at(24))(from);
+    const call = await answer(under(world(), evening), 'vail', TUESDAY, at(12));
+    const wait = [call.best, call.other].find((option) => option && option.time.departure > at(14))!;
+    expect(wait.when).toMatch(/^\d+:\d\d to .+ PM$|^At /);
+  });
+
+  it('the storm is already here: wait, and leaving now is not called an option', async () => {
+    const call = await answer(under(world(), stormFrom(at(14), at(18))), 'vail', TUESDAY, at(15));
+    expect(call.headline).toMatch(/^Wait until \d+:\d\d\.$/);
+    expect(call.avoid!.from).toBeNull();
+  });
+
+  it('it never lets up: says so rather than picking a least bad time', async () => {
+    const call = await answer(under(world(), () => 1.4), 'vail', TUESDAY, at(15));
+    expect(call).toMatchObject({ headline: 'No easy time left tonight.', best: null, other: null });
+  });
+
+  it('the tunnel is closed: that is the whole answer at Vail, and Loveland still gets a time', async () => {
+    const registry = () => under(world({ events: [eastboundClosed] }), dry);
+    expect(await ask(registry(), 'vail', SUNDAY, at(14))).toEqual({
+      status: 'closed', road: 'I-70', because: expect.objectContaining({ about: 'closure', kind: 'live', source: 'CDOT' }),
+    });
+    expect((await answer(registry(), 'loveland', SUNDAY, at(12))).concerns).toEqual([]);
+  });
+
+  it('closed the other way only: the way home is still answered', async () => {
+    expect((await ask(under(world({ events: [tunnelClosed] }), dry), 'vail', SUNDAY, at(14))).status).toBe('answer');
+  });
+
+  it('a warning that says not to travel comes before any time', async () => {
+    const registry = under(world(), dry);
+    const warning = { id: 'w', event: 'Blizzard Warning', headline: '', severity: 'Severe', effective: '2027-01-31T06:00:00-07:00', expires: '2027-01-31T22:00:00-07:00', travel: { advice: 'against', words: 'Travel should be restricted to emergencies only' } };
+    const warned = { ...registry, alerts: { id: 'w', getAlerts: async () => ok([warning], CHECKED), getAlertsAt: async () => ok([], CHECKED) } } as unknown as ProviderRegistry;
+    expect(await ask(warned, 'vail', SUNDAY, at(14))).toMatchObject({ status: 'warned', because: { source: 'NWS' } });
+  });
+
+  it('every travel feed down: no time is made up', async () => {
+    const down = async () => {
+      throw new Error('down');
+    };
+    const registry = { ...world({ events: 'down', segments: 'down' }), traffic: { id: 'dead', getTravelCurve: down } };
+    expect(await ask(registry, 'copper', SUNDAY, at(14))).toMatchObject({ status: 'unknown' });
+  });
+
+  it('works at breakfast and after the last departure, and never calls a road safe or clear', async () => {
+    const said = [];
+    for (const now of [at(8), at(11), at(14), at(16, 45), at(18), at(21, 30)]) said.push(await answer(under(world(), dry), 'vail', SUNDAY, now));
+    expect(said.at(-1)).toMatchObject({ later: [], avoid: null });
+    expect(said.map((call) => `${call.headline} ${call.detail}`).join(' ')).not.toMatch(/\b(safe|clear|open)\b|—/i);
   });
 });

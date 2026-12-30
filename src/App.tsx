@@ -26,6 +26,7 @@ import { HomeScreen } from '@/ui/screens/HomeScreen';
 import type { DayRange } from '@/ui/screens/dayRanges';
 import { HOME_VIEW, type HomeView, homeViewFor } from '@/ui/screens/homeView';
 import { LaterScreen } from '@/ui/screens/LaterScreen';
+import { LeaveScreen } from '@/ui/screens/LeaveScreen';
 import { MountainScreen } from '@/ui/screens/MountainScreen';
 import { StartScreen } from '@/ui/screens/StartScreen';
 
@@ -229,6 +230,18 @@ export default function App({ registry: injected }: AppProps = {}) {
             onSeeTomorrow={() => setChosenDate(addDays(clock.today, 1))}
           />
         );
+      case 'leave':
+        return (
+          <LeaveScreen
+            mountainId={route.mountainId}
+            registry={registry}
+            clock={clock}
+            origin={origin}
+            onOriginChange={setOrigin}
+            onPickMountain={(mountainId) => navigate('leave', mountainId)}
+            onBack={() => navigate('home')}
+          />
+        );
       case 'later':
         if (!origin) {
           return (
@@ -279,6 +292,7 @@ export default function App({ registry: injected }: AppProps = {}) {
               onOtherDay={() => navigate('days')}
               todayIsOver={todayIsOver && picked === null}
               onOpenMountain={openMountain}
+              onAtMountain={() => navigate('leave')}
             />
             {route.screen === 'setup' && (
               <RideSheet

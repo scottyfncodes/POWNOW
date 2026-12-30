@@ -992,6 +992,11 @@ export const isSupportedDestination = (point) => isPoint(point) && SUPPORTED_DES
  * One check per rider per LIVE_CHECK_COOLDOWN_MS, held in the shared store
  * under a hash of the rider's IP and the Pacific day (never the IP itself),
  * so one person cannot spend the day's pool by tapping.
+ *
+ * A check may also run the other way, from a mountain home, at up to
+ * LIVE_CHECK_MAX departures: now, and later ones Google can only predict.
+ * Same calls, same price (TRAFFIC_AWARE is the Pro tier with or without a
+ * departureTime), same pool and cooldown.
  */
 export const LIVE_CHECK_MAX = 3;
 export const LIVE_CHECK_COOLDOWN_MS = 3 * MINUTE;
@@ -1019,8 +1024,10 @@ export function liveCheckDeparture(route, nowMs = Date.now()) {
  */
 export async function buildLiveCheck(routes, { nowMs = Date.now() } = {}) {
   const items = routes.map((route) => ({
-    origin: roundOrigin(route.origin),
-    destination: route.destination,
+    // Whichever end is the mountain is exact; the rider's own end is rounded.
+    ...(isSupportedDestination(route.destination)
+      ? { origin: roundOrigin(route.origin), destination: route.destination }
+      : { origin: route.origin, destination: roundOrigin(route.destination) }),
     departureIso: liveCheckDeparture(route, nowMs),
   }));
   const answer = await buyGroups('today', [items]);
@@ -1045,6 +1052,10 @@ export async function buildLiveCheck(routes, { nowMs = Date.now() } = {}) {
 }
 
 export const isPlausibleOrigin = (point) => isPoint(point) && point.lat >= 30 && point.lat <= 46 && point.lon >= -125 && point.lon <= -100;
+/** One of the app's drives: up to a mountain it covers, or home from one. */
+export const isCheckableDrive = (route) =>
+  (isPlausibleOrigin(route?.origin) && isSupportedDestination(route?.destination)) ||
+  (isSupportedDestination(route?.origin) && isPlausibleOrigin(route?.destination));
 /** A starting point to about a kilometre: a drive changes by a minute at most, and less location leaves the device's precision. */
 export const roundOrigin = (point) => ({ lat: Math.round(point.lat * 100) / 100, lon: Math.round(point.lon * 100) / 100 });
 
@@ -2075,10 +2086,10 @@ async function handle(req, res) {
       !Array.isArray(routes) ||
       routes.length === 0 ||
       routes.length > LIVE_CHECK_MAX ||
-      !routes.every((route) => isPlausibleOrigin(route?.origin) && isSupportedDestination(route?.destination))
+      !routes.every(isCheckableDrive)
     ) {
       sendJson(req, res, 400, {
-        error: `routes must be 1 to ${LIVE_CHECK_MAX} of { origin, destination }: origin in the mountain West, destination one of the mountains POW NOW covers.`,
+        error: `routes must be 1 to ${LIVE_CHECK_MAX} of { origin, destination }: one end in the mountain West, the other one of the mountains POW NOW covers.`,
       });
       return;
     }
