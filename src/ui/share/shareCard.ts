@@ -41,9 +41,9 @@ export function shareText(data: ShareCardData): string {
     : `${name}: ${inches(top.snowfallIn)} ${day}.`;
 }
 
-/** The link the card carries: straight to this mountain's profile. */
+/** The link the card carries: straight to this mountain's page. */
 export const shareUrl = (mountainId: string): string =>
-  `${window.location.origin}${window.location.pathname}#/profile/${mountainId}`;
+  `${window.location.origin}${window.location.pathname}#/mountain/${mountainId}`;
 
 /* ------------------------------------------------------------------ drawing */
 

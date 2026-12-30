@@ -4,7 +4,7 @@ import { REGION_DATASETS } from '@/data/regions';
 
 /**
  * Researched from each resort's own public pages/press materials via web
- * search (see per-entry `notes`). This sandbox's outbound web access is
+ * search (per mountain, see docs/mountain-research-notes.md). This sandbox's outbound web access is
  * restricted the same way the CDOT/Liftie/Open-Meteo integrations are (see
  * providers/live/*), so none of these URLs could be fetch-verified to
  * actually resolve — they are real, indexed URLs from search results, never
@@ -86,8 +86,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
       ],
       distilleries: [{ name: '10th Mountain Whiskey & Spirit Co.', note: "Vail Village tasting room, upstairs from Loaded Joe's." }],
     },
-    notes:
-      'Opening date is Vail Resorts’ own published 2026-27 "target" (8/18/2026 press release), not yet confirmed. FLAG FOR NEXT SEASON: The Red Lion\'s owner has confirmed he won\'t renew the lease. It\'s expected to operate through 2026-27 as-is, then close for redevelopment starting spring 2027, so it\'s accurate for this season but should be reconsidered before the following one. Not fetch-verified (see module note).',
   },
   'beaver-creek': {
     officialWebsite: 'https://www.beavercreek.com',
@@ -127,8 +125,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
         { name: 'Eagle River Brewing Company', note: 'Gypsum brewpub with a wood-fired pizza station, about 25 minutes down the valley.' },
       ],
     },
-    notes:
-      'Opening date per Vail Resorts’ 8/18/2026 press release. Webcam URL could not be confirmed from a distinct source and is left null rather than guessed from Vail’s page template. Trail map links the official page only; the one direct PDF found is six seasons stale. CORRECTED: the parking note previously implied the village garages (Ford Hall, Villa Montane) had a separate free-hours policy from Ford Hall/Villa Montane themselves; they are the same structures. Replaced with the resort\'s actual tiered rate policy. Not fetch-verified.',
   },
   breckenridge: {
     officialWebsite: 'https://www.breckenridge.com',
@@ -169,8 +165,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
       ],
       distilleries: [{ name: 'Breckenridge Distillery', note: 'Award-winning bourbon with a full tour and tasting program; reservations recommended.' }],
     },
-    notes:
-      'Opening date per Vail Resorts’ 8/18/2026 press release. Not fetch-verified.',
   },
   keystone: {
     officialWebsite: 'https://www.keystoneresort.com',
@@ -210,8 +204,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
         { name: 'Angry James Brewery', note: "Silverthorne taproom, about 20 minutes away: 'Angry Hour' specials, live trivia." },
       ],
     },
-    notes:
-      'UPDATED 2026-10-31: opened Friday, Oct 30, 2026 (Vail Resorts release and Summit Daily opening-day coverage; River Run Gondola and Montezuma Express, Schoolmarm and Silver Spoon). Keystone’s own lift page showed 2 lifts and 1 run open on Oct 31. Not fetch-verified.',
   },
   'crested-butte': {
     officialWebsite: 'https://www.skicb.com',
@@ -250,8 +242,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
         { name: 'Irwin Brewing Co. Public House', note: 'Elk Ave taproom and live-music venue, sister spot to the mountain-based Irwin Brewing.' },
       ],
     },
-    notes:
-      'Opening date per Vail Resorts’ 8/18/2026 press release (one secondary source suggested Nov 23 instead; the press release date is treated as authoritative). Not fetch-verified.',
   },
   'winter-park': {
     officialWebsite: 'https://www.winterparkresort.com',
@@ -291,8 +281,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
       ],
       distilleries: [{ name: 'Fraser Valley Distilling Co.', note: 'Family-owned distillery and restaurant in downtown Fraser.' }],
     },
-    notes:
-      'Resort’s own materials describe 2026-27 opening as "as soon as possible" with no fixed date, recorded as TBD rather than turning that into an invented date. CORRECTED: Crooked Creek Saloon in Fraser changed hands and was rebranded to Fisher\'s Bar (same address/phone, new owners); updated to the current name. Not fetch-verified.',
   },
   purgatory: {
     // CORRECTED: the official Purgatory Ski Resort (Durango, CO) source is
@@ -343,8 +331,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
       ],
       distilleries: [{ name: 'Durango Craft Spirits', note: "Durango's first grain-to-glass distillery since Prohibition: vodka, moonshine, bourbon." }],
     },
-    notes:
-      "CONFIRMED (human, previously flagged for review here): purgatory.ski is the resort's real, current domain, not a guess, verified by the site owner. officialWebsite, snowReportUrl, webcamUrl, ticketUrl, passInfoUrl (Power Pass, the resort's own program: thepowerpass.ski), phone, and the parking infoUrl are all updated to it, each landing on a real page confirmed via search. Address corrected to drop a stray '#' (matches the resort's own listing: '1 Skier Place'). Trail map: a 2025-26 season PDF (dated December 2025 on purgatory.ski) is linked directly; check for the current season’s map once posted. No 2026-27 opening date recorded: a Nov 27, 2026 figure appears on ski-news aggregators but reads like the same kind of algorithmic season-over-season projection flagged elsewhere in this file, not a resort announcement. Parking note updated: the Main Village Lot is now carpool-only (4+) during peak operations per the resort's own transportation page: a real, current policy detail this entry was missing. CORRECTED (firsthand report, cross-checked against Durango Herald/The Journal): removed Ore House (caught fire and has been closed for an extended rebuild since) and Switchback (permanently closed March 2026, replaced on-site by The Wilds Tavern under the same owners). Added the on-mountain/village options that were missing entirely: The Powderhouse (Lift 1/2), Dante's (Lift 8, or the Lift 5 midway unload), Paradise Pizza and Village Market & Deli (both Village Center), so the mountain itself isn't made to look like it only has Purgy's.",
   },
   copper: {
     officialWebsite: 'https://www.coppercolorado.com',
@@ -385,8 +371,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
       ],
       distilleries: [{ name: 'Pullman Distillery', note: 'Frisco Main Street, housed in a restored 1800s railcar.' }],
     },
-    notes:
-      'UPDATED: opening date was on file as TBD at initial research; Copper announced Nov 6, 2026 as its 2026-27 opening day on Sept 8, 2026; recorded as projected, same convention as every other resort\'s own announced target in this file. No officially confirmed street address surfaced (left null rather than guessed at the commonly-cited Copper Mountain, CO 80443). Not fetch-verified.',
   },
   'wolf-creek': {
     officialWebsite: 'https://wolfcreekski.com',
@@ -425,8 +409,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
       ],
       distilleries: [{ name: 'Woodshed Distilling', note: 'Small-batch spirits, right in Pagosa Springs.' }],
     },
-    notes:
-      'Independent and famously snow-dependent: some seasons open in October on natural snowfall alone, but nothing published for 2026-27 yet. Address is the mailing address; the ski area itself has no separate street address. No confirmed pass-program URL (own independent pass, same page as tickets). Not fetch-verified.',
   },
   'arapahoe-basin': {
     officialWebsite: 'https://www.arapahoebasin.com',
@@ -466,8 +448,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
       ],
       distilleries: [{ name: 'Pullman Distillery', note: 'Frisco Main Street, housed in a restored 1800s railcar, about 20 minutes away.' }],
     },
-    notes:
-      'UPDATED 2026-10-31: opened Wednesday, Oct 28, 2026, its 80th season, first in Colorado (Denver7, SKI, Summit Daily; Black Mountain Express and High Noon). Trail map links the official page only. UPDATED: parking reservation window shifted to Jan 2–May 2, 2027 (was Jan 17–May 3). A-Basin adjusted its reservation program for the season that also brought unlimited access to the full Ikon Pass; also clarified the Admin Lot\'s $40 fee applies every day, not just weekend reservation days. Sunshine Café corrected to Silverthorne (every current listing places it there, not Dillon). Not fetch-verified.',
   },
   loveland: {
     officialWebsite: 'https://www.skiloveland.com',
@@ -507,8 +487,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
         { name: 'Angry James Brewery', note: 'Silverthorne taproom, over the tunnel.' },
       ],
     },
-    notes:
-      'Resort materials describe targeting "mid-October to early November 2026" with snowmaking starting late September. That is vague, so recorded as TBD rather than an invented specific date. Independent (Powder Alliance reciprocity, not Epic/Ikon). Not fetch-verified.',
   },
   eldora: {
     officialWebsite: 'https://www.eldora.com',
@@ -546,8 +524,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
         { name: 'Busey Brews Smokehouse & Brewery', note: 'Nederland brewery and smokehouse, 22 taps of house-brewed beer.' },
       ],
     },
-    notes:
-      'No official 2026-27 opening date found (a Nov 27, 2026 figure appears only on a third-party aggregator’s algorithmic projection, not an Eldora announcement, so not recorded). CORRECTED: this entry previously listed "Mountain Sun Pub & Brewery" as a Nederland brewery; Mountain Sun has no Nederland location, only Boulder (1535 Pearl St) and its Southern Sun sibling, so that was a factual error. Replaced with Very Nice Brewing Company, the real Nederland taproom. UPDATED: removed Backcountry Pizza: it permanently closed in Aug 2025 (labor/housing cost pressures, per the owner). Added Busey Brews Smokehouse & Brewery, a second real Nederland brewery. Very Nice Brewing\'s original taproom was itself destroyed in an Oct 2025 fire that hit the same shopping center Backcountry Pizza was in; it has since reopened at a new address (26 S Hwy 119, Suite 7), still on Hwy 119 as originally described. Not fetch-verified.',
   },
   steamboat: {
     officialWebsite: 'https://www.steamboat.com',
@@ -582,8 +558,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
       picks: [{ name: 'Storm Peak Brewing', note: "Steamboat's largest brewery: its Bus Stop taproom sits right near the ski resort." }],
       distilleries: [{ name: 'Mythology Distillery', note: 'Elk River Rd: whiskey, gin, and vodka with a tasting room and restaurant.' }],
     },
-    notes:
-      'Nov 20, 2026 target is reported consistently by ski-trade outlets but could not be traced to a direct Alterra/Steamboat press release. It is a reputable secondary source, not a confirmed primary one, so treat with a little extra caution despite "projected" status. UPDATED: Steamboat introduced paid weekend/peak-period parking at both Meadows and Upper Knoll for 2026-27 (previously Meadows read as free apart from the Mon-Thu note, and Knoll was a flat $20-22). Parking note rewritten to the new tiered pricing. The Butcherknife Brewing / Mahogany Ridge ambiguity from earlier research is resolved: Butcherknife closed for good in 2020 (Mythology Distillery now occupies its former building) and Mahogany Ridge is separately confirmed closed; both correctly excluded from brews picks. Not fetch-verified.',
   },
   monarch: {
     officialWebsite: 'https://skimonarch.com',
@@ -623,8 +597,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
       ],
       distilleries: [{ name: "Wood's High Mountain Distillery", note: 'Downtown Salida: handcrafted spirits from local ingredients since 2012.' }],
     },
-    notes:
-      'A figure of Dec 4, 2026 for 2026-27 opening appears only on third-party aggregators (in the same "projected openings" style flagged elsewhere in this file as unreliable), not a Monarch press release or its own site, so recorded as TBD rather than repeated as if confirmed. The only trail-map URL found is a stale, year-stamped 2021-22 PDF, so the trail map links the official site rather than an out-of-date map. Independent (not on Epic or Ikon), but Monarch passholders get reciprocal days at Powder Alliance-style partner resorts (skimonarch.com/season-pass-partner-resorts-26-27/), so "no major pass affiliation" would undersell it. UPDATED: removed Quincys Steak & Spirits (its Salida location is closed, per current listings; other Quincy\'s locations elsewhere are unrelated and still open). The Hunger Trailer corrected from Maysville to Poncha Springs, where it actually operates (now under "The Hunger Trailer at Poncha Lodge"), still on Hwy 50 en route to the mountain. Grub is down to 2 picks after that removal: genuinely fewer for now rather than padding with an unverified name; Salida likely has more worth adding on a future pass. Added a real webcam URL (skimonarch.com/conditions/cams/, listed under the resort\'s own Conditions section), found via search indexing rather than a direct render, since skimonarch.com blocks this environment\'s fetch tool, so still worth a quick manual click-through to confirm. Not fetch-verified.',
   },
   telluride: {
     officialWebsite: 'https://tellurideskiresort.com',
@@ -665,8 +637,6 @@ const CORE_MOUNTAIN_PROFILES: Record<string, MountainProfile> = {
         { name: 'Telluride Distilling Company', note: 'Vodka, gin, whiskey, and its famous Chairlift Warmer schnapps, distilled at 8,750 feet.' },
       ],
     },
-    notes:
-      'CORRECTED: this entry previously said Telluride "joined the Epic Pass for 2026-27", which was wrong. Telluride and Vail Resorts jointly announced Telluride joining Epic Pass on Jan 29, 2018, effective the 2018-19 season (the same year it left Mountain Collective), with the partnership extended via a separate press release in Oct 2022. The Epic Pass affiliation itself is still correct today, just not a 2026-27 change. There was no evidence for that date; it was a fabricated detail that slipped into an earlier pass. Opening (Nov 26, 2026) and closing (Apr 4, 2027) dates can now be sourced directly to Telluride Ski & Golf\'s own FAQ page ("Telluride\'s targeted opening day is November 26, 2026... with a closing day of April 4, 2027"), not just secondary ski-trade coverage, though still explicitly "targeted" by the resort itself, so "projected" status stays accurate. Trail map: only a prior-season (2024-25) PDF could be confirmed, so it links the official site rather than an out-of-date map. Removed Cosmopolitan (Hotel Columbia) from Grub: it closed after 29 years around April 2025, and Hotel Columbia itself is closed for renovation until late 2027, so there\'s no restaurant there to list for this season. Smugglers Brewery and Pub renamed to its current name, Smuggler Union Restaurant & Brewery (same address, same on-site brewery). Not fetch-verified (see module note).',
   },
 };
 

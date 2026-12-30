@@ -122,12 +122,6 @@ export function MountainProfilePanel({ mountain, profile }: MountainProfilePanel
         <ProfileLink label="Lift tickets" href={profile.ticketUrl} />
         <ProfileLink label="Pass info" href={profile.passInfoUrl} />
       </ul>
-
-      {profile.notes && (
-        <p className="profile-note">
-          <span className="eyebrow">Research notes</span> {profile.notes}
-        </p>
-      )}
     </section>
   );
 }

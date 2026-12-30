@@ -1,4 +1,4 @@
-import type { SkiDayPlan } from '@/domain/plan';
+import { cannotMakeIt, type SkiDayPlan } from '@/domain/plan';
 import { formatClock, formatDuration, formatWindowLabel } from '@/domain/time';
 
 /**
@@ -10,7 +10,8 @@ import { formatClock, formatDuration, formatWindowLabel } from '@/domain/time';
 
 export function planShareText(plan: SkiDayPlan, appUrl?: string): string {
   const lines: string[] = [];
-  lines.push(`${plan.mountain.shortName}: ${plan.verdict} (${plan.score.score.toFixed(1)}/10)`);
+  const scored = !plan.noCall && !cannotMakeIt(plan);
+  lines.push(`${plan.mountain.shortName}: ${plan.verdict}${scored ? ` (${plan.score.score.toFixed(1)}/10)` : ''}`);
   if (plan.departure && plan.return) {
     lines.push(
       `Leave ${plan.origin.shortName} ${formatClock(plan.departure.departure)} · first turn ${formatClock(plan.departure.firstTurn)}`,
@@ -20,7 +21,7 @@ export function planShareText(plan: SkiDayPlan, appUrl?: string): string {
     }
     lines.push(`Head home ${formatClock(plan.return.departure)} · home ${formatClock(plan.return.homeArrival)}`);
   } else {
-    lines.push(plan.headline);
+    lines.push((cannotMakeIt(plan) && plan.timingNote) || plan.headline);
   }
   if (plan.reasons[0]) lines.push(plan.reasons[0]);
   if (plan.provenance.source === 'demo') lines.push('(demo data)');

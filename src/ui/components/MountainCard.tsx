@@ -10,6 +10,7 @@ import { planMoment } from '@/scene/conditions';
 import { MountainScene } from './MountainScene';
 import { RiskNotice } from './RiskNotice';
 import { ScoreDial } from './ScoreDial';
+import { planTier } from '@/ui/scoreTier';
 import { shortTimingLabel } from './timingLabel';
 import { EstimateTag, isEstimatedDrive } from '@/ui/components/DriveSource';
 
@@ -37,7 +38,7 @@ export interface MountainCardProps {
 export function MountainCard({ plan, rank, why, projected = false, now = null, onOpen }: MountainCardProps) {
   const offSeason = plan.offSeasonMessage;
   // A closed or uncallable mountain is never labelled BEST, even when it tops the list.
-  const best = rank === 1 && !offSeason && !plan.noCall;
+  const best = rank === 1 && planTier(plan) !== null;
   const showsFullName = plan.mountain.name.toUpperCase() !== plan.mountain.shortName.toUpperCase();
   const windowRef = useRef<HTMLSpanElement | null>(null);
   const moment = useMemo(() => planMoment(plan, now), [plan, now]);
@@ -60,7 +61,7 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
               {plan.mountain.region}
             </span>
           </span>
-          {!offSeason && !plan.noCall && (
+          {planTier(plan) && (
             <span className="mcard-score">
               <ScoreDial score={plan.score.score} size="sm" label={`${plan.mountain.name} day score`} />
             </span>
@@ -69,7 +70,23 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
 
         <span ref={windowRef} className="mcard-window" />
 
-        <span className="mcard-verdict">{offSeason ? offSeason.line : plan.verdict}</span>
+        {/* The call and the alarm clock, side by side: the two things you open this for. */}
+        <span className="mcard-call">
+          <span className="mcard-verdict">{offSeason ? offSeason.line : plan.verdict}</span>
+          {!offSeason && (
+            <span className="mcard-leave">
+              <span className="mcard-leave-time numeral">
+                {plan.departure ? `Leave ${formatClock(plan.departure.departure)}` : shortTimingLabel(plan)}
+              </span>
+              {plan.departure && (
+                <span className="mcard-leave-drive numeral">
+                  {formatDuration(plan.departure.driveMinutes)} drive
+                  {isEstimatedDrive(plan) && <EstimateTag />}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
         {best && <RiskNotice risks={plan.score.risks} className="mcard-risks" />}
         {why && <span className="mcard-why">{why}</span>}
 
@@ -83,15 +100,6 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
                   : plan.freshSnowIn > 0
                     ? `${plan.freshSnowIn.toFixed(plan.freshSnowIn < 10 ? 1 : 0)}" overnight`
                     : SNOW_STATE_LABEL[plan.snowState]}
-              </dd>
-            </div>
-            <div>
-              <dt>Leave</dt>
-              <dd className="numeral">
-                {plan.departure
-                  ? `${formatClock(plan.departure.departure)} · ${formatDuration(plan.departure.driveMinutes)}`
-                  : shortTimingLabel(plan)}
-                {isEstimatedDrive(plan) && <EstimateTag />}
               </dd>
             </div>
             <div>

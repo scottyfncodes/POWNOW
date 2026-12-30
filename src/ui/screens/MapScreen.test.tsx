@@ -158,16 +158,15 @@ describe('MapScreen', () => {
     await waitFor(() => expect(screen.getAllByText(/best now/i).length).toBeGreaterThan(0), { timeout: 12_000 });
   }, 15_000);
 
-  it("offers the mountain's own profile from the peek card, beside its day plan", async () => {
-    const onOpenProfile = vi.fn();
+  it("opens the mountain's page from the peek card", async () => {
+    const onOpenMountain = vi.fn();
     render(
       <MapScreen
         registry={createDemoRegistry()}
         clock={clock}
         origin={findOrigin('denver')}
         onOriginChange={noop}
-        onOpenMountain={noop}
-        onOpenProfile={onOpenProfile}
+        onOpenMountain={onOpenMountain}
       />,
     );
     const eldora = MOUNTAINS.find((m) => m.id === 'eldora')!;
@@ -176,8 +175,8 @@ describe('MapScreen', () => {
     expect(within(sheet).getByRole('button', { name: /expand mountain details/i })).toHaveAttribute('aria-expanded', 'false');
     await user().click(within(sheet).getByRole('button', { name: /^More/ }));
     expect(within(sheet).getByRole('button', { name: /collapse mountain details/i })).toHaveAttribute('aria-expanded', 'true');
-    await user().click(within(sheet).getByRole('button', { name: 'Profile' }));
-    expect(onOpenProfile).toHaveBeenCalledWith('eldora');
+    await user().click(within(sheet).getByRole('button', { name: /full day plan/i }));
+    expect(onOpenMountain).toHaveBeenCalledWith('eldora');
     await waitFor(() => expect(screen.getAllByText(/best now/i).length).toBeGreaterThan(0), { timeout: 12_000 });
   }, 15_000);
 });

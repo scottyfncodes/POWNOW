@@ -8,7 +8,7 @@ import { formatSnow, type SnowKind, type SnowMode, type SnowRow, snowLevel } fro
 import { SNOW_STATE_LABEL } from '@/engine/snowState';
 import { SnowOutlook } from '@/ui/components/SnowOutlook';
 import { shortTimingLabel } from '@/ui/components/timingLabel';
-import { tierFor } from '@/ui/scoreTier';
+import { planTier } from '@/ui/scoreTier';
 
 /*
  * The page's one row, whatever the list is sorted by: its place, the
@@ -51,7 +51,7 @@ export function RankedRow({ plan, rank, onOpen }: { plan: SkiDayPlan; rank: numb
       </Row>
     );
   }
-  const score = plan.score.score;
+  const tier = planTier(plan);
   const snow =
     plan.freshSnowIn == null ? 'Snow feed down' : plan.freshSnowIn > 0 ? `${formatSnow('fallen', plan.freshSnowIn)} overnight` : SNOW_STATE_LABEL[plan.snowState];
   const cost = plan.passCoverage
@@ -65,12 +65,17 @@ export function RankedRow({ plan, rank, onOpen }: { plan: SkiDayPlan; rank: numb
       mark={`${rank}`}
       name={plan.mountain.name}
       amount={
-        <>
-          {score.toFixed(1)}
-          <span className="visually-hidden"> out of 10</span>
-        </>
+        tier ? (
+          <>
+            {plan.score.score.toFixed(1)}
+            <span className="visually-hidden"> out of 10</span>
+          </>
+        ) : (
+          '–'
+        )
       }
-      amountClass={`is-${tierFor(score)}`}
+      amountClass={tier ? `is-${tier}` : 'is-level-0'}
+      missing={!tier}
       onOpen={onOpen}
     >
       <span className="snowrow-sub numeral">
@@ -88,7 +93,7 @@ export function RankedRow({ plan, rank, onOpen }: { plan: SkiDayPlan; rank: numb
   );
 }
 
-/** A mountain the ranking left out, and which rule left it out. It still opens its profile. */
+/** A mountain the ranking left out, and which rule left it out. It still opens its page. */
 export function UnrankedRow({ mountain, reason, onOpen }: { mountain: Mountain; reason: string; onOpen: () => void }) {
   return (
     <Row mark="–" name={mountain.name} amount="" amountClass="is-level-0" missing onOpen={onOpen}>

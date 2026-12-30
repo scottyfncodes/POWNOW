@@ -462,8 +462,6 @@ export const COLORADO: RegionDataset = {
       brews: {
         picks: [{ name: 'Aspen Brewing Company', note: "Aspen's only craft brewery, downtown near the slopes, brewing since 2008." }],
       },
-      notes:
-        'Opening Nov 26, 2026 and closing Apr 18, 2027 are Aspen Snowmass\'s own Sept 9, 2026 schedule, "as conditions allow." Acres = the long-quoted 675 plus Hero\'s 153 (opened 2023-24). Trail count 76 is the pre-Hero\'s figure (Hero\'s added roughly 19 chutes, 3 glade areas and 4 cut trails, but no official combined count was found). Lift count includes the Hero\'s high-speed quad. Window price ($279 adult peak, 2025-26) is one four-mountain ticket; 2026-27 rates not yet found. Phone/address left null; search budget ran out before they could be confirmed. Not fetch-verified.',
     },
     'aspen-highlands': {
       officialWebsite: 'https://www.aspensnowmass.com',
@@ -493,8 +491,6 @@ export const COLORADO: RegionDataset = {
       brews: {
         picks: [{ name: 'Aspen Brewing Company', note: 'Downtown Aspen, about 10 minutes from the Highlands base.' }],
       },
-      notes:
-        'Opening Dec 12, 2026 / closing Apr 11, 2027 per Aspen Snowmass\'s Sept 9, 2026 schedule. Elevations are the resort\'s lift-served figures; Highland Bowl\'s hike tops out at 12,392 ft. Trail counts vary 117-144 across sources (118 used); 1,040 acres and 5 lifts are consistent. Trail map links the Four Mountains page; no Highlands-specific trail-map URL turned up in search. Not fetch-verified.',
     },
     buttermilk: {
       officialWebsite: 'https://www.aspensnowmass.com',
@@ -522,8 +518,6 @@ export const COLORADO: RegionDataset = {
       brews: {
         picks: [{ name: 'Aspen Brewing Company', note: 'Downtown Aspen, about 10 minutes up CO-82.' }],
       },
-      notes:
-        'Opening Dec 12, 2026 / closing Apr 4, 2027 per Aspen Snowmass\'s Sept 9, 2026 schedule. 2,030 ft, 44 trails, 470 acres and 8 lifts are from the official 2025-26 Aspen Snowmass stats sheet (other sources count only 4-5 main chairs). Parking at the main Buttermilk lot stopped being free in 2025; winter 2026-27 rates not confirmed. Not fetch-verified.',
     },
     snowmass: {
       officialWebsite: 'https://www.aspensnowmass.com',
@@ -553,8 +547,6 @@ export const COLORADO: RegionDataset = {
       brews: {
         picks: [{ name: 'Aspen Brewing Company', note: 'Downtown Aspen, about 20-25 minutes from Snowmass Village.' }],
       },
-      notes:
-        'Opening Nov 26, 2026 / closing Apr 11, 2027 per Aspen Snowmass\'s Sept 9, 2026 schedule. Ikon Base Pass for 2026-27 is 5 days at Snowmass only (blackouts); full Ikon covers all four. Acres vary 3,332-3,362 across sources (official site says "3,300+", 96 trails). Lift count (20) and high-speed count are best-available third-party figures; the Elk Camp quad was replaced by a six-pack (and the old quad moved to Powderhorn). Ullrhof reopening is a 2025 plan, not re-confirmed. Not fetch-verified.',
     },
     silverton: {
       officialWebsite: 'https://silvertonmountain.com',
@@ -580,8 +572,6 @@ export const COLORADO: RegionDataset = {
           { name: 'Grand Imperial Hotel restaurant & saloon', note: 'Historic Greene Street hotel; full bar with microbrews on tap.' },
         ],
       },
-      notes:
-        'LIMITED OPERATING DAYS: Silverton\'s own pricing page gives the 2026-27 guided season as Dec 31, 2026 – Apr 11, 2027, Thursday–Sunday only ($249/day; $199 early/late Dec 31–Jan 10 and Apr 1–11), and an unguided window of roughly Mar 17 – Apr 11, 2027 (Wed–Sun early, Thu–Sun from Apr 1). It is closed Monday–Wednesday most of the season, which the demo world does not model, so any recommendation for a Mon–Wed is not a real option. Single heli runs $99. Lift-served acres 1,819 (26,819 including hike/heli terrain); trail count 69 is a commonly listed third-party figure; the terrain is ungroomed, unmarked expert lines, so treat it loosely. Vertical/summit include the hike to 13,487 ft (chair tops at 12,300 ft). Brews omitted: Golden Block Brewery\'s winter status was uncertain in research. Not fetch-verified.',
     },
     'ski-cooper': {
       officialWebsite: 'https://www.skicooper.com',
@@ -614,8 +604,6 @@ export const COLORADO: RegionDataset = {
           { name: 'Periodic Brewing', note: 'Downtown Leadville brewery.' },
         ],
       },
-      notes:
-        'Stats (1,200 ft, 64 trails, 480 acres, 5 lifts: one triple, one double, three surface) from skicooper.com\'s Mountain Stats page via search. Chicago Ridge snowcat terrain (2,400-2,600 acres) is separate and not counted. PASS: not on Indy Pass. Indy forced partners to choose between it and Cooper\'s reciprocal pass in July 2023; Cooper is on Powder Alliance and Freedom Pass reciprocity, neither modelled here, so `independent`. A Dec 9, 2026 opening appears only on an aggregator list ("tentative"), so TBD. Pricing from 2025-26 third-party data ($40-49 weekday, $69-99 weekend). Ticket URL, phone, address not confirmed (search budget exhausted). Not fetch-verified.',
     },
     sunlight: {
       officialWebsite: 'https://sunlightmtn.com',
@@ -648,8 +636,6 @@ export const COLORADO: RegionDataset = {
           { name: 'Casey Brewing Taproom', note: 'Grand Avenue taproom for one of Colorado\'s best-known sour-beer brewers.' },
         ],
       },
-      notes:
-        'Elevations, 730+ acres, 75 runs and 3 fixed-grip chairs (two doubles, one triple) from Sunlight\'s own trail-map page. 2025-26 opened Dec 12, 2025; no 2026-27 date published yet. Window price is Coloradotopia\'s 2025-26 same-day peak-holiday figure ($109; $94 regular); OnTheSnow listed $74; sources conflict. Indy Pass member since 2019-20. Not fetch-verified.',
     },
     powderhorn: {
       officialWebsite: 'https://www.powderhorn.com',
@@ -685,8 +671,6 @@ export const COLORADO: RegionDataset = {
         ],
         distilleries: [{ name: 'Highlands Distillery', note: 'Grand Junction cocktail bar and distillery.' }],
       },
-      notes:
-        'Trail map lists 1,600 permitted acres, 1,650 ft, 9,850 ft summit (one review puts the actual skiable footprint near 845 acres). NEW FOR 2026-27: Wild West Express, a refurbished detachable quad (ex-Snowmass Elk Camp, 1995) replacing the 1972 West End double, projected to open December 2026 pending Forest Service approval; lift counts assume it opens. 2026-27 is the 60th season; day ticket pricing was "coming soon" on the official site; pricing uses 2025-26 ($89 weekday / $99 weekend adult). Phone/address not confirmed. Not fetch-verified.',
     },
     'echo-mountain': {
       officialWebsite: 'https://echomtn.com',
@@ -718,8 +702,6 @@ export const COLORADO: RegionDataset = {
           { name: 'Westbound & Down', note: '1617 Miner St, Idaho Springs: brewery since 2015.' },
         ],
       },
-      notes:
-        'Stats are OnTheSnow\'s (3 lifts: one triple, two surface; 7 trails; 60 acres, 40 lit for night skiing); the oft-quoted 226 acres is the whole property. Hours vary by source (roughly 11am-5pm weekdays, 9am weekends, to 9pm on night-skiing evenings, closed some midweek days); confirm before going. 2025-26 opened briefly then shut lift-served skiing for thin snow in December 2025, with no snowmaking safety net worth trusting. OnTheSnow\'s Dec 12, 2026 opening is an aggregator projection, so TBD. Indy Pass member. Website domain echomtn.com from search text, not a rendered page. Not fetch-verified.',
     },
     'granby-ranch': {
       officialWebsite: 'https://granbyranch.com',
@@ -747,8 +729,6 @@ export const COLORADO: RegionDataset = {
       brews: {
         picks: [{ name: 'Never Summer Brewing Co.', note: 'Granby taproom since 2016: cream ales to porters, skier happy hour.' }],
       },
-      notes:
-        '406 acres, 1,000 ft (8,202-9,202) consistent across sources; trails 38-45 (43 used); lifts 5-6 (OnTheSnow: 2 high-speed quads, 1 triple, 1 double, 2 surface, used). 2025-26 opened Nov 26, 2025; no 2026-27 date published. Pricing is an estimate; no current day-ticket figure was found. Phone/address and ticket URL not confirmed (search budget exhausted). Not fetch-verified.',
     },
     'howelsen-hill': {
       officialWebsite: 'https://steamboatsprings.net',
@@ -777,8 +757,6 @@ export const COLORADO: RegionDataset = {
       brews: {
         picks: [{ name: 'Storm Peak Brewing', note: "Steamboat's largest brewery, a few minutes across town." }],
       },
-      notes:
-        'City-owned (City of Steamboat Springs); the official site is the city\'s; 970-879-8499 is the ticket office. 2025-26 adult ticket $52 (youth/senior $38), and Ski Free Sundays: free lift tickets every Sunday. 440 ft vertical and ~50 acres from search; base elevation, 17 trails and 3 lifts are best-available figures, and operating hours (afternoon-only weekdays, with lights) are the long-standing pattern but were NOT confirmed for 2026-27. The city\'s own pages disagreed on the 2025-26 opening (Nov 29 vs Dec 6). Not fetch-verified.',
     },
   },
 

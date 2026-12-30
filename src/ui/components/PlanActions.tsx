@@ -9,6 +9,8 @@ export interface PlanActionsProps {
   generatedAt?: string;
   /** Present for today's plan: re-runs the recommendation. */
   onRefresh?: () => void;
+  /** The mountain's snow as a picture to send, when there is a forecast to draw. */
+  onShareSnow?: () => void;
   /** The current minute, so "updated N min ago" ticks without a re-fetch. */
   nowTick?: number;
 }
@@ -19,7 +21,7 @@ export interface PlanActionsProps {
  * ask again. Also where the plan admits its
  * age — a recommendation computed at 5:02 should say so at 6:40.
  */
-export function PlanActions({ plan, generatedAt, onRefresh, nowTick }: PlanActionsProps) {
+export function PlanActions({ plan, generatedAt, onRefresh, onShareSnow, nowTick }: PlanActionsProps) {
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -48,6 +50,11 @@ export function PlanActions({ plan, generatedAt, onRefresh, nowTick }: PlanActio
         <button type="button" className="planactions-button" onClick={share}>
           Share plan
         </button>
+        {onShareSnow && (
+          <button type="button" className="planactions-button" onClick={onShareSnow} aria-haspopup="dialog">
+            Share the snow
+          </button>
+        )}
         {canCalendar && (
           <button type="button" className="planactions-button" onClick={calendar}>
             Add to calendar

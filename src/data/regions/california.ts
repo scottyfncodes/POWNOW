@@ -14,7 +14,7 @@ import type { RegionDataset } from './types';
  * here is fetch-verified: figures and URLs come from search-result snippets
  * (resort pages where they surfaced, otherwise reputable secondary sources
  * such as Wikipedia, county tourism pages, OnTheSnow) and are flagged
- * per-entry in profile `notes` wherever sources disagreed. The search budget
+ * per mountain in docs/mountain-research-notes.md wherever sources disagreed. The search budget
  * ran out before a handful of official domains (Soda Springs, Donner Ski
  * Ranch, Tahoe Donner, China Peak, Badger Pass, Mt. Baldy, Dodge Ridge) could
  * be confirmed by their own search hit; those are noted, and every optional
@@ -774,8 +774,6 @@ export const CALIFORNIA: RegionDataset = {
           { name: 'Alibi Ale Works – Truckee Public House', note: 'Downtown Truckee taproom with a big patio and a food-truck kitchen.' },
         ],
       },
-      notes:
-        'One resort since the 2022 rename: Olympic Valley and Alpine Meadows, linked by the Base-to-Base Gondola. Coordinates, elevations and operations are for the Olympic Valley base; Alpine Meadows (base ~6,835 ft, summit ~8,637 ft) is included in the combined lift/trail/acre totals (6,000 acres, ~270 trails, lift count ~34; combined figures are approximate; individual-mountain lift counts vary by source). Opening date is the resort’s published 11/25/2026 target (ABC7 / Unofficial Networks, Aug–Sept 2026). Trail map points to the site root; the specific trail-map page URL did not surface in search. Address from memory of the resort’s mailing address, not search-confirmed. Not fetch-verified.',
     },
     northstar: {
       officialWebsite: 'https://www.northstarcalifornia.com',
@@ -802,8 +800,6 @@ export const CALIFORNIA: RegionDataset = {
           { name: 'Alibi Ale Works – Truckee Public House', note: 'Downtown Truckee taproom with food trucks.' },
         ],
       },
-      notes:
-        'Opening date is Vail Resorts’ published 11/20/2026 target. Parking structure (free Castle Peak lots; Village View reservations on weekends/peak until midday; paid Preferred lot) from the official parking guide. Lift/trail/acre figures are the commonly cited 20 lifts / 100 trails / 3,170 acres; high-speed count is an estimate. Trail map links to the site root; no current trail-map page URL surfaced. Not fetch-verified.',
     },
     heavenly: {
       officialWebsite: 'https://www.skiheavenly.com',
@@ -831,8 +827,6 @@ export const CALIFORNIA: RegionDataset = {
           { name: 'South Lake Brewing Company', note: 'Industrial-park taproom known for its hazy IPAs.' },
         ],
       },
-      notes:
-        'Straddles the CA/NV state line; filed as CA (address is the California Lodge on Saddle Rd, from the official parking page). Opening date is Vail Resorts’ published 11/20/2026 target. Parking: 2025-26 dropped reservations and made Cal Lodge free; 2026-27 rules not yet published as of research. Vertical is summit (10,067) minus the Cal Lodge-area base; the resort usually quotes ~3,500 ft. Not fetch-verified.',
     },
     kirkwood: {
       officialWebsite: 'https://www.kirkwood.com',
@@ -854,8 +848,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'Sidellis Lake Tahoe', note: 'Nearest real brewery, in South Lake Tahoe: about 50 minutes via Luther Pass.' }],
       },
-      notes:
-        'Opening date is Vail Resorts’ published 12/4/2026 target. Lift/trail/acre figures (15 lifts, ~86 trails, 2,300 acres) are commonly cited values, high-speed count an estimate. Very little dining beyond the village; picks kept short on purpose. Address from memory, not search-confirmed. Not fetch-verified.',
     },
     'sierra-at-tahoe': {
       officialWebsite: 'https://www.sierraattahoe.com',
@@ -880,8 +872,6 @@ export const CALIFORNIA: RegionDataset = {
           { name: 'Cold Water Brewery & Grill', note: 'South Lake brewpub, about 25 minutes east.' },
         ],
       },
-      notes:
-        'On the Ikon Pass for 2026-27 (7 days full Ikon / 5 days Base, per the resort’s Ikon page and retailer listings). New for 2026-27: parking reservations on weekends and holidays 12/19/2026–4/4/2027 until noon: free for passholders and 4+ carpools, $25 otherwise (resort announcement, March 2026). No published opening target as of mid-September 2026. Address from memory. Not fetch-verified.',
     },
     'sugar-bowl': {
       officialWebsite: 'https://www.sugarbowl.com',
@@ -904,8 +894,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'FiftyFifty Brewing Co.', note: 'Truckee brewpub, about 20 minutes east over the summit.' }],
       },
-      notes:
-        'Mountain Collective partner (joined 2022; Sugar Bowl’s own page still advertises it). No Ikon listing for Sugar Bowl was found for 2026-27, so it is recorded as Mountain Collective only. Opening is a published 11/27/2026 target (Unofficial Networks, Sept 2026). Lift/acre/trail figures (13 lifts, 1,650 acres, ~103 runs) are commonly cited values; high-speed count estimated. Parking: Village Gondola lot is passholder-only per the official parking guide; Judah lots for day visitors. Address from memory. Not fetch-verified.',
     },
     boreal: {
       officialWebsite: 'https://www.rideboreal.com',
@@ -927,8 +915,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'FiftyFifty Brewing Co.', note: 'Truckee brewpub, about 15 minutes east.' }],
       },
-      notes:
-        'Powdr-owned (with Soda Springs and Woodward Tahoe). Powdr’s own multi-resort pass is not one of the networks this app models, so affiliation is "independent". Stats conflict across sources: 380 acres and 500 ft vertical are consistent; trails 34–41 and lifts 7–13 (carpets counted differently); used 34 trails / 8 lifts (Wikipedia/SnowStash). Address from memory. Not fetch-verified.',
     },
     'soda-springs': {
       officialWebsite: 'https://www.skisodasprings.com',
@@ -944,8 +930,6 @@ export const CALIFORNIA: RegionDataset = {
       grub: {
         picks: [{ name: 'Old 40 Bar & Grill', note: 'Rainbow Lodge restaurant on old Highway 40, a few minutes west.' }],
       },
-      notes:
-        'Powdr-owned beginner/tubing area. Official domain (skisodasprings.com) is from memory; the search budget ran out before it could be confirmed by its own search hit; spot-check. Stats from OnTheSnow (200 acres, 652 ft vertical, 6 lifts incl. surface/carpets); trail count conflicts (15–19). Not fetch-verified.',
     },
     'donner-ski-ranch': {
       officialWebsite: 'https://www.donnerskiranch.com',
@@ -967,8 +951,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'Alibi Ale Works – Truckee Public House', note: 'Downtown Truckee taproom, about 15 minutes east.' }],
       },
-      notes:
-        'Indy Pass partner per OnTheSnow’s 2026/27 Indy buyer’s guide. Stats from OnTheSnow: 8 lifts, 52 trails, 505 acres, 750 ft vertical; its own narrative also says 400 acres, so acreage is uncertain. Official domain from memory, not search-confirmed. Not fetch-verified.',
     },
     'tahoe-donner': {
       officialWebsite: 'https://www.tahoedonner.com',
@@ -994,8 +976,6 @@ export const CALIFORNIA: RegionDataset = {
           { name: 'Alibi Ale Works – Truckee Public House', note: 'Downtown Truckee taproom.' },
         ],
       },
-      notes:
-        'Homeowners-association-owned ski hill in the Tahoe Donner subdivision, open to the public; new lodge opened for 2025-26. Lifts: 1 quad, 1 triple, 3 surface (resort listing); OnTheSnow calls the quad high-speed, unconfirmed, so highSpeed is 0. Acres ~120, vertical 600 ft, trails 14–17 by source. Domain tahoedonner.com was named in search results but not opened. Not fetch-verified.',
     },
     'bear-valley': {
       officialWebsite: 'https://www.bearvalley.com',
@@ -1019,8 +999,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'Snowshoe Brewing Co.', note: 'The house beers in Arnold, about 45 minutes west on CA-4.' }],
       },
-      notes:
-        'Indy Pass partner per OnTheSnow’s 2026/27 Indy guide. Stats: 1,680 acres, 1,900 ft vertical, 6,600 ft base (Wikipedia, Alpine County); lift count 9–10 and trail count 67–103 vary by source; used 9 lifts / 75 trails (Alpine County). One high-speed lift (Mokelumne Express six-pack). CA-4 east of Bear Valley (Ebbetts Pass) is closed in winter, so no Reno route. Not fetch-verified.',
     },
     'dodge-ridge': {
       officialWebsite: 'https://www.dodgeridge.com',
@@ -1046,8 +1024,6 @@ export const CALIFORNIA: RegionDataset = {
           { name: 'Sonora Tap Room', note: 'Downtown Sonora beer bar with 20 rotating taps and an alley patio.' },
         ],
       },
-      notes:
-        'Indy Pass partner (2026/27 OnTheSnow guide); shares ownership with Mountain High and China Peak. Stats: 862 acres and 1,600 ft vertical are consistent; lifts 10–12 and trails 67–71 by source (used 11 / 67, the Indy Pass figures). Domain dodgeridge.com not opened directly. Not fetch-verified.',
     },
     'china-peak': {
       officialWebsite: 'https://www.skichinapeak.com',
@@ -1067,8 +1043,6 @@ export const CALIFORNIA: RegionDataset = {
           { name: 'Shaver Lake Pizza', note: 'The default post-ski pizza in Shaver Lake.' },
         ],
       },
-      notes:
-        'Indy Pass partner (2026/27 OnTheSnow guide). Stats disagree widely: ~1,400 acres (most sources) vs ~650 (Peak Rankings); lifts 6–11; trails 45–55. Vertical ~1,679 ft is consistent. Domain skichinapeak.com is the one Powder Alliance lists; not opened directly. No brewery near enough to name honestly, so `brews` is omitted. Not fetch-verified.',
     },
     'badger-pass': {
       officialWebsite: 'https://www.travelyosemite.com',
@@ -1091,8 +1065,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'South Gate Brewing Company', note: 'Oakhurst, about an hour south of Badger Pass.' }],
       },
-      notes:
-        'Concession-operated ski area inside Yosemite National Park (park entry fee applies). 2025-26 ran only Jan 16–Mar 18, 2026 (~60 days). Stats: 5 lifts, 10 runs, ~90 acres; elevations approximate (~7,200–8,000 ft). Official site is the park concessioner’s travelyosemite.com, from memory and not search-confirmed. Glacier Point Road is plowed only to the ski area. Not fetch-verified.',
     },
     mammoth: {
       officialWebsite: 'https://www.mammothmountain.com',
@@ -1117,8 +1089,6 @@ export const CALIFORNIA: RegionDataset = {
         picks: [{ name: 'Mammoth Brewing Company', note: 'In-town brewery and EATery, brewing in Mammoth since 1995.' }],
         distilleries: [{ name: 'Mammoth Distilling', note: 'Small-batch spirits tasting room in Mammoth Lakes.' }],
       },
-      notes:
-        'Opening is the resort’s announced 11/13/2026 (8:30am) target, the earliest in California. Trail-map page confirmed by search; a winter PDF is linked from it but the direct asset URL/season did not surface, so none is set. Lift count ~25 and high-speed count are approximate. Coordinates at Main Lodge. Address from memory. Not fetch-verified.',
     },
     'june-mountain': {
       officialWebsite: 'https://www.junemountain.com',
@@ -1141,8 +1111,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'June Lake Brewing', note: 'The village’s own craft brewery; winter hours vary, so check before going.' }],
       },
-      notes:
-        'Opening is the published 12/19/2026 target (Unofficial Networks, Sept 2026). Stats vary: vertical 2,545–2,590 ft (USFS says 2,590), acres 500–1,500 (used 1,500, which most sources give), lifts 6–7, trails 35–43. Two high-speed quads (J1, J7) from memory. Not fetch-verified.',
     },
     'bear-mountain': {
       officialWebsite: 'https://www.bigbearmountainresort.com',
@@ -1166,8 +1134,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'Big Bear Lake Brewing Company', note: 'In-town brewpub brewing on site, about 10 minutes from the base.' }],
       },
-      notes:
-        'Part of Big Bear Mountain Resort (Alterra) with Snow Summit and Snow Valley; Ikon access confirmed on ikonpass.com for 26/27. No published 2026-27 opening date as of mid-September (waiting on snowmaking weather). Stats (12 lifts, ~198 acres, 1,665 ft vertical) are commonly cited values, not search-confirmed for 2026-27. Not fetch-verified.',
     },
     'snow-summit': {
       officialWebsite: 'https://www.bigbearmountainresort.com',
@@ -1191,8 +1157,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'Big Bear Lake Brewing Company', note: 'In-town brewpub, a few minutes from the base.' }],
       },
-      notes:
-        'Big Bear Mountain Resort (Alterra); Ikon. No published 2026-27 opening date as of research. Stats (14 lifts, ~240 acres, 1,200 ft vertical, 2 high-speed) are commonly cited values, not search-confirmed for 2026-27. Not fetch-verified.',
     },
     'snow-valley': {
       officialWebsite: 'https://www.bigbearmountainresort.com',
@@ -1213,8 +1177,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'Big Bear Lake Brewing Company', note: 'Nearest brewpub, in Big Bear Lake: about 25 minutes east.' }],
       },
-      notes:
-        'Acquired by Alterra in January 2023 and run by Big Bear Mountain Resort; on the Ikon Pass (unlimited on Ikon/Base per the 2023 release; 26/27 BBMR passes cover it). Formerly an Indy partner, no longer. Official site is the BBMR site. Stats: 240 acres, 1,041 ft vertical consistent; lifts 9–13 and trails 29–32 by source. Not fetch-verified.',
     },
     'mountain-high': {
       officialWebsite: 'https://www.mthigh.com',
@@ -1238,8 +1200,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'Wrightwood Brew Co.', note: 'Wrightwood village taproom with flatbreads and a mountain-view patio.' }],
       },
-      notes:
-        'West, East and North areas sold as one resort; coordinates at West. Indy Pass partner (2026/27 OnTheSnow guide). Stats from OnTheSnow: 14 lifts (2 high-speed quads), 290 acres; vertical ~1,600 ft is the commonly quoted West figure. OnTheSnow’s projected 11/27 opening is an estimate, not a resort target, so TBD here. Not fetch-verified.',
     },
     'mt-baldy': {
       officialWebsite: 'https://www.mtbaldyresort.com',
@@ -1261,8 +1221,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'Claremont Craft Ales', note: 'Claremont brewery at the foot of Mount Baldy Road, about 30 minutes down.' }],
       },
-      notes:
-        'Four fixed-grip doubles; very limited snowmaking, so many seasons are short. Stats: 800 acres, 26 runs, ~2,100 ft vertical (6,500–8,600 ft). Indy affiliation could not be confirmed for 2026-27 → independent. Domain mtbaldyresort.com from memory, not search-confirmed. National Forest Adventure Pass rules apply to some nearby trailhead parking. Not fetch-verified.',
     },
     'mt-shasta': {
       officialWebsite: 'https://www.skipark.com',
@@ -1286,8 +1244,6 @@ export const CALIFORNIA: RegionDataset = {
       brews: {
         picks: [{ name: 'Dunsmuir Brewery Works', note: 'Little brewpub in Dunsmuir known for its food, about 20 minutes south on I-5.' }],
       },
-      notes:
-        'Indy Pass partner per OnTheSnow’s 2026/27 Indy guide (the resort also sells an Indy add-on to its own passholders). Stats from the official trail-map/stats page: ~635 acres, 38 trails, 2,036 ft vertical, 5,500 ft base, 1 quad + 3 triples + 2 surface; other sources quote ~1,390 ft vertical, so the summit (base + vertical) is the uncertain figure. Mount Shasta Brewing (Weed) was listed as temporarily closed and left out. Not fetch-verified.',
     },
   },
 
@@ -1323,7 +1279,7 @@ export const CALIFORNIA: RegionDataset = {
       reservationRequired: 'unknown',
       freeOptionAvailable: true,
       notes: [
-        'For 2025-26 Heavenly dropped parking reservations and made California Lodge parking free; 2026-27 rules had not been published as of research.',
+        'For 2025-26 Heavenly dropped parking reservations and made California Lodge parking free; check the resort for this season\'s rules.',
         'Stagecoach and Boulder lodges on the Nevada side offer free parking; Stagecoach fills early. Free shuttle from Cal Lodge to the Village gondola.',
       ],
       infoUrl: 'https://www.skiheavenly.com/explore-the-resort/about-the-resort/getting-here-and-parking.aspx',

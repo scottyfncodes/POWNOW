@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type Screen = 'home' | 'setup' | 'location' | 'mountain' | 'profile' | 'later';
+export type Screen = 'home' | 'setup' | 'location' | 'days' | 'mountain' | 'later';
 
 /** Sheets over the page: it stays where it was underneath. */
-export const isSheet = (screen: Screen): boolean => screen === 'setup' || screen === 'location';
+export const isSheet = (screen: Screen): boolean => screen === 'setup' || screen === 'location' || screen === 'days';
 
 /** The screens that carry a mountain id in their URL. */
-const takesMountain = (screen: Screen): boolean => screen === 'mountain' || screen === 'profile';
+const takesMountain = (screen: Screen): boolean => screen === 'mountain';
 
 /** Where the app is: a screen, plus the one parameter a screen can carry (which mountain). */
 export interface Route {
@@ -30,11 +30,14 @@ export const routeFromHash = (hash: string): Route => {
       return { screen: 'setup', mountainId: null };
     case 'location':
       return { screen: 'location', mountainId: null };
+    case 'days':
+      return { screen: 'days', mountainId: null };
     case 'later':
       return { screen: 'later', mountainId: null };
     case 'mountain':
+    // A mountain has one page. Links shared while it had a second still open it.
     case 'profile':
-      return param ? { screen: head, mountainId: param } : HOME;
+      return param ? { screen: 'mountain', mountainId: param } : HOME;
     // Everything else is the one page, older links included (`#/snow`, `#/list`,
     // `#/picks`…): `homeViewFor` opens it on what they pointed at.
     default:
@@ -70,7 +73,7 @@ const scrollTo = (top: number) => {
  * real history entry (`#/setup`, `#/mountain/vail`) so Back
  * retraces the flow, and any screen can be bookmarked or shared.
  *
- * The flow is several screens deep (the page → a mountain → its profile),
+ * The flow is several screens deep (the page → a mountain → another),
  * so this keeps its own record of the entries it pushed. Navigating "back"
  * to a screen already in that record pops history to it instead of pushing
  * a duplicate — the in-app back arrow and the phone's Back gesture then

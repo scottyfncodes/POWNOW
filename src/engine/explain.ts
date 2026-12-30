@@ -4,8 +4,10 @@ import type {
   ScoreFactorKey,
   SkiDayPlan,
   SnowClock,
+  TimingIssue,
   Tradeoff,
 } from '@/domain/plan';
+import { cannotMakeIt } from '@/domain/plan';
 import { runsOpenLabel } from '@/domain/conditions';
 import { fromDateKey } from '@/domain/dates';
 import { at, formatClock, formatDuration, formatWindowLabel } from '@/domain/time';
@@ -38,6 +40,13 @@ export function verdictFor(score: number, hasSnow: boolean): string {
   if (score >= 5.8) return "IT'S A DAY.";
   if (score >= 4.8) return "IT'LL DO.";
   return 'SLEEP IN.';
+}
+
+/** The verdict for a day the rider can't have, however good the mountain is: it never reads as a yes. */
+export function timingVerdict(issue: TimingIssue | null, isToday: boolean): string | null {
+  if (issue === 'too-late') return isToday ? 'TOO LATE TODAY.' : 'NOT ENOUGH TIME.';
+  if (issue === 'too-far') return 'TOO FAR.';
+  return null;
 }
 
 /**
@@ -208,7 +217,11 @@ export function comparisonFor(best: SkiDayPlan, runnerUp: SkiDayPlan | undefined
   const rival = runnerUp.mountain.shortName;
 
   if (rivalEdge && winnerEdge) {
-    return `${rival} has ${describeEdge(rivalEdge)}, but ${winner} wins on ${winnerEdge.label.toLowerCase()}, and that's the difference between a good day and a great one.`;
+    const [mine, theirs] = [best.score.score.toFixed(1), runnerUp.score.score.toFixed(1)];
+    if (mine === theirs) return `Neck and neck: ${rival} has ${describeEdge(rivalEdge)}, ${winner} has ${describeEdge(winnerEdge)}.`;
+    // Better drive data can put a lower score first; the numbers would argue with the ranking.
+    const margin = best.score.score > runnerUp.score.score ? `, ${mine} to ${theirs}` : '';
+    return `${rival} has ${describeEdge(rivalEdge)}, but ${winner} has ${describeEdge(winnerEdge)}${margin}.`;
   }
   if (winnerEdge) {
     return `${winner} takes it on ${winnerEdge.label.toLowerCase()}.`;
@@ -222,6 +235,14 @@ const describeEdge = (factor: ScoreFactor): string => {
       return 'more snow';
     case 'snowCycle':
       return 'a stronger snow cycle';
+    case 'snowTiming':
+      return 'better snow timing';
+    case 'weather':
+      return 'better light';
+    case 'operations':
+      return 'more lifts spinning';
+    case 'usableTime':
+      return 'more time on snow';
     case 'travel':
       return 'a shorter drive';
     case 'traffic':
@@ -247,7 +268,7 @@ export function planSummary(plan: SkiDayPlan): string {
       ? `no call today. ${plan.noCall}`
       : `${plan.score.score.toFixed(1)} out of 10.`;
   if (!plan.departure || !plan.return) {
-    return `${plan.mountain.name}: ${call}`;
+    return `${plan.mountain.name}: ${call}${cannotMakeIt(plan) && plan.timingNote ? ` ${plan.timingNote}` : ''}`;
   }
   const prime = plan.snowClock.prime;
   const primeText = prime ? ` Best snow ${formatWindowLabel(prime.start, prime.end)}.` : '';

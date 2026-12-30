@@ -3,7 +3,7 @@ import { OriginPicker } from './OriginPicker';
 
 /**
  * The one question the app has to ask, in place of the answer that depends on
- * it, and only there: the snow, the map and every profile work without it.
+ * it, and only there: the snow, the map and every mountain's facts work without it.
  */
 export function StartAsk({ why, onChange }: { why: string; onChange: (origin: Origin) => void }) {
   return (

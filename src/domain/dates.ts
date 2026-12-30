@@ -78,6 +78,14 @@ export function relativeDateLabel(key: DateKey, today: DateKey): string {
   return formatDateLabel(key);
 }
 
+/** The same day inside a sentence: "today", "tomorrow", "Saturday", "Sat, Jan 18". */
+export function dayInWords(key: DateKey, today: DateKey): string {
+  const delta = daysBetween(today, key);
+  if (delta === 0) return 'today';
+  if (delta === 1) return 'tomorrow';
+  return delta > 1 && delta < 7 ? weekdayLong(key) : formatDateLabel(key);
+}
+
 /** Next occurrence of `weekday` strictly after `from`, or `from` itself if it matches and includeToday. */
 export function nextWeekday(from: DateKey, weekday: number, includeToday = true): DateKey {
   const start = dayOfWeek(from);

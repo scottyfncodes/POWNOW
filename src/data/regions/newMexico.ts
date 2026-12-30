@@ -14,7 +14,7 @@ import type { RegionDataset } from './types';
  * search results, never invented, but a human should spot-check before
  * leaning on it. Stats are the resort's own published figures where a
  * search surfaced them; where sources disagreed, the choice is explained in
- * that mountain's profile `notes`. Drive distances/times are representative
+ * docs/mountain-research-notes.md. Drive distances/times are representative
  * clear-road estimates, not routing-API output. The research hit the
  * session's web-search budget before ticket prices for Taos, Sipapu and
  * Pajarito could be confirmed for 2026-27; those rates are best estimates
@@ -305,8 +305,6 @@ export const NEW_MEXICO: RegionDataset = {
           { name: "Eske's Brew Pub", note: 'Small, long-standing brewpub just off the Taos Plaza.' },
         ],
       },
-      notes:
-        'Opening date per the resort\'s 9/9/2026 press release (the lift-ticket page lists the season start the same way); 2026-27 day-ticket prices were still "TBA", so the pricing figures here are estimates scaled from 2025 walk-up rates (~$130 weekday per OnTheSnow) and the resort\'s "up to 33% off 72h ahead" claim. Stats: 1,294 acres, 119 trails and 12 lifts are from the resort\'s own ski & snowboard page. Other sources say 110-113 trails and 13-14 lifts. Base is given as 9,200 ft (Wikipedia, Visit Taos; Powder Project says 9,206). The 70th-anniversary release says 9,350 ft and 3,131 ft of vertical, and was not used. High-speed count is Lift 1 (2018 detachable quad), Lift 4 (2023 detachable quad) and the Gondolita pulse gondola. The webcam and snow report share one official page. Ikon and Mountain Collective both confirmed for 2026-27, and Mountain Collective requires reservations at Taos. Not fetch-verified.',
     },
     'ski-santa-fe': {
       officialWebsite: 'https://www.skisantafe.com',
@@ -345,8 +343,6 @@ export const NEW_MEXICO: RegionDataset = {
           { name: 'Tumbleroot Brewery & Distillery', note: 'Beer and spirits under one roof, with live music nightly at the Agua Fria taproom.' },
         ],
       },
-      notes:
-        'Opening date is the resort\'s own "tentatively scheduled" 11/26/2026 from its lift-ticket page. 2026-27 adult full-day rates are $110 weekday and $132 weekend/holiday, from the official ticket page. Base, summit and vertical match the USFS and Wikipedia. The homepage lists 90 trails and 6 lifts, which follows the Super Chief quad\'s retirement (other sources: 73-88 trails, 7 lifts). The Santa Fe Express detachable quad opened 2024-25 and is the one high-speed lift. The address (1477 NM-475) comes from directory listings, not the resort site. The phone number is on the resort\'s accessibility page. No webcam page surfaced. Independent: no Indy/Epic/Ikon partnership found for 2026-27. Not fetch-verified.',
     },
     'angel-fire': {
       officialWebsite: 'https://www.angelfireresort.com',
@@ -378,8 +374,6 @@ export const NEW_MEXICO: RegionDataset = {
       brews: {
         picks: [{ name: 'Enchanted Circle Brewing Company', note: 'Angel Fire\'s own brewery, pouring at about 8,500 ft.' }],
       },
-      notes:
-        'No 2026-27 opening date published (OnTheSnow projects 12/11/2026, and 2025-26 opened 12/12/2025). Stats are from the resort\'s newer mountain-stats page: base 8,554, summit 10,677, 627 skiable acres, 96 trails, and 8 lifts (the Angel Express six-pack, 2 high-speed quads, 1 fixed quad, 2 doubles, 2 carpets). An older page said 8,600 base, 95 trails and 3 doubles. The Angel Express high-speed six-pack replaces Lift 2. Construction and load testing were finished in July 2026, and it\'s expected to run for 2026-27. Night skiing is PAUSED for 2026-27. The phone is the long-standing toll-free line that most listings carry; travel directories also show 844-218-4107 and 575-377-6401. Pricing is based on 2025-26 figures (adult window about $136, online about $95-$120); no 2026-27 rates were found. Independent: no Indy partnership found. Not fetch-verified.',
     },
     'red-river': {
       officialWebsite: 'https://www.redriverskiarea.com',
@@ -415,8 +409,6 @@ export const NEW_MEXICO: RegionDataset = {
           { name: 'Red River Brewing Company & Distillery', note: 'Main Street brewery and distillery with fire pits outside and a full food menu, a short walk from the lifts.' },
         ],
       },
-      notes:
-        'No official 2026-27 opening date found (OnTheSnow projects 11/26/2026). Ticket prices are the official 2026-27 page: online weekday $102, online weekend $118, walk-up $136. Stats: 8,750 base, 10,350 summit and 1,600 vertical are consistent across sources. 290 acres is the resort\'s own figure (others give 209-285). 64 trails is the most-cited count. Lifts are 7, all fixed-grip; the Copper Chair became a fixed triple in 2024-25. Independent: no Indy/Epic/Ikon partnership found. Monarch passholders get 3 free days here (2026-27 partner list), which isn\'t modelled. Not fetch-verified.',
     },
     sipapu: {
       officialWebsite: 'https://www.sipapu.ski',
@@ -444,8 +436,6 @@ export const NEW_MEXICO: RegionDataset = {
       brews: {
         picks: [{ name: 'Taos Mesa Brewing Taproom', note: 'The nearest real brewery, about 40 minutes north over NM-518 in Taos.' }],
       },
-      notes:
-        'Sipapu has been the first New Mexico area to open for many seasons running (11/21/2025 last year), but no official 2026-27 date was found. OnTheSnow/skiinfo show 11/20/2026 as an estimate, which wasn\'t recorded. Stats from the official trail-map page: 9,255 summit, 1,055 vertical, 215 acres, 43 trails, 6 lifts. The base (8,200) is derived from those. Tickets are sold online only with dynamic pricing, "starting at $9" (2025-26: $19), and the day-of price is the highest. The window/advance figures here are ESTIMATES because the search budget ran out before peak-day rates could be confirmed. It\'s on the Power Pass (unlimited on the Power, Select and Core tiers for 2026-27), which isn\'t a modelled network, so it\'s independent here. The pass link is the Power Pass page on purgatory.ski, MCP\'s own domain. Address is the resort\'s highway address. Mailing listings say Vadito, others say Taos. Not fetch-verified.',
     },
     pajarito: {
       officialWebsite: 'https://www.pajarito.ski',
@@ -475,8 +465,6 @@ export const NEW_MEXICO: RegionDataset = {
       brews: {
         picks: [{ name: 'Bathtub Row Brewing Co-op', note: 'Cooperative brewery on Central Park Square in Los Alamos, usually with food trucks out front.' }],
       },
-      notes:
-        'LIMITED OPERATING DAYS: Pajarito opens only Friday to Sunday plus federal and Christmas holidays (OnTheSnow), and is famously snow-dependent. Some seasons barely open. A new water pipeline is meant to bring reliable snowmaking and earlier openings, but that isn\'t confirmed in operation. No 2026-27 dates or ticket prices were posted ("check back for 2026/2027 tickets"); third parties project 12/26/2026 to 3/7/2027, which wasn\'t recorded. Pricing is an ESTIMATE in line with the Los Alamos County-owned hill\'s historic rates. Official stats: 9,000 base, 10,440 summit, 280 skiable acres, 53 trails (the 2024 map says 44), 6 lifts (3 doubles, a triple, a quad, a conveyor). The listed vertical is 1,440 (summit minus base; other sources say 1,400). It\'s on the Power Pass (unlimited on Power, Select and Core), so it\'s independent here. No parking policy was found in research (see parking entry). Not fetch-verified.',
     },
     'ski-apache': {
       officialWebsite: 'https://skiapache.com',
@@ -514,8 +502,6 @@ export const NEW_MEXICO: RegionDataset = {
           { name: 'Lost Hiker Brewing', note: 'Midtown Ruidoso taproom, with the brewery in Ruidoso Downs.' },
         ],
       },
-      notes:
-        'Owned and run by the Mescalero Apache Tribe since the 1960s. No official 2026-27 opening date (2025-26 opened 11/29). The official site lists hours as THURSDAY TO MONDAY, with seasonal schedules varying, so it isn\'t a seven-day operation. 2026-27 adult full-day tickets from the official page: $165 online (non-holiday), $175 in person, $195 holiday, free parking included. That makes it the priciest ticket in the state. Stats: 9,600 base and 1,900 vertical are consistent. The summit is 11,500 at the top of the gondola (the resort says 11,400 for the top of the lifted terrain). 750 acres, 55 trails, 11 lifts per the resort (other sources say 8-10). The 8-passenger gondola is the one high-speed lift. Independent: no Indy/Epic/Ikon partnership found. Not fetch-verified.',
     },
   },
 

@@ -3,6 +3,7 @@ import { forwardRef } from 'react';
 import type { SkiDayPlan } from '@/domain/plan';
 import { formatPrice } from '@/domain/pricing';
 import { formatClock, formatDuration } from '@/domain/time';
+import { planTier } from '@/ui/scoreTier';
 import { shortTimingLabel } from './timingLabel';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 import { isEstimatedDrive } from '@/ui/components/DriveSource';
@@ -10,8 +11,10 @@ import { isEstimatedDrive } from '@/ui/components/DriveSource';
 export interface AlternativeListProps {
   alternatives: SkiDayPlan[];
   comparison: string;
-  selectedId: string;
+  /** How many mountains are in the ranking these came from. */
+  rankedCount: number;
   onSelect: (mountainId: string) => void;
+  onSeeAll: () => void;
 }
 
 /**
@@ -21,7 +24,7 @@ export interface AlternativeListProps {
  * not to hand the user a spreadsheet and wish them luck.
  */
 export const AlternativeList = forwardRef<HTMLElement, AlternativeListProps>(
-  function AlternativeList({ alternatives, comparison, selectedId, onSelect }, ref) {
+  function AlternativeList({ alternatives, comparison, rankedCount, onSelect, onSeeAll }, ref) {
     if (alternatives.length === 0) return null;
 
     return (
@@ -38,9 +41,8 @@ export const AlternativeList = forwardRef<HTMLElement, AlternativeListProps>(
             <li key={plan.mountain.id}>
               <button
                 type="button"
-                className={`alt${plan.mountain.id === selectedId ? ' is-selected' : ''}`}
+                className="alt"
                 onClick={() => onSelect(plan.mountain.id)}
-                aria-pressed={plan.mountain.id === selectedId}
               >
                 <span className="alt-head">
                   <span className="alt-names">
@@ -49,7 +51,9 @@ export const AlternativeList = forwardRef<HTMLElement, AlternativeListProps>(
                       <span className="alt-fullname">{plan.mountain.name}</span>
                     )}
                   </span>
-                  <span className="alt-score numeral">{plan.noCall ? '–' : plan.score.score.toFixed(1)}</span>
+                  <span className={`alt-score numeral${planTier(plan) ? ` is-${planTier(plan)}` : ''}`}>
+                    {planTier(plan) ? plan.score.score.toFixed(1) : '–'}
+                  </span>
                 </span>
                 <span className="alt-meta">
                   {plan.departure && plan.return ? (
@@ -81,6 +85,9 @@ export const AlternativeList = forwardRef<HTMLElement, AlternativeListProps>(
             </li>
           ))}
         </ul>
+        <button type="button" className="linkbutton alts-all" onClick={onSeeAll}>
+          See all {rankedCount} ranked
+        </button>
         {alternatives.some(usesGoogleRouting) && <GoogleMapsAttribution />}
       </section>
     );

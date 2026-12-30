@@ -1,7 +1,8 @@
 import { PASS_LABELS } from '@/domain/mountain';
-import type { SkiDayPlan } from '@/domain/plan';
+import { cannotMakeIt, type SkiDayPlan } from '@/domain/plan';
 import type { MountainProfile as MountainReference } from '@/domain/mountainProfile';
 import { formatPrice, savingsVsWindow } from '@/domain/pricing';
+import { planTier } from '@/ui/scoreTier';
 import { ConditionsPanel } from './ConditionsPanel';
 import { DataBadge } from './DataBadge';
 import { GetTherePanel } from './GetTherePanel';
@@ -40,14 +41,14 @@ export function MountainProfile({ plan, reference, now }: MountainProfileProps) 
           </p>
           <DataBadge provenance={plan.provenance} allSourcesUnavailable={allSourcesUnavailable} />
         </div>
-        {!offSeason && !plan.noCall && (
+        {planTier(plan) && (
           <div className="mountainprofile-scorewrap">
             <ScoreDial score={plan.score.score} label={`${plan.mountain.name} day score`} />
           </div>
         )}
       </header>
 
-      <p className="mountainprofile-headline">{offSeason ? offSeason.detail : (plan.noCall ?? plan.headline)}</p>
+      <p className="mountainprofile-headline">{offSeason ? offSeason.detail : (plan.noCall ?? ((cannotMakeIt(plan) && plan.timingNote) || plan.headline))}</p>
 
       <ConditionsPanel plan={plan} />
 
