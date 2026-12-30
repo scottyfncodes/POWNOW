@@ -6,6 +6,7 @@ import { TRAFFIC_GLYPH, TRAFFIC_WORD } from './chart';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 import { ESTIMATE_DETAIL, isEstimatedDrive } from '@/ui/components/DriveSource';
 import { relativeTime } from './DataSources';
+import { HighwayLines } from './HighwayLines';
 
 export interface GetTherePanelProps {
   plan: SkiDayPlan;
@@ -36,6 +37,7 @@ export function GetTherePanel({ plan }: GetTherePanelProps) {
       </p>
 
       <RoadReportLine plan={plan} />
+      <HighwayLines read={plan.highway?.outbound} />
 
       {departure ? (
         <>
@@ -84,7 +86,7 @@ function TrafficLine({ congestion }: { congestion: number }) {
   const light = trafficLightFor(congestion);
   return (
     <p className={`gettherepanel-traffic traffic is-${light}`}>
-      <span aria-hidden="true">{TRAFFIC_GLYPH[light]}</span> {TRAFFIC_WORD[light]} at this departure time
+      <span aria-hidden="true">{TRAFFIC_GLYPH[light]}</span> {TRAFFIC_WORD[light]} traffic expected at this departure time
     </p>
   );
 }

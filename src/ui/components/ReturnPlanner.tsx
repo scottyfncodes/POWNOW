@@ -1,10 +1,11 @@
 import type { ReturnOption, SkiDayPlan } from '@/domain/plan';
-import { formatClock, formatDelta, type MinuteOfDay } from '@/domain/time';
+import { formatClock, formatDelta, formatDuration, type MinuteOfDay } from '@/domain/time';
 import { stayOrGo, stayOrGoLadder } from '@/engine/plan';
 import { TRAFFIC_GLYPH, TRAFFIC_WORD } from './chart';
 import { TravelCurveChart } from './TravelCurveChart';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 import { isEstimatedDrive } from '@/ui/components/DriveSource';
+import { HighwayLines } from './HighwayLines';
 
 export interface ReturnPlannerProps {
   plan: SkiDayPlan;
@@ -44,17 +45,21 @@ export function ReturnPlanner({ plan, now }: ReturnPlannerProps) {
 
       {advice && (
         <div className={`stayorgo is-${advice.verdict}`} role="status">
+          <p className="stayorgo-when">If you're up there now</p>
           <p className="stayorgo-head">{advice.headline}</p>
           <p className="stayorgo-detail">{advice.detail}</p>
+          {advice.basis === 'estimate' && <p className="stayorgo-basis"><span className="srctag is-lead">Estimate</span>From the usual pattern, not live traffic.</p>}
           {advice.leaveNow && advice.leaveLater && (
             <p className="stayorgo-compare">
-              Leave now → home {formatClock(advice.leaveNow.homeArrival)}. Leave{' '}
-              {formatClock(advice.leaveLater.departure)} → home{' '}
+              Leave now, home around {formatClock(advice.leaveNow.homeArrival)}. Leave{' '}
+              {formatClock(advice.leaveLater.departure)}, home around{' '}
               {formatClock(advice.leaveLater.homeArrival)}.
             </p>
           )}
         </div>
       )}
+
+      <HighwayLines read={plan.highway?.return} />
 
       <TravelCurveChart
         points={plan.returnOptions.map((option) => ({
@@ -118,24 +123,25 @@ export function ReturnPlanner({ plan, now }: ReturnPlannerProps) {
 function leadFor(plan: SkiDayPlan): string {
   const recommended = plan.return;
   if (!recommended) return '';
-  const worst = plan.returnOptions.reduce((top, option) =>
-    option.driveMinutes > top.driveMinutes ? option : top,
-  );
-  const cost = worst.driveMinutes - recommended.driveMinutes;
-  const home = formatClock(recommended.homeArrival);
+  const slowest = plan.returnOptions.reduce((top, option) => (option.driveMinutes > top.driveMinutes ? option : top));
+  const quickest = plan.returnOptions.reduce((low, option) => (option.driveMinutes < low.driveMinutes ? option : low));
+  const cost = slowest.driveMinutes - recommended.driveMinutes;
+  const saving = recommended.driveMinutes - quickest.driveMinutes;
+  const lead = `Leave at ${formatClock(recommended.departure)} and you're home around ${formatClock(recommended.homeArrival)}.`;
 
-  if (cost <= 12) {
-    return `Leave at ${formatClock(recommended.departure)} and you're home by ${home}. The road holds up all afternoon, so this is about the skiing, not the traffic.`;
+  if (cost > 12) {
+    return `${lead} Leave in the thick of the usual rush, around ${formatClock(slowest.departure)}, and the same drive runs about ${formatDuration(cost)} longer.`;
   }
-  return `Leave at ${formatClock(recommended.departure)} and you're home by ${home}. Leave in the thick of it around ${formatClock(worst.departure)} and the same drive takes ${formatDelta(cost)} longer.`;
+  if (saving > 12) {
+    return `${lead} That is inside the usual rush, traded for the skiing: at ${formatClock(quickest.departure)} the same drive runs about ${formatDuration(saving)} shorter.`;
+  }
+  return `${lead} The drive usually changes little through the afternoon, so let the skiing decide.`;
 }
 
 function returnVerdict(recommended: ReturnOption, ladder: ReturnOption[]): string {
-  const worst = ladder.reduce((top, option) =>
-    option.extraDriveMinutes > top.extraDriveMinutes ? option : top,
-  );
+  const worst = ladder.reduce((top, option) => (option.extraDriveMinutes > top.extraDriveMinutes ? option : top));
   if (worst.extraDriveMinutes <= 10) {
-    return `The road stays reasonable all afternoon. Ski until you're done. ${formatClock(recommended.departure)} is simply when the day stops paying you back.`;
+    return `No other time here usually costs you much more driving. Ski until you're done: ${formatClock(recommended.departure)} is when the day stops paying you back.`;
   }
-  return `Leave at ${formatClock(recommended.departure)} and you get most of the good skiing without getting swallowed by the afternoon. Hang on until ${formatClock(worst.departure)} and the same drive costs you ${formatDelta(worst.extraDriveMinutes)}.`;
+  return `Leave at ${formatClock(recommended.departure)} and you get most of the good skiing without getting swallowed by the afternoon. Leave at ${formatClock(worst.departure)} and the same drive usually costs you ${formatDuration(worst.extraDriveMinutes)} more.`;
 }

@@ -1,5 +1,7 @@
+import { CORRIDOR_PROFILES } from '@/data/corridorProfiles';
 import { corridorFor } from '@/data/corridors';
 import type { WeatherAlert } from '@/domain/alerts';
+import type { CorridorProfile, CorridorReading, CorridorSegment } from '@/domain/corridor';
 import type { CrowdCurve, MountainWeather, OperationsReport, TravelCurve } from '@/domain/conditions';
 import type { DateKey } from '@/domain/dates';
 import { daysBetween } from '@/domain/dates';
@@ -12,6 +14,7 @@ import { ROUTE_ESTIMATE_PROVIDER } from '@/domain/plan';
 import type { SnowpackObservation } from '@/domain/snowpack';
 import type { MinuteOfDay } from '@/domain/time';
 import type { ProviderContext, ProviderRegistry } from '@/providers/types';
+import { corridorLeg, readingFor, stretchOf, withReading } from './corridor';
 import { resolveAccessRoutes } from './routing';
 import { bestCurve } from './travel';
 
@@ -57,6 +60,12 @@ export interface DayInputs {
    * removes a route from consideration.
    */
   primaryRoadStatus: Availability<RoadStatus> | null;
+  /**
+   * The agency's measured highway times, asked for today when a route here uses a modelled highway;
+   * null or absent otherwise. `readings` is the stretch that lies on each leg of the chosen route.
+   */
+  corridorTimes?: Availability<CorridorSegment[]> | null;
+  readings?: { outbound: CorridorReading | null; return: CorridorReading | null };
   usingDemoData: boolean;
 }
 
@@ -82,11 +91,15 @@ export async function loadDayInputs(
   mountain: Mountain,
   origin: Origin,
   context: ProviderContext,
+  profiles: readonly CorridorProfile[] = CORRIDOR_PROFILES,
 ): Promise<DayInputs> {
   const routes = resolveAccessRoutes(mountain, origin);
-  const corridorIds = [...new Set(routes.map((route) => route.corridorId))];
 
-  const [weather, snowpack, operations, crowds, ticket, alerts, parking, roadStatusResults, rawOutbound, rawInbound] =
+  const isToday = context.horizonDays === 0;
+  const legs = routes.map((route) => ({ outbound: corridorLeg(route, 'outbound', profiles), return: corridorLeg(route, 'return', profiles) }));
+  const asksCorridor = isToday && legs.some((leg) => leg.outbound !== null);
+
+  const [weather, snowpack, operations, crowds, ticket, alerts, parking, corridorTimes, roadStatusResults, rawOutbound, rawInbound] =
     await Promise.all([
       attempt(registry.weather.id, () => registry.weather.getMountainWeather(mountain, context)),
       attempt(registry.snowpack.id, () => registry.snowpack.getSnowpack(mountain, context)),
@@ -95,11 +108,15 @@ export async function loadDayInputs(
       attempt(registry.pricing.id, () => registry.pricing.getTicketPrice(mountain, context)),
       attempt(registry.alerts.id, () => registry.alerts.getAlerts(mountain, context)),
       attempt(registry.parking.id, () => registry.parking.getParkingInfo(mountain, context)),
+      asksCorridor ? attempt(registry.corridorTimes.id, () => registry.corridorTimes.getSegments(context)) : null,
       Promise.all(
-        corridorIds.map(
-          async (corridorId) =>
-            [corridorId, await attempt(registry.roads.id, () => registry.roads.getCorridorStatus(corridorId, context))] as const,
-        ),
+        routes.map(async (route, index) => {
+          const leg = legs[index]!.outbound;
+          return [
+            route.id,
+            await attempt(registry.roads.id, () => registry.roads.getCorridorStatus(route.corridorId, context, leg ? stretchOf(leg) : undefined)),
+          ] as const;
+        }),
       ),
       Promise.all(
         routes.map((route) =>
@@ -113,7 +130,8 @@ export async function loadDayInputs(
       ),
     ]);
 
-  const roadStatusByCorridor = new Map<string, Availability<RoadStatus>>(roadStatusResults);
+  // By route, not by corridor: two drives on "I-70 west" can sit on either side of a closure.
+  const roadStatusByRoute = new Map<string, Availability<RoadStatus>>(roadStatusResults);
 
   /*
    * A route estimate knows the usual rush but not today's roads. Where the road-condition feed reports
@@ -123,7 +141,7 @@ export async function loadDayInputs(
    */
   const withRoads = (result: Availability<TravelCurve>, route: AccessRoute): Availability<TravelCurve> => {
     if (result.status !== 'ok' || result.provenance.provider !== ROUTE_ESTIMATE_PROVIDER) return result;
-    const status = roadStatusByCorridor.get(route.corridorId);
+    const status = roadStatusByRoute.get(route.id);
     if (status?.status !== 'ok') return result;
     const delay = route.stormPenaltyMinutes * ROAD_DELAY_FACTOR[status.data.condition] * route.weatherSensitivity;
     if (delay <= 0 || route.freeFlowMinutes <= 0) return result;
@@ -137,8 +155,27 @@ export async function loadDayInputs(
       },
     };
   };
-  const outboundResults = rawOutbound.map((result, i) => withRoads(result, routes[i]!));
-  const inboundResults = rawInbound.map((result, i) => withRoads(result, routes[i]!));
+
+  // The highway stretch CDOT is timing right now on each leg. It moves the estimate for the next hour or so
+  // (`withReading`), never a live traffic curve, and is shown to the rider as the stretch it is.
+  const readingOf = (index: number, direction: 'outbound' | 'return'): CorridorReading | null => {
+    const leg = legs[index]?.[direction];
+    if (!leg || corridorTimes?.status !== 'ok') return null;
+    const { fetchedAt } = corridorTimes.provenance;
+    return readingFor(leg, routes[index]!.corridorId, corridorTimes.data, {
+      date: context.date,
+      now: context.now,
+      nowMs: Date.now(),
+      checkedAt: fetchedAt ?? new Date().toISOString(),
+    });
+  };
+  const measured = (result: Availability<TravelCurve>, index: number, direction: 'outbound' | 'return'): Availability<TravelCurve> => {
+    if (result.status !== 'ok' || result.provenance.provider !== ROUTE_ESTIMATE_PROVIDER) return result;
+    const reading = readingOf(index, direction);
+    return reading ? { ...result, data: withReading(result.data, reading, context.now, routes[index]!.freeFlowMinutes) } : result;
+  };
+  const outboundResults = rawOutbound.map((result, i) => measured(withRoads(result, routes[i]!), i, 'outbound'));
+  const inboundResults = rawInbound.map((result, i) => measured(withRoads(result, routes[i]!), i, 'return'));
 
   /*
    * A closure is authoritative: it removes the route from consideration
@@ -151,12 +188,19 @@ export async function loadDayInputs(
    * been asked, which is the existing, already-correct degrade path.
    */
   const isRouteClosed = (route: AccessRoute): boolean => {
-    const status = roadStatusByCorridor.get(route.corridorId);
+    const status = roadStatusByRoute.get(route.id);
     return status?.status === 'ok' && isImpassable(status.data);
   };
 
+  // Named by the road that is shut: Winter Park's corridor is Berthoud Pass, and an I-70 closure is not on it.
+  const closedRoadOf = (route: AccessRoute, index: number): string => {
+    const status = roadStatusByRoute.get(route.id);
+    const shut = status?.status === 'ok' ? status.data.closures.map((closure) => closure.road) : [];
+    const highway = legs[index]!.outbound?.profile.highway;
+    return highway && shut.length > 0 && shut.every((road) => road === highway) ? highway : corridorFor(route.corridorId).name;
+  };
   const closedCorridors = [
-    ...new Set(routes.filter(isRouteClosed).map((route) => corridorFor(route.corridorId).name)),
+    ...new Set(routes.flatMap((route, index) => (isRouteClosed(route) ? [closedRoadOf(route, index)] : []))),
   ];
 
   const dropClosed = <T extends { routeId: string }>(
@@ -200,15 +244,20 @@ export async function loadDayInputs(
 
   const primaryRoute = routes.find((route) => route.isPrimary) ?? routes[0];
   const primaryRoadStatus = primaryRoute
-    ? (roadStatusByCorridor.get(primaryRoute.corridorId) ?? null)
+    ? (roadStatusByRoute.get(primaryRoute.id) ?? null)
     : null;
+
+  const outbound = pickBest(outboundOptions, outboundResults);
+  const inbound = pickBest(inboundOptions, inboundResults);
+  const chosenReading = (picked: Availability<TravelCurve>, direction: 'outbound' | 'return') =>
+    picked.status === 'ok' ? readingOf(routes.findIndex((route) => route.id === picked.data.routeId), direction) : null;
 
   return {
     mountain,
     origin,
     date: context.date,
     horizonDays: context.horizonDays,
-    isToday: context.horizonDays === 0,
+    isToday,
     now: context.now,
     weather,
     snowpack,
@@ -217,13 +266,15 @@ export async function loadDayInputs(
     ticket,
     alerts,
     parking,
-    outbound: pickBest(outboundOptions, outboundResults),
-    inbound: pickBest(inboundOptions, inboundResults),
+    outbound,
+    inbound,
     outboundOptions,
     inboundOptions,
     routes,
     closedCorridors,
     primaryRoadStatus,
+    corridorTimes,
+    readings: { outbound: chosenReading(outbound, 'outbound'), return: chosenReading(inbound, 'return') },
     usingDemoData: registry.usingDemoData,
   };
 }

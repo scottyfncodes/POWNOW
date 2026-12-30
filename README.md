@@ -168,7 +168,8 @@ Day 0 is deliberately shaped into a storm day — the product story starts at
 | **Weather** | Open-Meteo | browser → proxy (one shared copy per forecast point, `server/weather.mjs`) → API; browser → API without a proxy, or when the proxy has nothing | Nothing — free, keyless, non-commercial use, CC BY 4.0. Run `npm run db:migrate` so instances share the `weather_cache` table |
 | **Alerts** | NWS | browser → API | Nothing — US mountains only; elsewhere reports unavailable |
 | **Snowpack** (measured) | NRCS SNOTEL: 33 stations covering 47 of the 68 mountains, in all four states (CO 19, UT 12, CA 11, NM 5) | browser → proxy (one batch request for every station) → API | `server/` deployed + `VITE_API_BASE_URL`. No key. |
-| **Drive times** | The app's own route estimate, lengthened when the corridor's state road report shows wet, snow-packed or chain-law roads | in the browser, no network call | always on |
+| **Drive times** | The app's own route estimate, with I-70's usual slow spots by direction and kind of day, lengthened when the state road report shows wet, snow-packed or chain-law roads | in the browser, no network call | always on |
+| **I-70 right now** | CDOT's measured times for named stretches between Vail and Denver, both directions. Shown as the stretch it covers, and used to move the estimate for the next 90 minutes | browser → proxy → API | `server/` + `COTRIP_API_KEY` |
 | **Road conditions** | One state agency per corridor (`providers/live/roadReports.ts`): CDOT / COtrip for Colorado, Caltrans chain controls (CWWP2) for California, UDOT for Utah once its key is set. New Mexico has no published API and is not connected. | browser → proxy → API | `server/` + `COTRIP_API_KEY` (free) for CDOT and `UDOT_API_KEY` (free) for UDOT; Caltrans needs no key; `VITE_API_BASE_URL`; `VITE_ENABLE_ROAD_CONDITIONS=false` disables all |
 | **Lift ops** | The resort's own feed or page (MtnPowder, POWDR, Aspen, Boyne, Vail Resorts, Alta, Loveland and others), else Liftie | proxy → resort; browser → Liftie | Nothing. 58 mountains read the resort's own feed or page (CO 23, UT 12, NM 6, CA 17), 3 a Liftie id only (NM 1, CA 2), and 7 have no lift source |
 | **Crowds** | — | — | Unavailable, always. No trustworthy live source exists |
@@ -243,13 +244,14 @@ function. Endpoints:
 | `POST /api/live-check` | Google Routes, only when a rider taps "Check live traffic": at most 3 calls, from the Today budget | Never cached (Google's terms) |
 | `POST /api/travel-curves` | Google Routes: one whole ranking, bought from the daily budget all or nothing. Kept for development; no screen calls it | Never cached (Google's terms) |
 | `GET /api/road-conditions` | CDOT `roadConditions` + `incidents`, normalized to one event list | 5 min, one statewide fetch serves every corridor |
+| `GET /api/travel-times` | CDOT `destinations`: measured highway times, normalized to named stretches in minutes | 2 min |
 | `GET /api/chain-controls` | Caltrans CWWP2 chain controls, seven districts | 5 min |
 | `GET /api/udot-road-conditions` | UDOT road conditions and restrictions (needs `UDOT_API_KEY`) | 5 min |
 | `GET /api/snotel?stations=842:CO:SNTL,...` (or `?station=`) | NRCS AWDB daily depth + SWE, plus station metadata (`server/snotel.mjs`) | 30 min; station metadata 24 hours; when NRCS fails, each station's newest saved reading (memory, or Neon's stored observations) marked `stale` |
 | `GET /api/resort-status?feed=mtnpowder&id=93` | A resort's own lift and trail board (MtnPowder, POWDR, Aspen, Boyne, or a resort page), allowlisted ids only | 5 to 10 min |
 | `POST /api/places` | What a rider typed as a start: street addresses from the US Census geocoder, towns and ZIPs from Open-Meteo's (`server/places.mjs`). In the body, so an address never reaches a URL or a request log | Never cached |
 | `GET /api/health` | `{ ok: true }`; the full report needs `POWNOW_OPS_TOKEN` | — |
-| `GET /api/cron/<job>` | The historical record: `forecasts-near`, `forecasts-far`, `observations`, `recommendations`. Vercel Cron only (`CRON_SECRET`), Production only | Writes Neon; see docs/historical-record.md |
+| `GET /api/cron/<job>` | The historical record: `forecasts-near`, `forecasts-far`, `observations`, `recommendations`, `corridor-times` (off unless `CORRIDOR_HISTORY_ENABLED=true`). Vercel Cron only (`CRON_SECRET`), Production only | Writes Neon; see docs/historical-record.md |
 | `GET /api/test-drive` | Local development only (404 on Vercel) | — |
 
 Guard rails: an origin allowlist (`CORS_ORIGIN`, moot when same-origin), a
@@ -455,7 +457,9 @@ run open on a bluebird day scores about 3, not like a normal day.
 feed through the proxy: `roadConditions` (surface and chain/traction law by
 segment) and `incidents` (closures, crashes), normalized into one event list
 and filtered by highway name and a mile-marker window per corridor (a crash
-in Grand Junction is on I-70 but not between Denver and Vail).
+in Grand Junction is on I-70 but not between Denver and Vail). On I-70 the
+window is the stretch the route really drives: a closed Eisenhower Tunnel cuts
+off Vail and not Loveland, and a closure at Floyd Hill cuts off Winter Park.
 
 What it will and won't claim: `closed` only for an incident CDOT types as a
 closure whose message says the *road* is closed (a lane closure is not a road
@@ -766,21 +770,28 @@ per candidate departure time.
 **Estimate-first.** Every ranking (Plan, the map, the multi-day range,
 a GPS start) is timed on the app's own route estimate
 (`providers/live/estimateTraffic.ts`): each route's authored free-flow time,
-shaped by the usual ski-traffic rush and the corridor's severity, weighted by
-weekday, weekend or holiday, and lengthened by the route's storm penalty when
-CDOT reports wet, snow-packed or chain-law roads (`engine/inputs.ts`). It makes
-no network call and uses no Google content. Every estimated drive is labelled
+shaped by the usual ski-traffic rush, and lengthened by the route's storm penalty when
+CDOT reports wet, snow-packed or chain-law roads (`engine/inputs.ts`). On I-70
+the rush is a delay at each bottleneck the drive crosses, by direction and kind
+of day, from `data/corridorProfiles` (`engine/corridor.ts` names no road, so
+another corridor is another profile); elsewhere it is one generic curve scaled
+by the corridor's severity and the weekday. Present-tense words about traffic
+are kept for a live CDOT or Google reading; on the estimate the app says
+"usually". It makes no network call and uses no Google content. Every estimated drive is labelled
 Estimate, with "Not live traffic", and its data source reads ESTIMATE, never
 LIVE. Live Google traffic is not part of the default path.
 
 **Simulated, not validated.** Measured against full-curve rankings of the demo
 traffic model (a simulation, not real traffic), over 1,296 scenarios
 (`src/engine/estimateEval.test.ts`, `POWNOW_EVAL=out.json`), the
-estimate's pick is within 0.2 points of the best 99% of the time with no added
-error and 93% with 15% unknowable error (worst 0.6 and 1.5). Ranking with no
-drive data at all, as production did while live traffic was paused, managed
-57% (worst 3.0). Every miss is on a storm day. No real-world validation has
-been run; see `docs/data-sources-and-permissions.md`.
+estimate's pick is within 0.2 points of the best 87% of the time with no added
+error and 83% with 15% unknowable error (worst 1.8 and 2.1). Before I-70 had
+its own bottleneck profiles those were 99% and 93%, because the estimate and
+the demo model then drew the same I-70 curve. The demo model still draws that
+older curve, so the drop measures how far the two now disagree about I-70, not
+which is closer to the road. Ranking with no drive data at all managed 57%
+(worst 3.0). No real-world validation has been run; see
+`docs/data-sources-and-permissions.md`.
 
 **Google Routes budget.** The proxy keeps a budgeted endpoint for a later,
 rider-initiated live check; nothing calls it by default. Every Google call is

@@ -277,16 +277,74 @@ describe('stay or go', () => {
   it('tells you to stay when you are standing in the middle of the wall', () => {
     const advice = stayOrGo(plan(), at(15, 12));
     expect(advice.verdict).toBe('stay');
-    expect(advice.headline).toMatch(/don't leave yet|one more lap|stay a while/i);
+    expect(advice.headline).toMatch(/usually heavy|one more lap|stay a while/i);
     expect(advice.minutesToWait).toBeGreaterThan(30);
     expect(advice.leaveLater!.driveMinutes).toBeLessThan(advice.leaveNow!.driveMinutes);
     // The whole point: waiting is not just less driving, it's a better day.
-    expect(advice.leaveLater!.score).toBeGreaterThan(advice.leaveNow!.score);
-    expect(advice.detail).toMatch(/stay another|hang on/i);
+    expect(advice.leaveLater!.value).toBeGreaterThan(advice.leaveNow!.value);
+    expect(advice.detail).toMatch(/the drive usually runs about .* shorter/i);
+  });
+
+  it('"now" is this minute from the mountain, not the first way home a trip from the front door allows', () => {
+    const inputs = testInputs({ weather: testWeather({ overnightSnowIn: 10 }), inbound: afternoonWall });
+    // Planned at 10:40 from home: the trip's own first return is hours off, and the rider asking is already there.
+    const midMorning = buildPlan({ ...inputs, now: at(10, 40) }, { preferences: DEFAULT_PREFERENCES });
+    expect(midMorning.returnOptions[0]!.departure).toBeGreaterThan(at(12));
+    const advice = stayOrGo(midMorning, at(10, 40));
+    expect(advice.leaveNow!.departure).toBe(at(10, 40));
+    expect(advice.leaveNow!.homeArrival).toBe(at(10, 40) + advice.leaveNow!.driveMinutes);
+  });
+
+  it('says which way the drive goes, and never that waiting gets you home no later', () => {
+    for (const minute of [at(9), at(11), at(13), at(14, 30), at(15, 12)]) {
+      const advice = stayOrGo(plan(), minute);
+      if (advice.verdict !== 'stay') continue;
+      const change = advice.leaveLater!.driveMinutes - advice.leaveNow!.driveMinutes;
+      expect(advice.detail).not.toMatch(/no later/i);
+      expect(advice.detail).toMatch(change <= -5 ? /shorter/ : change >= 5 ? /longer/ : /about the same/);
+    }
+  });
+
+  it('never says what traffic is doing now from the usual pattern alone', () => {
+    const advice = stayOrGo(plan(), at(15, 12));
+    expect(advice.basis).toBe('estimate');
+    expect(advice.headline).not.toBe("DON'T LEAVE YET.");
+    expect(`${advice.headline} ${advice.detail}`).not.toMatch(/stacking|jammed|right now, /i);
+  });
+
+  describe('with a measured highway time home', () => {
+    const NOW_MS = Date.parse('2026-01-17T22:12:00Z');
+    const measured = (minutes: number, ageMinutes = 3) => {
+      const base = plan();
+      const reading = {
+        corridorId: 'i70-west', highway: 'I-70', agency: 'CDOT', agencyPage: { name: 'COtrip', url: 'https://maps.cotrip.org/' }, directionLabel: 'Eastbound',
+        segment: { id: 's', name: 'Vail to C-470', route: 'I-70E', fromMarker: 177, toMarker: 259.8, minutes, updatedAt: new Date(NOW_MS - ageMinutes * 60_000).toISOString() },
+        segmentMiles: 83, freeFlowMinutes: 83, versusTypicalMinutes: 0, checkedAt: new Date(NOW_MS).toISOString(),
+      };
+      return { ...base, highway: { outbound: { slowSpots: [], reading: null }, return: { slowSpots: [], reading } } };
+    };
+
+    it('says do not leave, and what CDOT measured, when the road is slow now', () => {
+      const advice = stayOrGo(measured(140), at(15, 12), { nowMs: NOW_MS });
+      expect(advice).toMatchObject({ basis: 'live', headline: "DON'T LEAVE YET." });
+      expect(advice.detail).toContain('CDOT has Vail to C-470 at 2h20 right now');
+    });
+
+    it('does not call the road heavy on a usually heavy afternoon that CDOT times as quiet', () => {
+      const advice = stayOrGo(measured(84), at(15, 12), { nowMs: NOW_MS });
+      expect(advice.basis).toBe('live');
+      expect(advice.headline).not.toMatch(/don't leave|heavy/i);
+    });
+
+    it('goes back to the usual pattern once the reading is old', () => {
+      expect(stayOrGo(measured(140, 45), at(15, 12), { nowMs: NOW_MS }).basis).toBe('estimate');
+    });
   });
 
   it('calls the window open when leaving now is already the best move', () => {
-    const advice = stayOrGo(plan(), plan().return!.departure);
+    // An ordinary afternoon, lifts turning until four and the same drive all day: last chair is the moment.
+    const steady = buildPlan(testInputs({ weather: testWeather({ overnightSnowIn: 10 }) }), { preferences: DEFAULT_PREFERENCES });
+    const advice = stayOrGo(steady, steady.snowClock.close);
     expect(advice.verdict).toBe('window-open');
     expect(advice.headline).toMatch(/window/i);
   });

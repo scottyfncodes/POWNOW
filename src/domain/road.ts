@@ -12,6 +12,8 @@ import type { RoadCondition } from './conditions';
 export interface RoadClosure {
   description: string;
   location: string;
+  /** The highway it is on, as the agency names it, when the report says: "I-70". */
+  road?: string;
   /** ISO 8601. */
   startedAt: string;
   /** ISO 8601, when known. */

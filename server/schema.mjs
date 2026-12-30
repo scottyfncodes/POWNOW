@@ -119,6 +119,26 @@ export const SCHEMA_STATEMENTS = [
      PRIMARY KEY (origin_id, target_date, horizon_days)
    )`,
   'CREATE INDEX IF NOT EXISTS recommendation_snapshots_target ON recommendation_snapshots (target_date)',
+  /*
+   * One CDOT travel time for one stretch of highway, as CDOT published it. Append-only, and empty until
+   * CORRIDOR_HISTORY_ENABLED is set (docs/historical-record.md): CDOT's storage terms come first.
+   */
+  `CREATE TABLE IF NOT EXISTS corridor_travel_times (
+     corridor_id text NOT NULL,
+     segment_id text NOT NULL,
+     name text NOT NULL,
+     route text NOT NULL,
+     direction text NOT NULL CHECK (direction IN ('ascending', 'descending')),
+     from_marker real NOT NULL,
+     to_marker real NOT NULL,
+     minutes real NOT NULL,
+     observed_at timestamptz NOT NULL,
+     fetched_at timestamptz NOT NULL,
+     run_id bigint,
+     source text NOT NULL,
+     PRIMARY KEY (segment_id, observed_at)
+   )`,
+  'CREATE INDEX IF NOT EXISTS corridor_travel_times_observed ON corridor_travel_times (corridor_id, observed_at)',
 ];
 
 /** Run the schema with a Neon-style `sql.query`, one statement at a time. */

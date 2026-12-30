@@ -100,6 +100,7 @@ function fakeStore() {
     insertObservations: vi.fn(async (rows: unknown[]) => rows.length),
     upsertEngineConfig: vi.fn(async () => undefined),
     insertRecommendations: vi.fn(async (rows: unknown[]) => rows.length),
+    insertCorridorTimes: vi.fn(async (rows: unknown[], _run: { runId: number; fetchedAt: string }) => rows.length),
   };
 }
 
@@ -218,8 +219,26 @@ describe('running a job', () => {
     expect(d.store.upsertEngineConfig).toHaveBeenCalledWith({ hash: configHash(config), engineVersion: 'git:abc', config });
   });
 
-  it('has exactly the four scheduled jobs', () => {
-    expect(HISTORY_JOBS).toEqual(['forecasts-near', 'forecasts-far', 'observations', 'recommendations']);
+  it('has exactly the five scheduled jobs', () => {
+    expect(HISTORY_JOBS).toEqual(['forecasts-near', 'forecasts-far', 'observations', 'recommendations', 'corridor-times']);
+  });
+
+  it('records CDOT times by stretch and direction, on the modelled highway only', async () => {
+    const segment = { id: 'a', name: 'Vail to C-470', route: 'I-70E', fromMarker: 177, toMarker: 259.8, minutes: 82, updatedAt: '2026-12-05T18:38:00Z' };
+    const travelTimes = async () => ({
+      checkedAt: '2026-12-05T18:39:00Z',
+      segments: [
+        segment,
+        { ...segment, id: 'b', name: 'C-470 to Vail', route: 'I-70W', fromMarker: 260, toMarker: 177 },
+        { ...segment, id: 'c', name: 'I-70 to CO-119', route: 'I-25N', fromMarker: 214, toMarker: 240 },
+        { ...segment, id: 'd', name: 'Powhatan to I-225', route: 'I-70W', fromMarker: 291, toMarker: 282 },
+      ],
+    });
+    const d = deps({ travelTimes });
+    const run = await runHistoryJob('corridor-times', d);
+    expect(run).toMatchObject({ status: 'ok', counts: { published: 4, onCorridor: 2, inserted: 2 } });
+    const rows = d.store.insertCorridorTimes.mock.calls[0]![0] as { id: string; direction: string; corridorId: string }[];
+    expect(rows.map((row) => [row.id, row.direction, row.corridorId])).toEqual([['a', 'ascending', 'i70-mountain'], ['b', 'descending', 'i70-mountain']]);
   });
 });
 
@@ -296,6 +315,17 @@ describe('GET /api/cron/<job>', () => {
   it('refuses a request without the cron secret or ops token', async () => {
     expect((await call('observations')).status).toBe(401);
     expect((await call('observations', { authorization: 'Bearer nope' })).status).toBe(401);
+  });
+
+  it('leaves CDOT travel times unrecorded, and touches no database, until they are switched on', async () => {
+    const store = fakeStore();
+    const { status, body } = await call('corridor-times', { authorization: 'Bearer ops-token-value', store });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ status: 'off' });
+    expect(store.startRun).not.toHaveBeenCalled();
+    const { corridorHistoryEnabled } = await import('../../server/index.mjs');
+    expect(corridorHistoryEnabled({ CORRIDOR_HISTORY_ENABLED: 'true', COTRIP_API_KEY: 'k' })).toBe(true);
+    for (const value of [undefined, '', '1', 'false', 'TRUE ']) expect(corridorHistoryEnabled({ CORRIDOR_HISTORY_ENABLED: value, COTRIP_API_KEY: 'k' })).toBe(false);
   });
 
   it('refuses to write from Preview, which shares Production’s database', async () => {

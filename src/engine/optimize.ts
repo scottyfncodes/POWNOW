@@ -6,7 +6,7 @@ import {
   type ScoringWeights,
 } from '@/config/weights';
 import type { TravelCurve } from '@/domain/conditions';
-import type { DepartureOption, ReturnOption, SnowClock, TimingIssue } from '@/domain/plan';
+import type { DepartureOption, HomeOption, ReturnOption, SnowClock, TimingIssue } from '@/domain/plan';
 import { clamp, formatDuration, minuteRange, overlapMinutes, type MinuteOfDay } from '@/domain/time';
 import type { DayInputs } from './inputs';
 import { createQualityIntegral, untrackedAt } from './snowClock';
@@ -123,12 +123,6 @@ export function optimizeDay(
       const homeArrival = leaveMountain + back.durationMinutes;
       const skiQualityMinutes = qualityBetween(firstTurn, skiEnd);
       const waitMinutes = Math.max(0, leaveMountain - clock.close);
-      const backCost =
-        back.durationMinutes *
-        config.driveMinutesPerQualityMinute *
-        (1 + back.congestion * config.congestionPainMultiplier);
-      const latePenalty =
-        Math.max(0, homeArrival - preferences.latestHomeArrival) * config.lateHomePenaltyPerMinute;
 
       const utility =
         skiQualityMinutes +
@@ -137,8 +131,7 @@ export function optimizeDay(
         lineValue -
         waitCost -
         outCost -
-        backCost -
-        latePenalty;
+        homewardCost(back, homeArrival, preferences, config);
 
       candidates.push({
         departure,
@@ -269,6 +262,48 @@ export function optimizeDay(
     unavailableReason: null,
     timingIssue: null,
   };
+}
+
+/** What a drive home costs, in quality-weighted ski minutes: the driving, the traffic, and getting in late. */
+const homewardCost = (
+  back: { durationMinutes: number; congestion: number },
+  homeArrival: MinuteOfDay,
+  preferences: RiderPreferences,
+  config: OptimizerConfig,
+): number =>
+  back.durationMinutes * config.driveMinutesPerQualityMinute * (1 + back.congestion * config.congestionPainMultiplier) +
+  Math.max(0, homeArrival - preferences.latestHomeArrival) * config.lateHomePenaltyPerMinute;
+
+/**
+ * The drive home on its own terms, for someone already up there. `optimizeDay` times a whole trip from the
+ * front door, so before noon its first way home is hours off; this starts at first chair and prices each
+ * time by the same objective with the drive up left out.
+ */
+export function homewardOptions(
+  inputs: DayInputs,
+  clock: SnowClock,
+  preferences: RiderPreferences,
+  config: OptimizerConfig = OPTIMIZER_CONFIG,
+): HomeOption[] {
+  if (inputs.inbound.status !== 'ok' || inputs.inbound.data.samples.length === 0) return [];
+  const inbound = inputs.inbound.data;
+  const lastTimed = inbound.samples.at(-1)!.departure;
+  const qualityBetween = createQualityIntegral(clock);
+  return minuteRange(clock.open, Math.min(clock.close + config.maxWaitAfterLastChair, lastTimed), config.returnStepMinutes).map((departure) => {
+    const back = travelAt(inbound, departure);
+    const homeArrival = departure + back.durationMinutes;
+    return {
+      departure: Math.round(departure),
+      homeArrival: Math.round(homeArrival),
+      driveMinutes: Math.round(back.durationMinutes),
+      congestion: Math.round(back.congestion * 100) / 100,
+      trafficLight: trafficLightFor(back.congestion),
+      value:
+        qualityBetween(clock.open, Math.min(departure, clock.close)) -
+        Math.max(0, departure - clock.close) * config.waitPastLastChairPerMinute -
+        homewardCost(back, homeArrival, preferences, config),
+    };
+  });
 }
 
 function emptyResult(reason: string, timingIssue: TimingIssue): OptimizationResult {

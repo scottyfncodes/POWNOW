@@ -155,7 +155,7 @@ const FACTOR_PHRASES: Record<ScoreFactorKey, { better: string; worse: string }> 
   terrain: { better: 'More terrain open.', worse: 'Less terrain open.' },
   operations: { better: 'More lifts spinning.', worse: 'Shakier lift picture.' },
   travel: { better: 'Shorter drive.', worse: 'Longer drive.' },
-  traffic: { better: 'Cleaner traffic.', worse: 'Worse traffic.' },
+  traffic: { better: 'Usually lighter traffic.', worse: 'Usually heavier traffic.' },
   roads: { better: 'Better roads.', worse: 'Dicier roads.' },
   crowds: { better: 'Quieter.', worse: 'More crowded.' },
   usableTime: { better: 'More time on snow.', worse: 'Less time on snow.' },
@@ -246,7 +246,7 @@ const describeEdge = (factor: ScoreFactor): string => {
     case 'travel':
       return 'a shorter drive';
     case 'traffic':
-      return 'easier traffic';
+      return 'usually easier traffic';
     case 'crowds':
       return 'fewer people';
     case 'terrain':

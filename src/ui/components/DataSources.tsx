@@ -10,7 +10,7 @@ import { ROUTE_ESTIMATE_PROVIDER } from '@/domain/plan';
  * this are real?" — this is the answer, expandable, never hidden.
  */
 /** Agencies by name rather than by internal id. */
-const PROVIDER_NAMES: Record<string, string> = { cotrip: 'CDOT / COtrip', caltrans: 'Caltrans', 'road-reports': 'State road reports' };
+const PROVIDER_NAMES: Record<string, string> = { cotrip: 'CDOT / COtrip', 'cdot-travel-times': 'CDOT / COtrip', caltrans: 'Caltrans', 'road-reports': 'State road reports' };
 
 export function DataSources({ sources }: { sources: DataSourceStatus[] }) {
   return (

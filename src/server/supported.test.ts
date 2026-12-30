@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CORRIDOR_PROFILES } from '@/data/corridorProfiles';
 import { MOUNTAINS } from '@/data/mountains';
 import { ORIGINS } from '@/data/origins';
 import { SNOTEL_STATIONS } from '@/data/snotelStations';
@@ -50,6 +51,7 @@ function expected(): string {
     `export const SUPPORTED_WEATHER_POINTS = ${JSON.stringify(weatherPoints(), null, 2)};`,
     `export const FORECAST_POINT_MOUNTAINS = ${JSON.stringify(forecastPointMountains(), null, 2)};`,
     `export const SNOTEL_HISTORY_STATIONS = ${JSON.stringify(snotelHistoryStations(), null, 2)};`,
+    `export const CORRIDOR_HISTORY_HIGHWAYS = ${JSON.stringify(historyHighways(), null, 2)};`,
     '',
   ].join('\n');
 }
@@ -64,6 +66,15 @@ function weatherPoints(): { forecast: string[]; point: string[] } {
   );
   return { forecast: [...forecast].sort(), point: [...point].sort() };
 }
+
+/** The stretch of each modelled highway whose published travel times are worth keeping. */
+const historyHighways = () =>
+  CORRIDOR_PROFILES.map((profile) => ({
+    corridorId: profile.id,
+    routes: profile.feedRoute,
+    fromMarker: profile.nodes[0]!.marker,
+    toMarker: profile.nodes.at(-1)!.marker + 1,
+  }));
 
 /** Forecast point key -> the mountains whose forecast it is. */
 function forecastPointMountains(): Record<string, string[]> {

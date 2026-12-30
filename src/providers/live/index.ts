@@ -1,4 +1,5 @@
 import type { ProviderRegistry } from '@/providers/types';
+import { CdotTravelTimesProvider } from './cdotTravelTimes';
 import { CaltransRoadProvider } from './caltransRoad';
 import { CotripRoadProvider } from './cotripRoad';
 import { NOT_CONNECTED, RoadReportsProvider } from './roadReports';
@@ -12,6 +13,7 @@ import { LiveParkingProvider } from './parking';
 import { LivePricingProvider } from './pricing';
 import { SnotelSnowpackProvider } from './snotelSnowpack';
 import {
+  UnavailableCorridorTimesProvider,
   UnavailablePlacesProvider,
   UnavailableRoadConditionProvider,
   UnavailableSnowpackProvider,
@@ -58,6 +60,7 @@ export interface LiveRegistryOptions {
  * | alerts | always | (no fallback — this has no config knob) |
  * | traffic | always: the app's own route estimate (no network; CDOT road reports adjust it in `engine/inputs.ts`) | |
  * | roads | proxy set and `enableRoadConditions` (default true): each corridor's state agency (CDOT, Caltrans, UDOT; `roadReports.ts`) | `unavailable` |
+ * | corridorTimes | proxy set and `enableRoadConditions`: CDOT's measured times on the stretches it publishes | `unavailable` |
  * | snowpack | `trafficApiBaseUrl` set (SNOTEL via the proxy) | `unavailable` |
  * | mountain (operations) | the resort's own feed (via proxy), else Liftie | `unavailable` |
  * | mountain (crowds) | never — retired, see `mountainStatus.ts` | `unavailable` |
@@ -93,6 +96,7 @@ export function createLiveRegistry(options: LiveRegistryOptions = {}): ProviderR
             udot: new UdotRoadProvider({ apiBaseUrl: apiBaseUrl!, notConnected: NOT_CONNECTED.utah! }),
           })
         : new UnavailableRoadConditionProvider(),
+    corridorTimes: hasProxy && roadConditionsEnabled ? new CdotTravelTimesProvider({ apiBaseUrl: apiBaseUrl! }) : new UnavailableCorridorTimesProvider(),
     snowpack: hasProxy ? new SnotelSnowpackProvider({ apiBaseUrl: apiBaseUrl! }) : new UnavailableSnowpackProvider(),
     parking: new LiveParkingProvider(),
     // No slot in this registry is ever a demo implementation — a config-time

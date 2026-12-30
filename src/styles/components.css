@@ -1595,6 +1595,12 @@
   background: rgba(79, 224, 160, 0.08);
 }
 
+.stayorgo-when {
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
 .stayorgo-head {
   font-size: 20px;
   font-weight: 900;
@@ -1614,6 +1620,12 @@
   font-size: 14px;
   line-height: 1.5;
   color: var(--ink-dim);
+}
+
+.stayorgo-basis {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-faint);
 }
 
 .stayorgo-compare {

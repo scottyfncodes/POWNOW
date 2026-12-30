@@ -1,5 +1,6 @@
 import type { DayRisk } from './risk';
 import type { WeatherAlert } from './alerts';
+import type { CorridorReading, CorridorSource, EvidenceBasis } from './corridor';
 import type { ElevationConditions, HourlyWeather, OperationsReport, RoadCondition, SnowHistory } from './conditions';
 import type { DateKey } from './dates';
 import type { GeoPoint, Mountain, Origin, PassAffiliation } from './mountain';
@@ -195,6 +196,20 @@ export interface ReturnOption {
   trafficLight: 'green' | 'yellow' | 'red';
 }
 
+/**
+ * Leaving the mountain at one time, for a rider who is already on it: the drive up is behind them, so only
+ * the skiing still to come and the drive home count.
+ */
+export interface HomeOption {
+  departure: MinuteOfDay;
+  homeArrival: MinuteOfDay;
+  driveMinutes: Minutes;
+  congestion: number;
+  trafficLight: 'green' | 'yellow' | 'red';
+  /** Quality-weighted ski minutes since the lifts opened, less what the drive home costs. For comparing times of one day only. */
+  value: number;
+}
+
 export interface Tradeoff {
   text: string;
   /** True when this is a point in the alternative's favour. */
@@ -254,6 +269,23 @@ export const ROUTE_ESTIMATE_PROVIDER = 'route-estimate';
  * model), `estimate` (the app's own route estimate), or `none` (no drive data at all).
  */
 export type TravelBasis = 'traffic' | 'estimate' | 'none';
+
+/** One place the drive usually slows, at the hour this plan gets there. */
+export interface SlowSpot {
+  name: string;
+  at: MinuteOfDay;
+  minutes: Minutes;
+  /** Whether the hours of this rush are published. The size of it is always POW NOW's estimate unless `size` says otherwise. */
+  timing: EvidenceBasis;
+  size: EvidenceBasis;
+  sources: CorridorSource[];
+}
+
+/** One leg's highway evidence: the usual slow spots, and what the agency measures on it right now. */
+export interface HighwayRead {
+  slowSpots: SlowSpot[];
+  reading: CorridorReading | null;
+}
 
 export interface SkiDayPlan {
   mountain: Mountain;
@@ -322,6 +354,8 @@ export interface SkiDayPlan {
   departureOptions: DepartureOption[];
   return: ReturnOption | null;
   returnOptions: ReturnOption[];
+  /** Leaving from the mountain itself, every few minutes from first chair on. Empty when the drive home cannot be timed. */
+  homeOptions: HomeOption[];
   /** Real route distance — Google's reported figure when traffic is live, the pre-authored/estimated figure otherwise. `null` only when no route at all was resolved. */
   routeDistanceMiles: number | null;
   /** The corridor/road description for the route actually used, e.g. "I-70 west to Avon". */
@@ -337,6 +371,8 @@ export interface SkiDayPlan {
   provenance: Provenance;
   /** What the drive times rest on. A mountain never outranks another on a weaker basis. */
   travelBasis: TravelBasis;
+  /** What is known about the modelled highway on each leg; null when the route uses none. */
+  highway: { outbound: HighwayRead; return: HighwayRead } | null;
   /**
    * The primary route's road report, attributed to the agency that made it: a reported road
    * condition, kept apart from the drive estimate and from live traffic. Null with `roadReportNote`
@@ -395,8 +431,10 @@ export interface StayOrGoAdvice {
   verdict: 'go-now' | 'stay' | 'window-open';
   headline: string;
   detail: string;
+  /** What the words about traffic rest on: a measurement of the road now, or the usual pattern. */
+  basis: 'live' | 'estimate';
   /** Leave right now vs. the recommended later departure. */
-  leaveNow: ReturnOption | null;
-  leaveLater: ReturnOption | null;
+  leaveNow: HomeOption | null;
+  leaveLater: HomeOption | null;
   minutesToWait: Minutes;
 }

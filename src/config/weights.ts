@@ -134,6 +134,11 @@ export const OPTIMIZER_CONFIG = {
   sleepValuePerMinute: 0.35,
   /** Value of hanging around the mountain after last chair (après, waiting out traffic). */
   apresValuePerMinute: 0.08,
+  /**
+   * For a rider already up there deciding when to drive: what a minute waiting past last chair costs. An
+   * hour of it has to save roughly ten minutes of slow driving, or the advice is to go home.
+   */
+  waitPastLastChairPerMinute: 0.1,
   /** Penalty per minute home later than the rider wants. */
   lateHomePenaltyPerMinute: 1.5,
   /** Cost of standing in the parking lot before the lifts turn. */
