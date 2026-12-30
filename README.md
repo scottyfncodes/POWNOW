@@ -689,6 +689,13 @@ day's confidence. It never silently becomes a plausible-looking number.
 
 The score is decision support. It is not a measurement of anything.
 
+### How good are the I-70 times?
+
+`npm run check:i70` watches the live road for a few hours and prints how far off
+the usual pattern and the short forecast were from CDOT's measured times. It
+also runs by itself on ski mornings and afternoons (the "Check I-70 times"
+workflow). It keeps none of CDOT's times. See `docs/checking-i70.md`.
+
 ### Adding a mountain
 
 Add an entry to `src/data/mountains.ts` with its access routes, a Liftie id in
