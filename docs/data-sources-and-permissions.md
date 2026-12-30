@@ -186,11 +186,15 @@ known; and CDOT's own published update intervals, which could not be found.
 - Unresolved: whether aggregate statistics derived from Google responses count
   as caching. No Google-derived validation runs until this is settled.
 
-#### Google is refusing Production's key (open since November 29, 2026)
+#### Google refused Production's key (November 29 to December 29, 2026, fixed)
 
-What is known:
+Fixed on December 29, 2026: the owner replaced Production's key, and the first
+call with it was answered. What was wrong with the old key or its project was
+never confirmed. If it happens again, start here.
 
-- Every call gets `403 PERMISSION_DENIED`, "The caller does not have
+What was known:
+
+- Every call got `403 PERMISSION_DENIED`, "The caller does not have
   permission", with no reason and no details. Google documents no cause for
   exactly that answer.
 - It is not a missing, invalid, deleted or restricted key, a disabled API or
@@ -201,7 +205,7 @@ What is known:
   with billing; a "Maps Demo Key", whose daily limit Google may set to zero
   without notice; or a key tied to a service account without a role.
 - Production's key was last saved on September 9 and Preview's on September
-  29. If a newer key was made then, Production never got it.
+  29. If a newer key was made then, Production did not get it until December 29.
 
 What the server does about it: the refusal opens the breaker, and `secondOpinion`
 (`server/index.mjs`) asks Google twice more with the same key, a route without
