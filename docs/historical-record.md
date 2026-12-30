@@ -25,6 +25,7 @@ refreshed in place.
 | `snow_observations_latest` (view) | the newest published version of each value | |
 | `snotel_stations` | a station's NRCS metadata and whether its name still matches ours | `triplet` |
 | `recommendation_snapshots` | one city's ranked field for one ski day | `(origin_id, target_date, horizon_days)` |
+| `corridor_travel_times` (empty until switched on) | one CDOT travel time for one I-70 stretch and direction, as CDOT published it | `(segment_id, observed_at)` |
 | `engine_configs` | a scoring configuration (weights, optimizer, default rider), stored once | `config_hash` |
 | `history_runs` | one job run: trigger, deployment, status, counts, errors | `id` |
 
@@ -97,6 +98,7 @@ Checked before anything is persisted.
 | Open-Meteo forecasts | Yes | CC BY 4.0 (open-meteo.com/en/licence), which allows copying and redistribution with credit; free tier is non-commercial (open-meteo.com/en/terms) |
 | NRCS SNOTEL | Yes | USDA site policy (usda.gov/policies-and-links): "public information and may be distributed or copied"; US Government work, 17 U.S.C. 105 |
 | Google Routes | Never | Google's terms forbid caching Routes results. Rankings never call Google; recommendation snapshots time drives on the route estimate |
+| CDOT travel times | **Off** | Storage terms not confirmed. Built behind `CORRIDOR_HISTORY_ENABLED`; see below |
 | CDOT, UDOT road reports | No | Storage terms not confirmed (see data-sources-and-permissions.md) |
 | Caltrans | No | Published permission exists, but nothing here needs its content |
 | Resort lift boards, Liftie | No | Terms unknown |
@@ -107,6 +109,21 @@ reports, lift boards) come from sources whose storage terms are not
 confirmed, so the snapshot keeps only each such feed's status and fetch time,
 never its content. Revisit this before any of it is published.
 
+### Corridor history: switching it on
+
+`corridor-times` records CDOT's measured I-70 times by stretch, direction and
+the time CDOT gives, so the usual-delay estimates can one day be checked
+against real weekends. It is off. Until `CORRIDOR_HISTORY_ENABLED` is exactly
+`true` the job answers `{"status":"off"}` and never opens the database.
+
+1. Confirm CDOT's terms allow storing travel times (the terms accepted with
+   the data.cotrip.org key).
+2. Run `npm run db:migrate`, which adds `corridor_travel_times`.
+3. Set `CORRIDOR_HISTORY_ENABLED=true` for Production only, and redeploy.
+4. Check `history_runs` for `corridor-times` with status `ok`.
+
+Turning it on without step 2 fails each run and records why.
+
 ## Schedule
 
 | Job | Cron (UTC) | Mountain time | What it costs upstream |
@@ -115,6 +132,7 @@ never its content. Revisit this before any of it is published.
 | `forecasts-far` | `55 5,17 * * *` | 10:55 p.m., 10:55 a.m. | Same, for the 16-day span |
 | `observations` | `20 15,21 * * *` | 8:20 a.m., 2:20 p.m. | 1 NRCS metadata request and 3 data requests |
 | `recommendations` | `35 11 * * *` | 4:35 a.m. | The same proxy calls 18 riders opening the app would make, served in-process from the proxy's caches |
+| `corridor-times` | `7,22,37,52 * * * *` | every 15 min | Off: nothing. On: the 2 page reads of CDOT `destinations` riders already share |
 
 The forecast jobs refresh a point only when its shared copy is past the
 window riders already use (1 hour near, 2 hours far), so they can never push
@@ -155,6 +173,7 @@ Measured on PostgreSQL with real-shaped data, including indexes and TOAST:
 | `forecast_snapshots` far | about 1.6 KB | 136 | about 0.2 MB |
 | `recommendation_snapshots` | about 4.5 KB | 72 | about 0.3 MB |
 | `snow_observations` | about 120 B | about 130 new | under 20 KB |
+| `corridor_travel_times`, when on (estimated, not measured) | about 300 B | up to about 5,100 (53 stretches × 96) | about 1.5 MB |
 | runs, stations, configs | | | negligible |
 
 About 1.65 MB a day: about 250 MB for a 150-day season, about 600 MB if it
@@ -163,6 +182,9 @@ runs all year. The Neon branch's logical size limit is 1 GiB and it held
 rolling old forecast hours up into daily totals, ending collection out of
 season, or a paid Neon plan. The jobs wake the database about 15 times a day,
 a few minutes each at 0.25 CU.
+
+Corridor history would roughly double that, and a run every 15 minutes keeps
+the database awake most of the day. Weigh the compute before switching it on.
 
 ## Matching forecasts to observations (the validation plan)
 

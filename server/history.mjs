@@ -4,13 +4,14 @@
  * what actually happened. Schema in server/schema.mjs; schedule, matching and
  * the validation plan in docs/historical-record.md.
  *
- * Four jobs, each one scheduled GET (vercel.json `crons`) to
+ * Five jobs, each one scheduled GET (vercel.json `crons`) to
  * `/api/cron/<job>` (api/cron/[job].mjs):
  *
  *   forecasts-near   every 3 h   each mountain's 7-day forecast as issued
  *   forecasts-far    twice daily the 16-day forecast, daily totals only
  *   observations     twice daily SNOTEL daily values with NRCS quality flags
  *   recommendations  daily       every city's ranked field, today + 3 days
+ *   corridor-times   every 15 min CDOT's measured highway times, only with CORRIDOR_HISTORY_ENABLED
  *
  * Forecasts are read through the shared weather cache (server/weather.mjs), so
  * a point a rider refreshed in the last hour costs no Open-Meteo call at all,
@@ -30,15 +31,17 @@
  *
  * Licensing: only sources whose terms allow storage are written (Open-Meteo,
  * CC BY 4.0; NRCS SNOTEL, US Government public data). Nothing from Google
- * Routes, and no CDOT, UDOT, Caltrans, resort or Liftie content: a
- * recommendation snapshot keeps POW NOW's own numbers and each feed's status.
+ * Routes, and no UDOT, Caltrans, resort or Liftie content: a recommendation
+ * snapshot keeps POW NOW's own numbers and each feed's status. CDOT's terms for
+ * storage are not confirmed, so `corridor-times` writes nothing until the
+ * owner sets CORRIDOR_HISTORY_ENABLED.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { parsePointKey } from './openMeteo.mjs';
 import { isoDateDaysAgo } from './snotel.mjs';
-import { FORECAST_POINT_MOUNTAINS, SNOTEL_HISTORY_STATIONS } from './supported.mjs';
+import { CORRIDOR_HISTORY_HIGHWAYS, FORECAST_POINT_MOUNTAINS, SNOTEL_HISTORY_STATIONS } from './supported.mjs';
 
-export const HISTORY_JOBS = ['forecasts-near', 'forecasts-far', 'observations', 'recommendations'];
+export const HISTORY_JOBS = ['forecasts-near', 'forecasts-far', 'observations', 'recommendations', 'corridor-times'];
 /** Hourly arrays are kept for the first three days of a near forecast; every day keeps daily totals. */
 export const HOURLY_HISTORY_HOURS = 72;
 /** SNOTEL revises recent days; each run re-reads this many and records only what changed. */
@@ -321,6 +324,34 @@ export async function runRecommendationJob({ engine, store, runId, nowMs, engine
   };
 }
 
+/* ---------------------------------------------------------- corridor times */
+
+/** The published stretches that lie on a modelled ski highway, as history rows. */
+export function corridorRows(segments, highways = CORRIDOR_HISTORY_HIGHWAYS) {
+  return segments.flatMap((segment) => {
+    const direction = segment.toMarker > segment.fromMarker ? 'ascending' : 'descending';
+    const highway = highways.find(
+      (candidate) =>
+        candidate.routes[direction] === segment.route &&
+        Math.min(segment.fromMarker, segment.toMarker) >= candidate.fromMarker &&
+        Math.max(segment.fromMarker, segment.toMarker) <= candidate.toMarker,
+    );
+    return highway ? [{ ...segment, corridorId: highway.corridorId, direction }] : [];
+  });
+}
+
+export async function runCorridorJob({ travelTimes, store, runId }) {
+  const times = await travelTimes();
+  if (!times) throw new Error('CDOT returned travel times this server does not recognize.');
+  const rows = corridorRows(times.segments);
+  const inserted = await store.insertCorridorTimes(rows, { runId, fetchedAt: times.checkedAt });
+  return {
+    counts: { published: times.segments.length, onCorridor: rows.length, inserted, alreadyRecorded: rows.length - inserted },
+    errors: [],
+    failed: rows.length === 0,
+  };
+}
+
 /* ------------------------------------------------------------------- store */
 
 const CHUNK = 20;
@@ -408,6 +439,20 @@ export function createHistoryStore(sql) {
       }
       return inserted;
     },
+    async insertCorridorTimes(rows, { runId, fetchedAt }) {
+      if (rows.length === 0) return 0;
+      return count(
+        `WITH ins AS (
+           INSERT INTO corridor_travel_times (corridor_id, segment_id, name, route, direction, from_marker, to_marker, minutes, observed_at, fetched_at, run_id, source)
+           SELECT r->>'corridorId', r->>'id', r->>'name', r->>'route', r->>'direction', (r->>'fromMarker')::real, (r->>'toMarker')::real,
+             (r->>'minutes')::real, (r->>'updatedAt')::timestamptz, $2::timestamptz, $3::bigint, 'cdot-cotrip'
+           FROM jsonb_array_elements($1::jsonb) AS r
+           ON CONFLICT DO NOTHING
+           RETURNING 1)
+         SELECT count(*)::int AS n FROM ins`,
+        [JSON.stringify(rows), fetchedAt, runId],
+      );
+    },
     async upsertEngineConfig({ hash, engineVersion, config }) {
       await sql.query(
         'INSERT INTO engine_configs (config_hash, first_engine_version, config) VALUES ($1, $2, $3::jsonb) ON CONFLICT DO NOTHING',
@@ -438,7 +483,7 @@ export function createHistoryStore(sql) {
 /* ----------------------------------------------------------------- runner */
 
 /** Runs one job and records it. Never throws: the outcome is in the returned run. */
-export async function runHistoryJob(job, { trigger, deployment, store, weather, snotel, loadEngine, apiBaseUrl, log = console, now = () => Date.now() }) {
+export async function runHistoryJob(job, { trigger, deployment, store, weather, snotel, travelTimes, loadEngine, apiBaseUrl, log = console, now = () => Date.now() }) {
   const started = now();
   const runId = await store.startRun(job, trigger, deployment);
   let outcome;
@@ -448,6 +493,8 @@ export async function runHistoryJob(job, { trigger, deployment, store, weather, 
       outcome.failed = outcome.counts.snapshots === 0;
     } else if (job === 'observations') {
       outcome = await runObservationJob({ snotel, store, runId, nowMs: started });
+    } else if (job === 'corridor-times') {
+      outcome = await runCorridorJob({ travelTimes, store, runId });
     } else {
       const engine = await loadEngine();
       outcome = await runRecommendationJob({ engine, store, runId, nowMs: started, engineVersion: deployment, apiBaseUrl });

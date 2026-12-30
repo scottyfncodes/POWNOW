@@ -1,4 +1,5 @@
 import { corridorFor, CORRIDOR_REGION } from '@/data/corridors';
+import type { RoadStretch } from '@/domain/corridor';
 import type { RoadStatus } from '@/domain/road';
 import { type Availability, unavailable } from '@/domain/provenance';
 import type { ProviderContext, RoadConditionProvider } from '@/providers/types';
@@ -43,11 +44,11 @@ export class RoadReportsProvider implements RoadConditionProvider {
 
   constructor(private readonly sources: RoadSources) {}
 
-  async getCorridorStatus(corridorId: string, context: ProviderContext): Promise<Availability<RoadStatus>> {
+  async getCorridorStatus(corridorId: string, context: ProviderContext, stretch?: RoadStretch): Promise<Availability<RoadStatus>> {
     const source = this.sourceFor(corridorId);
     if (typeof source === 'string') return unavailable(this.id, source);
     try {
-      return await source.getCorridorStatus(corridorId, context);
+      return await source.getCorridorStatus(corridorId, context, stretch);
     } catch (error) {
       return unavailable(source.id, error instanceof Error ? error.message : 'Road report request failed.');
     }

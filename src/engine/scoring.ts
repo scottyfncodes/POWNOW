@@ -474,10 +474,10 @@ function trafficFactor(departure: DepartureOption | null, ret: ReturnOption | nu
     value,
     note:
       worst < 0.3
-        ? 'Both drives look clean if you hit the times.'
+        ? 'Both drives usually run light at these times.'
         : worst < 0.62
-          ? 'Some slow going, nothing brutal.'
-          : 'Heavy traffic on at least one leg.',
+          ? 'Usually some slow going, nothing brutal.'
+          : 'Usually heavy on at least one leg.',
   };
 }
 

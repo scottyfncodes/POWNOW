@@ -30,6 +30,7 @@ never bypassed: an undocumented internal endpoint is not a published API.
 | State | Road reports | Status | Code |
 |---|---|---|---|
 | Colorado | CDOT / COtrip: surface conditions, chain and traction law, incidents and closures | Live (since before the estimate-first work). Licence terms not yet confirmed: see below. | `providers/live/cotripRoad.ts`, `server/index.mjs` `/api/road-conditions` |
+| Colorado, I-70 only | CDOT / COtrip `destinations`: measured travel times for named highway stretches, both directions, between Vail (mile 177) and Denver | Live. A stretch of highway, never a whole drive. Licence terms as above. | `providers/live/cdotTravelTimes.ts`, `engine/corridor.ts`, `server/index.mjs` `/api/travel-times` |
 | California | Caltrans CWWP2 chain controls | Live. Chain controls only: no closures, no surface conditions. | `providers/live/caltransRoad.ts`, `server/index.mjs` `/api/chain-controls` |
 | Utah | UDOT Traffic Developer API: road condition and restriction per segment | Built; goes live when `UDOT_API_KEY` is set on the server. Until then riders see "Utah road reports (UDOT) are not connected yet." Closures are not read. | `providers/live/udotRoad.ts`, `server/index.mjs` `/api/udot-road-conditions` |
 | New Mexico | NMDOT | Not connected: no published API (see below). Riders see "New Mexico road reports are not connected yet." | `providers/live/roadReports.ts` |
@@ -83,6 +84,29 @@ terms first.
   when the key was registered.
 - Not confirmed: public display, future monetization, attribution, caching,
   rate limits, required disclaimers. POW NOW names CDOT on every report.
+
+#### What the feed actually holds
+
+Read from production with the server-side key on 2026-12-30, about 02:18 to
+02:40 UTC (a weekday evening). `https://data.cotrip.org/api/v1/<collection>`,
+each a GeoJSON FeatureCollection. Records come 100 to a page; the next page's
+offset is in a `next-offset` response header written as `b'...'`, and `None`
+on the last page. Every page has to be read: until this was found the app saw
+the first 100 of 198 road-condition sections, which left out Berthoud Pass,
+I-70 from Frisco to the tunnel and from Empire to Floyd Hill, and most of
+US 285.
+
+| Collection | Records (I-70) | Fields used or useful | Freshness seen | Gaps |
+|---|---|---|---|---|
+| `destinations` (travel times) | 133 (53 usable I-70 stretches) | `name`, `travelTime` (seconds), `lastUpdated`, `segmentParts[]` {`route` "I-70E", `startMarker`, `endMarker`} | each stretch updated about every 5 minutes; 1 to 6 minutes old when read | Nothing west of Vail, nothing on US 40, US 6 or CO 9. Some I-70 records end on another road (the airport, E-470), whose markers are not I-70's; those are dropped |
+| `roadConditions` | 198 on 2 pages | `routeName` (no direction), `name`, `primaryMP`, `secondaryMP`, `currentConditions[]` {`conditionDescription` "3 - dry", "9 - icy spots", `updateTime`, `sourceType`} | sections updated by hand, 2 to 16 hours old when read | `sourceType` `NDFD` entries are forecast text, not reports; skipped |
+| `incidents` | 8 statewide | `type`, `direction`, `startMarker`, `endMarker`, `laneImpacts[]`, `startTime`, `estimatedClearTime`, `travelerInformationMessage` | minutes | includes non-events such as "MEXL Open" |
+| `weatherStations` | 171 (79) | `marker`, `direction`, `communicationStatus`, `lastUpdated`, `sensors[]` {`type`, `currentReading`} | minutes | not used |
+| `signs` | not used | `displayStatus`, `messageText`, `marker`, `activationTime` | | free text for drivers, not data |
+| `plannedEvents` | 140 (23) | `startMarker`, `endMarker`, `schedule[]`, `laneImpacts[]`, `project` | | not used |
+
+Not seen: a busy weekend, so how the travel times behave in a jam is not yet
+known; and CDOT's own published update intervals, which could not be found.
 
 ### UDOT: permitted by published terms; waiting on a key
 
@@ -235,7 +259,8 @@ terms first.
 
 | Source | Server | CDN | Browser | Upstream requests |
 |---|---|---|---|---|
-| CDOT | 5 min (`ROAD_CACHE_TTL_SECONDS`, shared via Vercel KV when set) | `s-maxage=300, stale-while-revalidate=75` | 5 min | 2 calls (roadConditions, incidents) per 5 min per warm instance at most |
+| CDOT road reports | 5 min (`ROAD_CACHE_TTL_SECONDS`, shared via Vercel KV when set) | `s-maxage=300, stale-while-revalidate=75` | 5 min | 3 calls (2 pages of roadConditions, 1 of incidents) per 5 min per warm instance |
+| CDOT travel times | 2 min | `s-maxage=60` | 2 min; a time older than 20 min is not shown or used | 2 pages per 2 min per warm instance |
 | Caltrans | 5 min (same setting) | same | 5 min | 7 district files per 5 min per warm instance at most |
 | UDOT | 5 min (same setting) | same | 5 min | 1 call per 5 min per warm instance at most; 0 without a key |
 | Open-Meteo | one copy per point: 1 hour for today through day 5, 2 hours for days 6 to 14, kept in memory and the shared `weather_cache` table; a stale copy up to 6 hours old when Open-Meteo fails | `s-maxage=300` on an all-fresh answer, none otherwise | 10 min (today), 30 min (another day) | per point per window, whoever asks: a cold Denver Today is 1 request covering 28 forecast points and 2 covering 56 base and summit points; warm, 0 |
@@ -245,13 +270,35 @@ terms first.
 The cached road data is the agencies' own public reports, used to show the
 current report; nothing is stored beyond these windows. The historical record
 keeps only Open-Meteo and SNOTEL data, plus POW NOW's own recommendation
-numbers with each feed's status (docs/historical-record.md).
+numbers with each feed's status (docs/historical-record.md). It can also keep
+CDOT's travel times, behind `CORRIDOR_HISTORY_ENABLED`, which is off until
+CDOT's storage terms are confirmed.
+
+## Usual traffic on I-70
+
+`data/corridorProfiles/i70Mountain.ts` holds the usual delay at Floyd Hill,
+Idaho Springs, Georgetown, the Eisenhower Tunnel and Vail Pass, by direction,
+for a weekday, Friday, Saturday, Sunday and each part of a holiday weekend.
+
+- **The hours are published.** Each comes from a CDOT report or travel
+  advisory, cited beside it in the code with what it says.
+- **The minutes are POW NOW's estimate.** CDOT publishes volumes, speeds and
+  travel-time indexes, not minutes lost at each place. The sizes are set so a
+  Saturday's drive up lands inside CDOT's published C-470 to Copper times (75
+  to 85 minutes), and are labelled Estimate wherever they are shown.
+- **Midweek has no rush**: CDOT's corridor study found no congested hours on
+  winter weekdays.
+- Every other highway keeps the earlier generic rush curve, an estimate with
+  no published source.
+
+CDOT's reports are cited, not copied. The GoI70 weekend forecast and COtrip's
+cameras are not read.
 
 ## Rate limits
 
 | Source | Published limit | POW NOW's rate |
 |---|---|---|
-| CDOT | not known | under 1 call a minute per instance |
+| CDOT | not known | under 2 calls a minute per instance, all feeds together |
 | Caltrans | none stated | 7 calls per 5 minutes per instance |
 | UDOT | 10 calls per 60 seconds per key | 1 call per 5 minutes per instance |
 | Open-Meteo (free tier) | under 10,000 calls a day, 5,000 an hour, 600 a minute, per IP and application | worst case, every mountain's every forecast kept warm all day: 211 calls an hour for today through day 5 (68 forecast points × 1.1, 136 base and summit points × 1) and 259 every two hours further out, about 8,200 a day; a cold burst of everything at once is 470, under 600 a minute |
@@ -273,7 +320,7 @@ None of these blocks a live feed under the gate above. All must be
 reevaluated before monetization.
 
 1. CDOT: the terms accepted with the data.cotrip.org key (display, monetization,
-   attribution, caching, rate limits, disclaimers). Read them in the
+   attribution, caching, storage, rate limits, disclaimers). Read them in the
    data.cotrip.org account; no public copy exists.
 2. UDOT: no published licence or caching terms beyond the API documentation
    and disclaimer.

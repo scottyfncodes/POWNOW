@@ -69,8 +69,9 @@ export const TRAFFIC_GLYPH: Record<'green' | 'yellow' | 'red', string> = {
   red: '○',
 };
 
+/** Amounts, not observations: these name an expected level under a "Typical traffic" heading, never what the road is doing now. */
 export const TRAFFIC_WORD: Record<'green' | 'yellow' | 'red', string> = {
-  green: 'Flowing',
-  yellow: 'Slow',
-  red: 'Jammed',
+  green: 'Light',
+  yellow: 'Moderate',
+  red: 'Heavy',
 };

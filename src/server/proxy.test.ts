@@ -295,6 +295,99 @@ describe('the traffic routes, end to end with Google stubbed', () => {
   });
 });
 
+describe('the CDOT feeds', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  /** CDOT as it behaves live: 100 records a page, the next page's offset in a header as a Python bytes literal. */
+  async function get(path: string, pages: Record<string, { features: unknown[]; next?: string; status?: number }>) {
+    vi.resetModules();
+    vi.stubEnv('COTRIP_API_KEY', 'cdot-test-key');
+    const fetchSpy = vi.fn(async (href: string) => {
+      const url = new URL(href);
+      const page = pages[`${url.pathname.split('/').pop()}${url.searchParams.get('offset') ? `@${url.searchParams.get('offset')}` : ''}`];
+      if (!page) return new Response('{}', { status: 500 });
+      return new Response(JSON.stringify({ type: 'FeatureCollection', features: page.features }), {
+        status: page.status ?? 200,
+        headers: { 'next-offset': page.next ? `b'${page.next}'` : 'None' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const { handleRequest } = await import('../../server/index.mjs');
+    const req = Object.assign(Readable.from([]), { method: 'GET', url: path, headers: { host: 'localhost' }, socket: { remoteAddress: '127.0.0.1' } });
+    let status = 0;
+    let text = '';
+    const res = {
+      headersSent: false,
+      writeHead(code: number) {
+        status = code;
+        return res;
+      },
+      setHeader() {},
+      end(chunk?: string) {
+        text = chunk ?? '';
+      },
+    };
+    await handleRequest(req as never, res as never);
+    return { status, text, json: JSON.parse(text) };
+  }
+
+  const section = (name: string, primaryMP: number, secondaryMP: number, conditionDescription: string, sourceType = 'OPERATOR') => ({
+    type: 'Feature',
+    geometry: null,
+    properties: { routeName: 'I-70', name, primaryMP, secondaryMP, currentConditions: [{ conditionDescription, sourceType, updateTime: 1798600000000 }] },
+  });
+
+  it('reads every page of road conditions, with each section\'s own markers and update time', async () => {
+    const { status, json } = await get('/api/road-conditions', {
+      roadConditions: { features: [section('Vail', 176, 190, '3 - dry')], next: 'abc=' },
+      'roadConditions@abc=': { features: [section('Idaho Springs', 238.7, 252.4, '9 - icy spots'), section('Forecast', 238.7, 252.4, 'forecast text included', 'NDFD')] },
+      incidents: { features: [] },
+    });
+    expect(status).toBe(200);
+    expect(json.events).toHaveLength(2);
+    expect(json.events[1]).toMatchObject({ description: '9 - icy spots', startMarker: 238.7, endMarker: 252.4, lastUpdated: new Date(1798600000000).toISOString() });
+  });
+
+  it('fails the whole read when a page is missing: half the state\'s roads never pass for all of them', async () => {
+    const { status, text } = await get('/api/road-conditions', {
+      roadConditions: { features: [section('Vail', 176, 190, '3 - dry')], next: 'abc=' },
+      incidents: { features: [] },
+    });
+    expect(status).toBe(502);
+    expect(text).not.toContain('cdot-test-key');
+  });
+
+  const time = (name: string, route: string, startMarker: number, endMarker: number, travelTime = 4920) => ({
+    type: 'Feature',
+    properties: { id: `OpenTMS-${name}`, name, travelTime, lastUpdated: '2026-12-30T02:20:42.767Z', segmentParts: [{ route, startMarker, endMarker }] },
+  });
+
+  it('serves travel times as minutes for a named stretch, and drops records whose markers are on another road', async () => {
+    const { status, json } = await get('/api/travel-times', {
+      destinations: {
+        features: [
+          time('070E177 Vail (VMS) to DEN/C-470', 'I-70E', 177, 259.8),
+          time('070W232 US 40/Empire to Tunnel (east entrance)', 'I-70W', 232, 215.39, 960),
+          time('070E204 Silverthorne to DIA', 'I-70E', 204.6, 10),
+          time('470W006 Quincy to I-70', 'CO-470W', 6.9, 0),
+          time('070E177 Vail (VMS) to Frisco', 'I-70E', 177, 200.8, 0),
+        ],
+      },
+    });
+    expect(status).toBe(200);
+    expect(json.segments.map((s: { name: string; minutes: number }) => [s.name, s.minutes])).toEqual([['Vail to C-470', 82], ['US 40/Empire to Tunnel', 16]]);
+    expect(Date.parse(json.checkedAt)).not.toBeNaN();
+  });
+
+  it('answers 502, never an empty list, when CDOT refuses', async () => {
+    expect((await get('/api/travel-times', { destinations: { features: [], status: 403 } })).status).toBe(502);
+  });
+});
+
 describe('the UDOT road-conditions route', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

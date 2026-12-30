@@ -582,7 +582,7 @@ describe('accessibility basics', () => {
   it('does not rely on colour alone for traffic status', async () => {
     await tapNow();
     const table = screen.getByRole('table', { name: /stay or go/i });
-    expect(within(table).getAllByText(/flowing|slow|jammed/i).length).toBeGreaterThan(0);
+    expect(within(table).getAllByText(/light|moderate|heavy/i).length).toBeGreaterThan(0);
   });
 });
 
@@ -646,7 +646,7 @@ describe('the ten-second test', () => {
   it('states the return decision before showing the table', async () => {
     await tapNow();
     const panel = screen.getByRole('heading', { name: /when to head home/i }).closest('section')!;
-    expect(panel.querySelector('.return-lead')!.textContent).toMatch(/leave at .*home by/i);
+    expect(panel.querySelector('.return-lead')!.textContent).toMatch(/leave at .*home around/i);
   });
 
   it('marks which way each alternative trade-off cuts', async () => {

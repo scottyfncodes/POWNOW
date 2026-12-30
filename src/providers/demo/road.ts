@@ -1,7 +1,8 @@
 import { CORRIDOR_REGION, corridorFor } from '@/data/corridors';
+import type { CorridorSegment } from '@/domain/corridor';
 import type { RoadStatus } from '@/domain/road';
-import { type Availability, confidenceForHorizon, observationForHorizon, ok } from '@/domain/provenance';
-import type { ProviderContext, RoadConditionProvider } from '@/providers/types';
+import { type Availability, confidenceForHorizon, observationForHorizon, ok, unavailable } from '@/domain/provenance';
+import type { CorridorTimesProvider, ProviderContext, RoadConditionProvider } from '@/providers/types';
 import { roadConditionFor } from './traffic';
 import { regionalPattern } from './scenario';
 
@@ -45,5 +46,14 @@ export class DemoRoadConditionProvider implements RoadConditionProvider {
         horizonDays: context.horizonDays,
       },
     );
+  }
+}
+
+/** The demo world has no road sensors: a measured time is the one thing a simulation must not invent. */
+export class DemoCorridorTimesProvider implements CorridorTimesProvider {
+  readonly id = 'demo-travel-times';
+
+  async getSegments(_context: ProviderContext): Promise<Availability<CorridorSegment[]>> {
+    return unavailable(this.id, 'Demo mode has no measured travel times.');
   }
 }

@@ -98,6 +98,9 @@ export interface RoutesConfig {
 export function routesConfigFromEnv(env?: Record<string, string | undefined>): RoutesConfig;
 export function configureRoutesForTest(options: { config?: RoutesConfig; store?: import('./routesStore.mjs').RoutesStore }): void;
 export function configureWeatherForTest(service: import('./weather.mjs').WeatherService): void;
+export function corridorHistoryEnabled(env?: Record<string, string | undefined>): boolean;
+export function nextCotripOffset(header: string | null | undefined): string | null;
+export function normalizeTravelTimes(payload: unknown): { id: string; name: string; route: string; fromMarker: number; toMarker: number; minutes: number; updatedAt: string }[] | null;
 export function parseNonbillableKinds(raw: unknown): Set<string>;
 export function quotaDay(nowMs?: number): string;
 export function nextQuotaResetMs(nowMs?: number): number;

@@ -1028,3 +1028,14 @@ export const SNOTEL_HISTORY_STATIONS = {
     ]
   }
 };
+export const CORRIDOR_HISTORY_HIGHWAYS = [
+  {
+    "corridorId": "i70-mountain",
+    "routes": {
+      "ascending": "I-70E",
+      "descending": "I-70W"
+    },
+    "fromMarker": 31,
+    "toMarker": 275
+  }
+];

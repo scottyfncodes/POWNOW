@@ -4,7 +4,7 @@ import { DemoMountainProvider, type DemoMountainOptions } from './mountain';
 import { DemoParkingProvider, type DemoParkingOptions } from './parking';
 import { DemoPlacesProvider } from './places';
 import { DemoPricingProvider, type DemoPricingOptions } from './pricing';
-import { DemoRoadConditionProvider } from './road';
+import { DemoCorridorTimesProvider, DemoRoadConditionProvider } from './road';
 import { DemoSnowpackProvider } from './snowpack';
 import { DemoTrafficProvider, type DemoTrafficOptions } from './traffic';
 import { DemoWeatherProvider, type DemoWeatherOptions } from './weather';
@@ -12,6 +12,7 @@ import { DemoWeatherProvider, type DemoWeatherOptions } from './weather';
 export * from './scenario';
 export {
   DemoAlertsProvider,
+  DemoCorridorTimesProvider,
   DemoMountainProvider,
   DemoParkingProvider,
   DemoPlacesProvider,
@@ -43,6 +44,7 @@ export function createDemoRegistry(options: DemoRegistryOptions = {}): ProviderR
     places: new DemoPlacesProvider(),
     alerts: new DemoAlertsProvider(),
     roads: new DemoRoadConditionProvider(),
+    corridorTimes: new DemoCorridorTimesProvider(),
     parking: new DemoParkingProvider(options.parking),
     snowpack: new DemoSnowpackProvider(),
     usingDemoData: true,

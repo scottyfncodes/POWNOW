@@ -1,5 +1,6 @@
 import { CORRIDOR_REGION, corridorFor } from '@/data/corridors';
 import type { RoadCondition } from '@/domain/conditions';
+import type { RoadStretch } from '@/domain/corridor';
 import type { RoadClosure, RoadStatus } from '@/domain/road';
 import { type Availability, ok, unavailable } from '@/domain/provenance';
 import type { ProviderContext, RoadConditionProvider } from '@/providers/types';
@@ -24,10 +25,13 @@ import { cachedJson } from './fetchCache';
  * on I-70 but is not between Denver and Vail. Where is decided by, in order:
  * mile markers (CDOT's own fields, or the "Mile Point 241.5" CDOT writes into
  * an incident's message when the fields are empty); else the event's
- * geometry against the corridor's bounding box (road-condition segments
- * carry no markers at all, only a line on the map); else the name alone.
+ * geometry against the corridor's bounding box; else the name alone.
  * The windows in `CDOT_ROUTES` are generous on purpose: missing a real
- * closure costs more than flagging one a few miles off the route.
+ * closure costs more than flagging one a few miles off the route. Where the
+ * highway is modelled (`data/corridorProfiles`), the caller passes the stretch
+ * the route really drives, which replaces the window: a tunnel closure is on
+ * the way to Vail and not on the way to Loveland, and an I-70 closure at
+ * Floyd Hill is on the way to Winter Park though its corridor is US-40.
  *
  * All of this was checked against the live feed, not only against mocks:
  * CDOT names incidents with a direction suffix ("I-70E", "US-287N"), types a
@@ -142,7 +146,7 @@ export class CotripRoadProvider implements RoadConditionProvider {
 
   constructor(private readonly options: CotripRoadOptions) {}
 
-  async getCorridorStatus(corridorId: string, context: ProviderContext): Promise<Availability<RoadStatus>> {
+  async getCorridorStatus(corridorId: string, context: ProviderContext, stretch?: RoadStretch): Promise<Availability<RoadStatus>> {
     if ((CORRIDOR_REGION[corridorId] ?? '').length === 0) {
       return unavailable(this.id, `No known region for corridor "${corridorId}".`);
     }
@@ -173,7 +177,8 @@ export class CotripRoadProvider implements RoadConditionProvider {
       return unavailable(this.id, 'The road-conditions proxy returned a shape this provider does not recognize.');
     }
 
-    const relevant = payload.events.filter((event) => routes.some((route) => eventMatches(event, route)));
+    const driven = stretch ? withStretch(routes, stretch) : routes;
+    const relevant = payload.events.filter((event) => driven.some((route) => eventMatches(event, route)));
     const status = summarize(relevant);
     const corridor = corridorFor(corridorId);
     const sourceTimestamp = payload.sourceTimestamp ?? new Date(fetchedAt).toISOString();
@@ -220,6 +225,15 @@ export function normalizeRouteName(value: string): string {
     .replace(/\bSTATE (HIGHWAY|HWY)\b|\bSH\b/g, 'CO')
     .replace(/[^A-Z0-9]/g, '')
     .replace(/^([A-Z]+\d+)[A-Z]$/, '$1');
+}
+
+/** The corridor's own highways, with the modelled one narrowed (or added) to the stretch this route drives. */
+function withStretch(routes: CdotRoute[], stretch: RoadStretch): CdotRoute[] {
+  const highway = normalizeRouteName(stretch.highway);
+  return [
+    ...routes.filter((route) => normalizeRouteName(route.routeName) !== highway),
+    { routeName: stretch.highway, markers: stretch.markers, bounds: stretch.bounds },
+  ];
 }
 
 const MILE_POINT_RANGE = /from mile point (\d+(?:\.\d+)?) to mile point (\d+(?:\.\d+)?)/i;
@@ -338,6 +352,7 @@ export function summarize(events: RoadEvent[]): {
         closures.push({
           description: description || 'Road reported closed.',
           location: markerLabel(event),
+          road: roadName(event),
           startedAt: event.lastUpdated ?? new Date().toISOString(),
         });
       }
@@ -349,6 +364,7 @@ export function summarize(events: RoadEvent[]): {
       closures.push({
         description: description || 'Road closure reported by CDOT.',
         location: markerLabel(event),
+        road: roadName(event),
         startedAt: event.startTime ?? event.lastUpdated ?? new Date().toISOString(),
       });
     } else if (CHAIN_LAW.test(description)) {
@@ -359,6 +375,9 @@ export function summarize(events: RoadEvent[]): {
 
   return { condition: worst, closures, tractionLaw };
 }
+
+/** "I-70E" and "I-70" are both I-70 to a rider. */
+const roadName = (event: RoadEvent): string => (event.routeName ?? 'Road').trim().replace(/(\d)[A-Z]$/, '$1');
 
 function markerLabel(event: RoadEvent): string {
   const route = event.routeName ?? 'Road';

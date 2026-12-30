@@ -58,6 +58,8 @@ const COTRIP_API_KEY = process.env.COTRIP_API_KEY ?? '';
 /** Public feeds only. Nothing from Google is ever cached (see "the Google budget"). */
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const ROAD_CACHE_TTL_MS = Number(process.env.ROAD_CACHE_TTL_SECONDS ?? 300) * 1000;
+/** CDOT republishes its travel times every couple of minutes; nothing is gained by asking more often. */
+const TRAVEL_TIMES_CACHE_TTL_MS = 2 * 60 * 1000;
 const SNOTEL_CACHE_TTL_MS = Number(process.env.SNOTEL_CACHE_TTL_SECONDS ?? 1800) * 1000;
 /** Points one /api/weather request may ask for: every mountain's base and summit fit in two. */
 const WEATHER_BATCH_MAX = 40;
@@ -584,6 +586,8 @@ let weatherService = createWeatherService({
 /* The historical record (server/history.mjs): its own store over the same database, Production only. */
 let historyStore = ROUTES.databaseUrl ? createHistoryStore(neon(ROUTES.databaseUrl)) : null;
 const CRON_SECRET = process.env.CRON_SECRET || '';
+/** Whether CDOT travel times may be stored. Exactly "true", so a stray value never turns recording on. */
+export const corridorHistoryEnabled = (env = process.env) => env.CORRIDOR_HISTORY_ENABLED === 'true' && Boolean(env.COTRIP_API_KEY);
 /** The code the record was made with: the deployed commit, or "local". */
 const DEPLOYMENT = process.env.VERCEL_GIT_COMMIT_SHA ? `git:${process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 12)}` : 'local';
 
@@ -622,6 +626,11 @@ export async function handleHistoryCron(req, res, { job, loadEngine, apiBaseUrl 
     sendJson(req, res, 404, { error: `Unknown history job. Known: ${HISTORY_JOBS.join(', ')}.` });
     return;
   }
+  // Off until the owner has confirmed CDOT's storage terms. An off job is not a failure, and touches nothing.
+  if (job === 'corridor-times' && !corridorHistoryEnabled()) {
+    sendJson(req, res, 200, { job, status: 'off', reason: 'CORRIDOR_HISTORY_ENABLED is not set to true.' });
+    return;
+  }
   if (!historyStore) {
     sendJson(req, res, 503, { error: 'No database configured.' });
     return;
@@ -634,6 +643,7 @@ export async function handleHistoryCron(req, res, { job, loadEngine, apiBaseUrl 
       store: historyStore,
       weather: weatherService,
       snotel: snotelService,
+      travelTimes: readTravelTimes,
       loadEngine,
       apiBaseUrl,
     });
@@ -1119,8 +1129,7 @@ function pickNumber(obj, keys) {
 
 /**
  * A few [lat, lon] points from a GeoJSON geometry, so the client can place an
- * event on the map when it carries no mile markers (road-condition segments
- * never do). GeoJSON order is [lon, lat]; this flips it and rounds, and keeps
+ * event on the map when it carries no mile markers (some incidents don't). GeoJSON order is [lon, lat]; this flips it and rounds, and keeps
  * at most `max` evenly spaced points — enough to test a segment against a
  * corridor's box, not a copy of the line.
  */
@@ -1153,6 +1162,8 @@ function normalizeRoadConditionFeatures(payload) {
     if (!routeName) continue;
     const conditions = Array.isArray(props.currentConditions) ? props.currentConditions : [props];
     for (const condition of conditions) {
+      // The National Weather Service text CDOT carries beside its own operators' reports is a forecast, not a road report.
+      if (condition?.sourceType === 'NDFD') continue;
       const description = pickString(condition, ['conditionDescription', 'description']) ?? '';
       const impacts = Array.isArray(condition?.additionalImpacts)
         ? condition.additionalImpacts.filter((v) => typeof v === 'string')
@@ -1162,15 +1173,55 @@ function normalizeRoadConditionFeatures(payload) {
         routeName,
         description,
         impacts,
-        startMarker: pickNumber(condition, ['startMarker']) ?? pickNumber(props, ['startMarker']),
-        endMarker: pickNumber(condition, ['endMarker']) ?? pickNumber(props, ['endMarker']),
-        lastUpdated: pickString(condition, ['lastUpdated']) ?? pickString(props, ['lastUpdated']),
+        // A section names its ends `primaryMP` and `secondaryMP` (checked against the live feed 2026-12-30).
+        startMarker: pickNumber(props, ['primaryMP', 'startMarker']),
+        endMarker: pickNumber(props, ['secondaryMP', 'endMarker']),
+        lastUpdated: isoFromMs(condition?.updateTime) ?? pickString(props, ['lastUpdated']),
         points: samplePoints(feature?.geometry),
       });
     }
   }
   return events;
 }
+
+const isoFromMs = (value) => (typeof value === 'number' && value > 0 ? new Date(value).toISOString() : null);
+
+/**
+ * CDOT's measured travel times (`destinations`): one record per roadside sign
+ * route, "C-470 to Vail", in seconds. Kept only when it is one stretch of one
+ * highway whose markers run the way its direction says: some records end on
+ * another road ("Silverthorne to DIA", whose end marker is on Pena Boulevard),
+ * and their markers would describe a stretch that does not exist.
+ */
+export function normalizeTravelTimes(payload) {
+  const features = payload?.features;
+  if (!Array.isArray(features)) return null;
+  return features.flatMap((feature) => {
+    const props = feature?.properties ?? {};
+    const parts = Array.isArray(props.segmentParts) ? props.segmentParts : [];
+    const part = parts[0];
+    const route = pickString(part, ['route']);
+    const fromMarker = pickNumber(part, ['startMarker']);
+    const toMarker = pickNumber(part, ['endMarker']);
+    const seconds = pickNumber(props, ['travelTime']);
+    const id = pickString(props, ['id']);
+    const name = pickString(props, ['name']);
+    const updated = Date.parse(pickString(props, ['lastUpdated']) ?? '');
+    if (parts.length !== 1 || !route || !id || !name || fromMarker === null || toMarker === null || !(seconds > 0) || !Number.isFinite(updated)) return [];
+    const ascending = /[EN]$/.test(route);
+    if (!/^I-\d+[EWNS]$/.test(route) || fromMarker === toMarker || toMarker > fromMarker !== ascending) return [];
+    // "070W260 DEN/C-470 (VMS) to Vail" is CDOT's sign code, then its own name for the stretch.
+    const plain = name.replace(/^\d{3}[A-Z]\d+\s+/, '').replace(/\s*\([^)]*\)/g, '').replace(/\bDEN\/(?=C-470)/, '').trim();
+    return [{ id, name: plain, route, fromMarker, toMarker, minutes: Math.round(seconds / 60), updatedAt: new Date(updated).toISOString() }];
+  });
+}
+
+async function buildTravelTimes() {
+  const segments = normalizeTravelTimes(await fetchCotripFeed('destinations'));
+  return segments && { segments, checkedAt: new Date().toISOString() };
+}
+
+const readTravelTimes = () => cachedOrCompute('cotrip:travel-times', TRAVEL_TIMES_CACHE_TTL_MS, buildTravelTimes);
 
 function normalizeIncidentFeatures(payload) {
   const features = payload?.features;
@@ -1197,11 +1248,37 @@ function normalizeIncidentFeatures(payload) {
   return events;
 }
 
+/** Statewide feeds run to two pages at most today; past this something has changed and the read is not trusted. */
+const COTRIP_MAX_PAGES = 8;
+
+/** The next page's offset. The live header is a Python bytes literal, `b'...'`, and `None` on the last page. */
+export function nextCotripOffset(header) {
+  const value = (header ?? '').trim().replace(/^b'(.*)'$/s, '$1');
+  return value && value !== 'None' ? value : null;
+}
+
+/**
+ * One CDOT collection, whole. The feed answers 100 records at a time however
+ * many are asked for (roadConditions had 198 sections on 2026-12-30, Berthoud
+ * Pass and Floyd Hill among the last 98), so every page is followed, and a page
+ * that fails fails the read: part of the state's roads must never pass for all of it.
+ */
 async function fetchCotripFeed(name) {
-  const url = `${COTRIP_ENDPOINT}/${name}?apiKey=${encodeURIComponent(COTRIP_API_KEY)}`;
-  const response = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, REQUEST_TIMEOUT_MS);
-  if (!response.ok) throw new Error(`CDOT ${name} returned ${response.status}`);
-  return response.json();
+  const features = [];
+  let offset = null;
+  for (let page = 0; page < COTRIP_MAX_PAGES; page += 1) {
+    const url = new URL(`${COTRIP_ENDPOINT}/${name}`);
+    url.searchParams.set('apiKey', COTRIP_API_KEY);
+    if (offset) url.searchParams.set('offset', offset);
+    const response = await fetchWithTimeout(url.href, { headers: { Accept: 'application/json' } }, REQUEST_TIMEOUT_MS);
+    if (!response.ok) throw new Error(`CDOT ${name} returned ${response.status}`);
+    const payload = await response.json();
+    if (!Array.isArray(payload?.features)) return payload;
+    features.push(...payload.features);
+    offset = nextCotripOffset(response.headers?.get?.('next-offset'));
+    if (!offset) return { ...payload, features };
+  }
+  throw new Error(`CDOT ${name} ran past ${COTRIP_MAX_PAGES} pages`);
 }
 
 /* ------------------------------------------------- Caltrans chain controls */
@@ -2049,6 +2126,27 @@ async function handle(req, res) {
       return;
     }
     sendJson(req, res, 200, events, cdnCache(Math.round(ROAD_CACHE_TTL_MS / 1000)));
+    return;
+  }
+
+  // CDOT's measured highway travel times, for the stretches CDOT publishes: see `normalizeTravelTimes`.
+  if (req.method === 'GET' && url.pathname === '/api/travel-times') {
+    if (!COTRIP_API_KEY) {
+      sendJson(req, res, 503, { error: 'COTRIP_API_KEY is not configured on this server; travel times are unavailable.' });
+      return;
+    }
+    let times;
+    try {
+      times = await readTravelTimes();
+    } catch (error) {
+      sendJson(req, res, 502, { error: error instanceof Error ? error.message : 'CDOT request failed.' });
+      return;
+    }
+    if (!times) {
+      sendJson(req, res, 502, { error: 'CDOT returned a response this proxy does not recognize.' });
+      return;
+    }
+    sendJson(req, res, 200, times, cdnCache(60));
     return;
   }
 

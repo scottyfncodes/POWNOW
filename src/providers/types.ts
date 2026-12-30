@@ -1,4 +1,5 @@
 import type { WeatherAlert } from '@/domain/alerts';
+import type { CorridorSegment, RoadStretch } from '@/domain/corridor';
 import type { DateKey } from '@/domain/dates';
 import type {
   CrowdCurve,
@@ -96,7 +97,11 @@ export interface AlertsProvider {
  */
 export interface RoadConditionProvider {
   readonly id: string;
-  getCorridorStatus(corridorId: string, context: ProviderContext): Promise<Availability<RoadStatus>>;
+  /**
+   * What the agency reports on a corridor. With `stretch`, the route also drives (or only drives) that
+   * piece of a modelled highway, and the report covers that piece rather than the corridor's whole window.
+   */
+  getCorridorStatus(corridorId: string, context: ProviderContext, stretch?: RoadStretch): Promise<Availability<RoadStatus>>;
 }
 
 /**
@@ -176,6 +181,12 @@ export interface PlacesProvider {
   ): Promise<Availability<Place[]>>;
 }
 
+/** Travel times an agency measures on stretches of highway, right now (`domain/corridor.ts`). */
+export interface CorridorTimesProvider {
+  readonly id: string;
+  getSegments(context: ProviderContext): Promise<Availability<CorridorSegment[]>>;
+}
+
 export interface ProviderRegistry {
   weather: WeatherProvider;
   traffic: TrafficProvider;
@@ -184,6 +195,7 @@ export interface ProviderRegistry {
   places: PlacesProvider;
   alerts: AlertsProvider;
   roads: RoadConditionProvider;
+  corridorTimes: CorridorTimesProvider;
   parking: ParkingProvider;
   snowpack: SnowpackProvider;
   /**

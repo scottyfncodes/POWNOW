@@ -5,6 +5,7 @@ import {
   type RiderPreferences,
   type ScoringWeights,
 } from '@/config/weights';
+import { CORRIDOR_PROFILES } from '@/data/corridorProfiles';
 import type { DateKey } from '@/domain/dates';
 import { resortSourceFor } from '@/data/resortSources';
 import { type Mountain, type Origin, passCovering } from '@/domain/mountain';
@@ -12,6 +13,8 @@ import { NON_SKIABLE_STATES } from '@/domain/mountainStatus';
 import {
   cannotMakeIt,
   type DataSourceStatus,
+  type HighwayRead,
+  type HomeOption,
   type NoCallCause,
   type Recommendation,
   type ReturnOption,
@@ -32,13 +35,15 @@ import { describeRoadReport } from '@/domain/road';
 import { formatClock, formatDuration, type MinuteOfDay } from '@/domain/time';
 import type { ProviderContext, ProviderRegistry } from '@/providers/types';
 import { comparisonFor, headlineFor, NO_CALL_VERDICT, reasonsFor, timingVerdict, tradeoffsAgainst, verdictFor } from './explain';
+import { corridorLeg, delaysAlong, heavyNow, READING_MAX_AGE_MINUTES } from './corridor';
 import { type DayInputs, loadDayInputs, makeContext } from './inputs';
 import { buildOffSeasonMessage } from './offSeasonMessages';
 import { classifyOperationalState, noCallReason } from './operationalState';
-import { optimizeDay } from './optimize';
+import { homewardOptions, optimizeDay } from './optimize';
 import { mountainsInReach } from './routing';
 import { scoreDay } from './scoring';
 import { buildSnowClock, resolveOperations, resolveWeather } from './snowClock';
+import { trafficLightFor } from './travel';
 import { seasonFor, shortDate } from './season';
 import { classifySnowState } from './snowState';
 
@@ -130,6 +135,7 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     departureOptions: optimized.departureOptions,
     return: optimized.ret,
     returnOptions: optimized.returnOptions,
+    homeOptions: homewardOptions(inputs, snowClock, preferences),
     routeDistanceMiles: routeDistanceMiles(inputs),
     routeLabel: routeLabel(inputs),
     routeEnds: routeEnds(inputs),
@@ -140,6 +146,7 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     tradeoffs: [],
     provenance: planProvenance(inputs),
     travelBasis,
+    highway: highwayOf(inputs, optimized.departure?.departure ?? null, optimized.ret?.departure ?? null),
     ...roadReportOf(inputs),
     caveats,
   };
@@ -175,6 +182,35 @@ function roadReportOf(inputs: DayInputs): Pick<SkiDayPlan, 'roadReport' | 'roadR
   }
   return { roadReport: null, roadReportNote: RIDER_ROAD_NOTES.test(status.reason) ? status.reason : 'No road report for this route right now.' };
 }
+
+/** The usual slow spots on each leg at this plan's own times, and the agency's measurement of each leg today. */
+function highwayOf(inputs: DayInputs, leave: MinuteOfDay | null, head: MinuteOfDay | null): SkiDayPlan['highway'] {
+  const read = (curve: DayInputs['outbound'], direction: 'outbound' | 'return', departure: MinuteOfDay | null): HighwayRead | null => {
+    const route = curve.status === 'ok' ? inputs.routes.find((candidate) => candidate.id === curve.data.routeId) : undefined;
+    const leg = route ? corridorLeg(route, direction, CORRIDOR_PROFILES) : null;
+    if (!leg) return null;
+    const slowSpots =
+      departure === null || travelBasisOf(inputs) !== 'estimate'
+        ? []
+        : delaysAlong(leg, inputs.date, departure)
+            .filter((delay) => delay.minutes >= MIN_SLOW_SPOT_MINUTES)
+            .map(({ bottleneck, at, minutes, timing, size, sources }) => ({
+              name: bottleneck.name,
+              at,
+              minutes: Math.round(minutes),
+              timing,
+              size,
+              sources: sources.flatMap((id) => leg.profile.sources[id] ?? []),
+            }));
+    return { slowSpots, reading: inputs.readings?.[direction] ?? null };
+  };
+  const outbound = read(inputs.outbound, 'outbound', leave);
+  const back = read(inputs.inbound, 'return', head);
+  return outbound || back ? { outbound: outbound ?? NO_READ, return: back ?? NO_READ } : null;
+}
+/** A minute here or there is not a slow spot anyone needs told about. */
+const MIN_SLOW_SPOT_MINUTES = 1.5;
+const NO_READ: HighwayRead = { slowSpots: [], reading: null };
 
 /** What a plan's drive times rest on (see `TravelBasis`). */
 export function travelBasisOf(inputs: DayInputs): TravelBasis {
@@ -242,6 +278,9 @@ function buildDataSources(inputs: DayInputs): DataSourceStatus[] {
 
   // Ticket price only gets a row when a source actually answered; no resort publishes one live.
   if (inputs.ticket.status === 'ok') rows.push(row('Ticket price', inputs.ticket));
+
+  // CDOT's measured highway times: asked for today, on a route that uses a highway it times.
+  if (inputs.corridorTimes) rows.push(row('Highway times', inputs.corridorTimes));
 
   // Roads only gets a row when there was a corridor to ask about at all —
   // an origin/mountain pair with no routes has nothing to report here.
@@ -341,7 +380,7 @@ function buildTimeline(
         kind: 'last-chair',
         minute: snowClock.close,
         label: 'Last chair',
-        detail: `Wait out traffic: ${formatDuration(ret.departure - snowClock.close)}`,
+        detail: ret.departure - snowClock.close >= 20 ? `Wait out the usual rush: ${formatDuration(ret.departure - snowClock.close)}` : undefined,
       });
     }
     events.push({
@@ -537,68 +576,108 @@ function soonestOpening(plans: SkiDayPlan[], date: DateKey): Recommendation['nex
 
 /** ---- Stay or go --------------------------------------------------------- */
 
+/** What the road home is doing this minute, when something measured it recently enough to say so. */
+function roadHomeNow(plan: SkiDayPlan, nowMs: number): { heavy: boolean; words: string } | null {
+  const reading = plan.highway?.return.reading;
+  if (!reading || nowMs - Date.parse(reading.segment.updatedAt) > READING_MAX_AGE_MINUTES * 60_000) return null;
+  return {
+    heavy: heavyNow(reading),
+    words: `${reading.agency} has ${reading.segment.name} at ${formatDuration(reading.segment.minutes)} right now, ${formatDuration(reading.freeFlowMinutes)} when it's empty.`,
+  };
+}
+
 /**
  * Mid-afternoon, standing at the base, phone out: should I get in the car or
  * take another lap? A navigation app can tell you how long the drive is right
  * now. Only a model of the *whole curve* can tell you to wait.
+ *
+ * Anything said about traffic in the present tense rests on a measurement of
+ * the road (`basis: 'live'`). Otherwise the words are "usually", and the UI
+ * labels them an estimate.
  */
 export function stayOrGo(
   plan: SkiDayPlan,
   now: MinuteOfDay,
-  config = OPTIMIZER_CONFIG,
+  { config = OPTIMIZER_CONFIG, nowMs = Date.now() }: { config?: typeof OPTIMIZER_CONFIG; nowMs?: number } = {},
 ): StayOrGoAdvice {
-  const remaining = plan.returnOptions.filter((option) => option.departure >= now);
-  const leaveNow = remaining[0] ?? null;
+  const live = roadHomeNow(plan, nowMs);
+  const basis = live ? 'live' : 'estimate';
+  const leaveNow = homeOptionAt(plan.homeOptions, now);
 
   if (!leaveNow) {
     return {
       now,
       verdict: 'go-now',
       headline: 'HEAD OUT.',
-      detail: 'Nothing left to wait for today.',
+      detail: live ? `Nothing left to wait for today. ${live.words}` : 'Nothing left to wait for today.',
+      basis,
       leaveNow: null,
       leaveLater: null,
       minutesToWait: 0,
     };
   }
 
-  const best = remaining.reduce((top, option) => (option.score > top.score ? option : top), leaveNow);
-  const wait = best.departure - leaveNow.departure;
+  const best = plan.homeOptions.reduce((top, option) => (option.departure > now && option.value > top.value ? option : top), leaveNow);
+  const wait = best.departure - now;
 
   if (wait <= config.returnStepMinutes) {
     return {
       now,
       verdict: 'window-open',
       headline: 'THIS IS THE WINDOW.',
-      detail: `Leave now and you're home ${formatClock(leaveNow.homeArrival)}. Waiting doesn't help.`,
+      detail: `Leave now and you're home around ${formatClock(leaveNow.homeArrival)}. ${live ? live.words : "Waiting doesn't usually help from here."}`,
+      basis,
       leaveNow,
       leaveLater: null,
       minutesToWait: 0,
     };
   }
 
-  const homeDelay = Math.max(0, best.homeArrival - leaveNow.homeArrival);
-  const extraMountain = best.departure - leaveNow.departure;
-  // The honest trade is not "you get home later" — it's how much of that delay
-  // is extra *driving* rather than extra time you actually wanted to be here.
-  const extraDriving = Math.max(0, homeDelay - extraMountain);
-  const jammedNow = leaveNow.trafficLight === 'red';
-
-  const cost =
-    extraDriving <= 2
-      ? 'and you get home no later than if you left right now'
-      : `for ${formatDuration(extraDriving)} of extra driving`;
+  // What waiting buys is time on the mountain, and sometimes a shorter drive: say which. Home is nearly always
+  // later for it, and the card gives both arrivals.
+  const driveChange = best.driveMinutes - leaveNow.driveMinutes;
+  const eases = driveChange <= -NOTICEABLE_DRIVE_MINUTES;
+  const heavy = eases && (live ? live.heavy : leaveNow.trafficLight === 'red');
+  const drive = eases
+    ? `the drive usually runs about ${formatDuration(-driveChange)} shorter`
+    : driveChange >= NOTICEABLE_DRIVE_MINUTES
+      ? `the drive usually runs about ${formatDuration(driveChange)} longer`
+      : 'the drive is usually about the same';
+  const trade = `By ${formatClock(best.departure)} ${drive}, and you get ${formatDuration(wait)} more up here.`;
 
   return {
     now,
     verdict: 'stay',
-    headline: jammedNow ? "DON'T LEAVE YET." : wait <= 60 ? 'ONE MORE LAP.' : 'STAY A WHILE.',
-    detail: jammedNow
-      ? `Traffic is stacking hard. Stay another ${formatDuration(wait)}, grab après, let the road clear. That's ${formatDuration(extraMountain)} more up here ${cost}.`
-      : `Hang on ${formatDuration(wait)}. That's ${formatDuration(extraMountain)} more on the hill ${cost}.`,
+    headline: heavy ? (live ? "DON'T LEAVE YET." : 'USUALLY HEAVY AROUND NOW.') : wait <= 60 ? 'ONE MORE LAP.' : 'STAY A WHILE.',
+    detail: live ? `${live.words} ${trade}` : trade,
+    basis,
     leaveNow,
     leaveLater: best,
     minutesToWait: wait,
+  };
+}
+
+/** A drive has to change by this much before anyone should plan around it. */
+const NOTICEABLE_DRIVE_MINUTES = 5;
+
+/** Leaving at exactly this minute, read between the two timed departures around it. Null outside the day's range. */
+function homeOptionAt(options: readonly HomeOption[], minute: MinuteOfDay): HomeOption | null {
+  const after = options.findIndex((option) => option.departure >= minute);
+  const next = options[after];
+  if (!next) return null;
+  const previous = options[after - 1];
+  if (next.departure === minute) return next;
+  if (!previous) return null;
+  const share = (minute - previous.departure) / (next.departure - previous.departure);
+  const between = (key: 'driveMinutes' | 'congestion' | 'value') => previous[key] + (next[key] - previous[key]) * share;
+  const driveMinutes = Math.round(between('driveMinutes'));
+  return {
+    departure: minute,
+    homeArrival: minute + driveMinutes,
+    driveMinutes,
+    congestion: between('congestion'),
+    trafficLight: trafficLightFor(between('congestion')),
+    value: between('value'),
   };
 }
 
