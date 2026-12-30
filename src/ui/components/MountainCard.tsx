@@ -7,6 +7,7 @@ import { formatPrice } from '@/domain/pricing';
 import { formatClock, formatDuration } from '@/domain/time';
 import { SNOW_STATE_LABEL } from '@/engine/snowState';
 import { planMoment } from '@/scene/conditions';
+import { DayWindows } from './DayWindows';
 import { MountainScene } from './MountainScene';
 import { RiskNotice } from './RiskNotice';
 import { ScoreDial } from './ScoreDial';
@@ -41,6 +42,8 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
   // A closed or uncallable mountain is never labelled BEST, even when it tops the list.
   const best = rank === 1 && planTier(plan) !== null;
   const showsFullName = plan.mountain.name.toUpperCase() !== plan.mountain.shortName.toUpperCase();
+  // The winner answers all three questions on its face: where, when to leave, when to head home.
+  const timed = best && plan.departure !== null && plan.return !== null;
   const windowRef = useRef<HTMLSpanElement | null>(null);
   const moment = useMemo(() => planMoment(plan, now), [plan, now]);
 
@@ -74,7 +77,7 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
         {/* The call and the alarm clock, side by side: the two things you open this for. */}
         <span className="mcard-call">
           <span className="mcard-verdict">{offSeason ? offSeason.line : plan.verdict}</span>
-          {!offSeason && (
+          {!offSeason && !timed && (
             <span className="mcard-leave">
               <span className="mcard-leave-time numeral">
                 {plan.departure ? `Leave ${formatClock(plan.departure.departure)}` : shortTimingLabel(plan)}
@@ -88,6 +91,7 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
             </span>
           )}
         </span>
+        {timed && <DayWindows plan={plan} />}
         {best && <OutlookLine plan={plan} />}
         {best && <RiskNotice risks={risksBesideOutlook(plan)} className="mcard-risks" />}
         {why && <span className="mcard-why">{why}</span>}

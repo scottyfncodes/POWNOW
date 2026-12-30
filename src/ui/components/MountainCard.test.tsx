@@ -18,8 +18,10 @@ describe('MountainCard — a plan\'s cover, and the button that opens it', () =>
     expect(card.textContent).toContain(plan.mountain.shortName);
     expect(card.textContent).toContain(plan.verdict);
     expect(card.textContent).toContain('Fresher snow and a shorter drive.');
-    // The alarm clock sits beside the verdict, above the reasons.
-    expect(card.querySelector('.mcard-call')!.textContent).toMatch(/Leave \d+:\d\d AM.*drive/);
+    // Where, when to leave and when to head home, all on the cover, above the reasons.
+    const text = card.textContent!;
+    expect(text).toMatch(/Leave home\d+:\d\d.*AM.*up.*Head home\d+:\d\d.*PM.*back/);
+    expect(text.indexOf('Head home')).toBeLessThan(text.indexOf('Fresher snow'));
     expect(screen.getByText('On snow')).toBeInTheDocument();
     expect(screen.getByText('Ticket')).toBeInTheDocument();
     expect(screen.getByText(/full day plan/i)).toBeInTheDocument();

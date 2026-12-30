@@ -5,6 +5,7 @@ import { TRAFFIC_GLYPH, TRAFFIC_WORD } from './chart';
 import { TravelCurveChart } from './TravelCurveChart';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 import { isEstimatedDrive } from '@/ui/components/DriveSource';
+import { windowLabel } from './DayWindows';
 import { HighwayLines } from './HighwayLines';
 
 export interface ReturnPlannerProps {
@@ -37,7 +38,7 @@ export function ReturnPlanner({ plan, now }: ReturnPlannerProps) {
           When to head home
         </h2>
         <p className="panel-head-note">
-          Sweet spot <strong>{formatClock(recommended.departure)}</strong>
+          Best window <strong>{plan.homeWindow ? windowLabel(plan.homeWindow) : formatClock(recommended.departure)}</strong>
         </p>
       </header>
 

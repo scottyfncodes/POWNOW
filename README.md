@@ -636,11 +636,24 @@ Elevated risk, High risk, Avoid travel or Not enough data
 governs, and every reason is tagged Live, Forecast, Typical pattern or
 Unavailable. The winner card shows it in one line; "The round trip" on the
 mountain page shows everything behind it. It is never a claim that a road is
-safe. High risk and Avoid travel cap the score; nothing else about it does.
-See `docs/data-sources-and-permissions.md`, "The travel outlook".
+safe. Snow, wind, warnings, reports and closures on either leg set the `roads`
+factor, the way home counting as much as the way up; High risk and Avoid travel
+also cap the score. See `docs/data-sources-and-permissions.md`, "The travel outlook".
 
 When the pick has less snow than a close rival and won on the round trip, the
-card says so: "4 inches less than Vail, about 45 minutes less driving."
+card says so: "4 inches less than Vail, about 45 minutes less driving", or
+"2 inches less than Vail, without its risk on the road home."
+
+### Leave home, head home
+
+The winner card answers three questions on a phone's first screen: where, when
+to leave, when to head home. The two times are windows (`engine/windows.ts`,
+limits in `config/windows.ts`): every departure around the best one whose day
+scores within a tenth of a point and whose drive is within ten minutes, at most
+75 minutes wide. One line under each says what missing it usually costs
+("Later can add 35 minutes") or how to skip a rush the plan sits in ("Leave by
+12:45 PM to save about 25 minutes"). They rest on the same drive estimate as the
+rest of the card, so they carry its tag.
 
 ### When should I leave?
 
@@ -665,9 +678,11 @@ wind, terrain, operations, travel burden, traffic, roads, crowds, useful ski
 time, ticket — plus named post-hoc penalties for costs that have no upper
 bound (getting home hours late).
 
-Traffic and crowds are weighted *lightly* on purpose: both already depress the
-snow clock and the travel burden, and double-counting them would let a
-two-hour dawn patrol outscore a full powder day.
+The most snow is not always the mountain worth driving to, so the drive's three
+factors (minutes, traffic, and the road on each leg) together weigh a little
+more than the three snow factors. A big snow lead still wins when the drives are
+alike. Crowds are weighted *lightly* on purpose: they already wear down the snow
+clock.
 
 A missing feed produces a neutral, **explicitly flagged** value and lowers the
 day's confidence. It never silently becomes a plausible-looking number.

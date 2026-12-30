@@ -4473,6 +4473,54 @@
   color: var(--ink-dim);
 }
 
+/* Leave home, head home: the day's two decisions, equal in size, split by the day between them. */
+.daywindows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 2px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.daywindow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.daywindow + .daywindow {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+.daywindow:first-child {
+  padding-right: 12px;
+}
+.daywindow-key {
+  font-size: 12px;
+  font-weight: 800;
+  font-stretch: var(--wide);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.daywindow-time {
+  font-size: clamp(16px, 4.5vw, 24px);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  word-spacing: 0.08em;
+  line-height: 1.15;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.daywindow-drive {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-faint);
+}
+.daywindow-note {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-dim);
+}
+
 .mcard-risks {
   margin: 4px 0 2px;
 }
@@ -4512,6 +4560,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  /* On a phone the picture gives way: all three answers belong on the first screen. */
+  .mcard.is-best .mcard-window {
+    height: 56px;
+  }
 }
 
 .mcard-tradeoffs {

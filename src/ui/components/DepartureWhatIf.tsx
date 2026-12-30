@@ -3,6 +3,7 @@ import type { DepartureOption, SkiDayPlan } from '@/domain/plan';
 import { formatClock, formatDelta, formatDuration } from '@/domain/time';
 import { TRAFFIC_WORD } from './chart';
 import { trafficLightFor } from '@/engine/travel';
+import { windowLabel } from './DayWindows';
 import { TravelCurveChart } from './TravelCurveChart';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 import { isEstimatedDrive } from '@/ui/components/DriveSource';
@@ -40,7 +41,7 @@ export function DepartureWhatIf({ plan }: { plan: SkiDayPlan }) {
           When to leave
         </h2>
         <p className="panel-head-note">
-          Sweet spot <strong>{formatClock(recommended.departure)}</strong>
+          Best window <strong>{plan.leaveWindow ? windowLabel(plan.leaveWindow) : formatClock(recommended.departure)}</strong>
         </p>
       </header>
 

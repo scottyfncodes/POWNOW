@@ -19,8 +19,9 @@ import { travelAt } from './travel';
  * itself; a usual traffic pattern is never enough, and a feed that is down
  * makes the answer `unknown`. Nothing here is a claim that a road is safe.
  *
- * It adds nothing to the score. The drive's minutes, traffic and roads are
- * already counted there; `high` and `avoid` only cap it, through `risks.ts`.
+ * The score reads it once: weather, warnings, reports and closures on each leg
+ * are the `roads` factor. Slow traffic is not, because `travel` and `traffic`
+ * already charge for it. `high` and `avoid` also cap the day, through `risks.ts`.
  */
 
 const SEVERITY: Record<OutlookState, number> = { favorable: 0, unknown: 1, elevated: 2, high: 3, avoid: 4 };
@@ -92,10 +93,21 @@ const minutesAhead = (inputs: DayInputs, minute: MinuteOfDay): Minutes => (input
 /* ----------------------------------------------------------------- closures */
 
 function closureSignal(inputs: DayInputs, direction: DriveDirection, drive: DriveTime | null): OutlookSignal | null {
-  const road = inputs.drive?.closed[direction];
+  const detour = inputs.drive?.detour[direction];
+  const road = inputs.drive?.closed[direction] ?? detour;
   if (!road || inputs.primaryRoadStatus?.status !== 'ok') return null;
   const { agency = 'The road agency' } = inputs.primaryRoadStatus.data;
   const { fetchedAt } = inputs.primaryRoadStatus.provenance;
+  if (detour) {
+    return {
+      about: 'closure',
+      state: 'elevated',
+      kind: 'live',
+      source: agency,
+      asOf: fetchedAt ?? null,
+      text: `${agency} reports ${road} closed ${direction === 'outbound' ? 'on the way up' : 'on the way home'}. The drive time takes the longer way around.`,
+    };
+  }
   // A closure is a fact about now. Hours from now it is a warning.
   const later = drive !== null && direction === 'return' && reportWeight(minutesAhead(inputs, drive.departure)) === 0;
   return {

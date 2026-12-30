@@ -5,13 +5,15 @@ import {
   type RiderPreferences,
   type ScoringWeights,
 } from '@/config/weights';
+import { WINDOW } from '@/config/windows';
 import type { TravelCurve } from '@/domain/conditions';
-import type { DepartureOption, HomeOption, ReturnOption, SnowClock, TimingIssue } from '@/domain/plan';
+import type { DepartureOption, HomeOption, ReturnOption, SnowClock, TimingIssue, TravelWindow } from '@/domain/plan';
 import { clamp, formatDuration, minuteRange, overlapMinutes, type MinuteOfDay } from '@/domain/time';
 import type { DayInputs } from './inputs';
 import { createQualityIntegral, untrackedAt } from './snowClock';
 import { riskCeiling, scoreDay } from './scoring';
 import { travelAt, trafficLightFor } from './travel';
+import { windowAround } from './windows';
 
 /**
  * The optimiser. This is the part that makes POW NOW a decision engine rather
@@ -34,6 +36,8 @@ export interface OptimizationResult {
   departureOptions: DepartureOption[];
   ret: ReturnOption | null;
   returnOptions: ReturnOption[];
+  leaveWindow: TravelWindow | null;
+  homeWindow: TravelWindow | null;
   /** Set when the day could not be timed: the sentence that says why. */
   unavailableReason: string | null;
   /** Which kind of "can't time it" — see `TimingIssue`. */
@@ -251,18 +255,24 @@ export function optimizeDay(
 
   if (!bestReturnCandidate) return whyNoTiming(inputs, outbound, departureGrid, preferences);
 
+  const chooseReturn = new Map<ReturnOption, number>();
   const returnOptions = returnCandidates.map((candidate) => {
     const option = toReturn(candidate, bestReturnCandidate);
-    option.score = rate(bestDepartureOption, option).shown;
+    const { shown, choose } = rate(bestDepartureOption, option);
+    option.score = shown;
+    chooseReturn.set(option, choose);
     option.recommended = candidate.leaveMountain === bestReturnCandidate.leaveMountain;
     return option;
   });
 
+  const ret = returnOptions.find((option) => option.recommended) ?? returnOptions[0] ?? null;
   return {
     departure: bestDepartureOption,
     departureOptions,
-    ret: returnOptions.find((option) => option.recommended) ?? returnOptions[0] ?? null,
+    ret,
     returnOptions,
+    leaveWindow: windowAround(departureOptions, bestDepartureOption, (option) => chooseScore.get(option) ?? option.score, (option) => option.departure < bestDepartureOption.departure),
+    homeWindow: ret && windowAround(returnOptions, ret, (option) => chooseReturn.get(option) ?? option.score, (option) => option.mountainMinutes >= WINDOW.leastSkiMinutes && option.homeArrival <= Math.max(preferences.latestHomeArrival, ret.homeArrival)),
     unavailableReason: null,
     timingIssue: null,
   };
@@ -316,6 +326,8 @@ function emptyResult(reason: string, timingIssue: TimingIssue): OptimizationResu
     departureOptions: [],
     ret: null,
     returnOptions: [],
+    leaveWindow: null,
+    homeWindow: null,
     unavailableReason: reason,
     timingIssue,
   };

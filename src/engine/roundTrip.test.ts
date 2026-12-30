@@ -298,6 +298,32 @@ describe('less snow and a better round trip', () => {
     expect(roundTripEdge(near, [far])).toBe('1 inch less than Far, about 2h30 less driving.');
   });
 
+  it('the most snow is not worth a bad road home: same minutes, and the calmer drive wins', () => {
+    const calm = { snowfallIn: 0, gustMph: 10, visibilityMiles: 10 };
+    const over = (name: string, freshIn: number, homeward: Partial<typeof calm>) =>
+      buildPlan({
+        ...testInputs({
+          mountain: testMountain({ id: name.toLowerCase(), name }),
+          weather: testWeather({ overnightSnowIn: freshIn }),
+          outbound: testTravel({ direction: 'outbound', duration: () => 100 }),
+          inbound: testTravel({ direction: 'return', duration: () => 100 }),
+        }),
+        drive: {
+          legs: { outbound: { leg: null, stops: [{ id: 'pass', name: 'The Pass', share: 0.5 }] }, return: { leg: null, stops: [{ id: 'pass', name: 'The Pass', share: 0.5 }] } },
+          closed: { outbound: null, return: null },
+          detour: { outbound: null, return: null },
+          hours: { pass: minuteRange(0, at(23), HOUR).map((from) => ({ from, ...calm, ...(from >= at(11) ? homeward : {}) })) },
+          alerts: {},
+          weather: null,
+        },
+      });
+    const quiet = over('Quiet', 8, {});
+    const snowier = over('Snowier', 10, { snowfallIn: 0.5 });
+    expect(snowier.outlook.return.state).toBe('elevated');
+    expect(quiet.score.raw).toBeGreaterThan(snowier.score.raw);
+    expect(roundTripEdge(quiet, [snowier])).toBe('2 inches less than Snowier, without its risk on the road home.');
+  });
+
   it('a big snow lead still wins when the drives are nearly the same', () => {
     const near = day('Near', 2, 90);
     const far = day('Far', 14, 100);

@@ -211,6 +211,18 @@ export interface HomeOption {
   value: number;
 }
 
+/** When to go, as a stretch of time rather than a false exact minute (`engine/windows.ts`). */
+export interface TravelWindow {
+  from: MinuteOfDay;
+  /** Equal to `from` when only one time will do. */
+  to: MinuteOfDay;
+  /**
+   * The one thing worth knowing outside it. `slower`: going later (or earlier) means up to this many more minutes
+   * driving. `quicker`: the plan sits in the rush because the skiing is worth it, and this is how to skip it.
+   */
+  note: { kind: 'slower'; side: 'before' | 'after'; at: null; minutes: Minutes } | { kind: 'quicker'; side: 'before' | 'after'; at: MinuteOfDay; minutes: Minutes } | null;
+}
+
 export interface Tradeoff {
   text: string;
   /** True when this is a point in the alternative's favour. */
@@ -353,8 +365,12 @@ export interface SkiDayPlan {
   /** The sentence that explains `timingIssue` to the rider, e.g. "Too late for today…". */
   timingNote: string | null;
   departureOptions: DepartureOption[];
+  /** When to leave home. Null exactly when `departure` is. */
+  leaveWindow: TravelWindow | null;
   return: ReturnOption | null;
   returnOptions: ReturnOption[];
+  /** When to leave the mountain. Null exactly when `return` is. */
+  homeWindow: TravelWindow | null;
   /** Leaving from the mountain itself, every few minutes from first chair on. Empty when the drive home cannot be timed. */
   homeOptions: HomeOption[];
   /** Real route distance — Google's reported figure when traffic is live, the pre-authored/estimated figure otherwise. `null` only when no route at all was resolved. */

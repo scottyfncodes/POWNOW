@@ -80,7 +80,7 @@ export function RankedRow({ plan, rank, onOpen }: { plan: SkiDayPlan; rank: numb
     >
       <span className="snowrow-sub numeral">
         {plan.departure
-          ? `Leave ${formatClock(plan.departure.departure)}, ${formatDuration(plan.departure.driveMinutes)} drive`
+          ? `Leave ${formatClock(plan.departure.departure)}, ${formatDuration(plan.departure.driveMinutes)} up${plan.return ? `, ${formatDuration(plan.return.driveMinutes)} back` : ''}`
           : shortTimingLabel(plan)}
       </span>
       <span className="snowrow-evidence is-day numeral">
