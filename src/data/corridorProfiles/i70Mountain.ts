@@ -1,4 +1,4 @@
-import type { Bottleneck, CorridorProfile, MarkerDirection, Rush, RushProfile } from '@/domain/corridor';
+import type { Bottleneck, CorridorProfile, DriveWeatherPoint, MarkerDirection, Rush, RushProfile } from '@/domain/corridor';
 import { at, type MinuteOfDay } from '@/domain/time';
 
 /**
@@ -81,6 +81,17 @@ const BOTTLENECKS: readonly Bottleneck[] = [
   // from Denver to Loveland never enters, so it never carries this delay.
   { id: 'eisenhower-tunnel', name: 'Eisenhower Tunnel', fromMarker: 211, toMarker: 215.5 },
   { id: 'vail-pass', name: 'Vail Pass', fromMarker: 182, toMarker: 194 },
+];
+
+/** Where the weather decides the drive: the climbs, the two sides of the tunnel, and the passes. Elevations are the road's own, rounded. */
+const WEATHER_POINTS: readonly DriveWeatherPoint[] = [
+  { id: 'floyd-hill', name: 'Floyd Hill', point: { lat: 39.725, lon: -105.42 }, elevationFt: 7900, where: { marker: 247 } },
+  { id: 'georgetown', name: 'Georgetown', point: { lat: 39.717, lon: -105.695 }, elevationFt: 8500, where: { marker: 228 } },
+  // Loveland's exit is 216, so this one is on the drive to Loveland and the next is not.
+  { id: 'tunnel-east', name: 'the east side of the Eisenhower Tunnel', point: { lat: 39.691, lon: -105.87 }, elevationFt: 10600, where: { marker: 217.5 } },
+  { id: 'tunnel-west', name: 'the west side of the Eisenhower Tunnel', point: { lat: 39.664, lon: -105.975 }, elevationFt: 10300, where: { marker: 211 } },
+  { id: 'vail-pass', name: 'Vail Pass', point: { lat: 39.53, lon: -106.218 }, elevationFt: 10660, where: { marker: 190 } },
+  { id: 'berthoud-pass', name: 'Berthoud Pass', point: { lat: 39.798, lon: -105.777 }, elevationFt: 11300, where: { corridorId: 'us40-berthoud', minutesFromExit: 21 } },
 ];
 
 type Window = readonly [starts: MinuteOfDay, fullFrom: MinuteOfDay, fullUntil: MinuteOfDay, ends: MinuteOfDay];
@@ -192,6 +203,7 @@ export const I70_MOUNTAIN: CorridorProfile = {
     { marker: 274, name: 'I-25', point: { lat: 39.78, lon: -104.99 } },
   ],
   bottlenecks: BOTTLENECKS,
+  weatherPoints: WEATHER_POINTS,
   uses: [
     { corridorId: 'i70-west', exitFromHigh: 'by-mountain', exitFromLow: 'by-mountain' },
     // Berthoud Pass is reached from the Empire junction either way.

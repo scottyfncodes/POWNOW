@@ -68,6 +68,7 @@ const WEATHER_CDN_SECONDS = 300;
 const SUPPORTED_WEATHER_POINT_KEYS = {
   forecast: new Set(SUPPORTED_WEATHER_POINTS.forecast),
   point: new Set(SUPPORTED_WEATHER_POINTS.point),
+  drive: new Set(SUPPORTED_WEATHER_POINTS.drive),
 };
 const TIME_ZONE = process.env.POWNOW_TIME_ZONE ?? process.env.SNOWNOW_TIME_ZONE ?? 'America/Denver';
 
@@ -2194,7 +2195,7 @@ async function handle(req, res) {
     const span = kind === 'outlook' ? 'near' : url.searchParams.get('span');
     const keys = (url.searchParams.get('points') ?? '').split('|').filter(Boolean);
     const allowed =
-      kind === 'outlook' ? SUPPORTED_WEATHER_POINT_KEYS.forecast : kind === 'forecast' || kind === 'point' ? SUPPORTED_WEATHER_POINT_KEYS[kind] : null;
+      kind === 'outlook' ? SUPPORTED_WEATHER_POINT_KEYS.forecast : kind === 'forecast' || kind === 'point' || kind === 'drive' ? SUPPORTED_WEATHER_POINT_KEYS[kind] : null;
     if (
       !allowed ||
       (span !== 'near' && span !== 'far') ||
@@ -2203,7 +2204,7 @@ async function handle(req, res) {
       !keys.every((key) => allowed.has(key))
     ) {
       sendJson(req, res, 400, {
-        error: `kind must be forecast, point or outlook; span near or far; points 1 to ${WEATHER_BATCH_MAX} of the app's own forecast points, "lat,lon,elevationM" joined by "|".`,
+        error: `kind must be forecast, point, drive or outlook; span near or far; points 1 to ${WEATHER_BATCH_MAX} of the app's own forecast points, "lat,lon,elevationM" joined by "|".`,
       });
       return;
     }

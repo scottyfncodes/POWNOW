@@ -1,7 +1,7 @@
 import { CORRIDOR_REGION, corridorFor } from '@/data/corridors';
 import type { RoadCondition } from '@/domain/conditions';
 import type { RoadStretch } from '@/domain/corridor';
-import type { RoadClosure, RoadStatus } from '@/domain/road';
+import { ROAD_DELAY_FACTOR, type RoadClosure, type RoadStatus } from '@/domain/road';
 import { type Availability, ok, unavailable } from '@/domain/provenance';
 import type { ProviderContext, RoadConditionProvider } from '@/providers/types';
 import { cachedJson } from './fetchCache';
@@ -179,7 +179,7 @@ export class CotripRoadProvider implements RoadConditionProvider {
 
     const driven = stretch ? withStretch(routes, stretch) : routes;
     const relevant = payload.events.filter((event) => driven.some((route) => eventMatches(event, route)));
-    const status = summarize(relevant);
+    const status = summarize(relevant, stretch?.markers);
     const corridor = corridorFor(corridorId);
     const sourceTimestamp = payload.sourceTimestamp ?? new Date(fetchedAt).toISOString();
 
@@ -193,6 +193,9 @@ export class CotripRoadProvider implements RoadConditionProvider {
         source: `CDOT / COtrip (${corridor.name})`,
         agency: 'CDOT',
         reported: relevant.length > 0,
+        reportedAt: status.reportedAt,
+        snowPackedShare: status.snowPackedShare,
+        delayFactor: status.delayFactor,
         sourceUrl: 'https://www.cotrip.org/',
         sourceName: 'COtrip',
       },
@@ -325,16 +328,34 @@ export function isFullClosure(event: RoadEvent): boolean {
   return /closure|closed/.test(type) && FULL_CLOSURE_MESSAGE.test(description) && !LANE_ONLY.test(description);
 }
 
-export function summarize(events: RoadEvent[]): {
+/** The one direction an incident shuts, or undefined when it shuts both or does not say. */
+function shutDirection(event: RoadEvent): string | undefined {
+  if (/\bboth directions\b/i.test(event.description ?? '')) return undefined;
+  const impacts = (event.laneImpacts ?? []).filter(directionFullyClosed);
+  if (impacts.length > 1) return undefined;
+  const said = (impacts[0]?.direction ?? event.direction ?? '').toLowerCase();
+  return /^(east|west|north|south)/.exec(said)?.[1];
+}
+
+export function summarize(events: RoadEvent[], markers?: readonly [number, number]): {
   condition: RoadCondition;
   closures: RoadClosure[];
   tractionLaw: boolean;
+  reportedAt?: string;
+  snowPackedShare?: number;
+  delayFactor?: number;
 } {
   let worst: RoadCondition = 'clear';
   let tractionLaw = false;
   const closures: RoadClosure[] = [];
+  let reportedAt: string | undefined;
+  const miles: { condition: RoadCondition; length: number }[] = [];
 
-  const worsen = (condition: RoadCondition) => {
+  const worsen = (condition: RoadCondition, event: RoadEvent) => {
+    const updated = event.lastUpdated ?? undefined;
+    if (SURFACE_RANK[condition] > SURFACE_RANK[worst]) reportedAt = updated;
+    // Sections that agree: the oldest is as current as the report can claim to be.
+    else if (condition === worst && updated && (!reportedAt || updated < reportedAt)) reportedAt = updated;
     if (SURFACE_RANK[condition] > SURFACE_RANK[worst]) worst = condition;
   };
 
@@ -342,11 +363,18 @@ export function summarize(events: RoadEvent[]): {
     const description = event.description ?? '';
     if (event.kind === 'condition') {
       const surface = surfaceFromDescription(description);
-      if (surface) worsen(surface);
+      if (surface) worsen(surface, event);
       const impacts = (event.impacts ?? []).join(' ');
       if (CHAIN_LAW.test(impacts) || CHAIN_LAW.test(description)) {
         tractionLaw = true;
-        worsen('chains-required');
+        worsen('chains-required', event);
+      }
+      const at = markersOf(event);
+      if (surface && at) {
+        const [low, high] = [Math.min(...at), Math.max(...at)];
+        const length = markers ? Math.min(high, markers[1]) - Math.max(low, markers[0]) : high - low;
+        const law = CHAIN_LAW.test(impacts) || CHAIN_LAW.test(description);
+        if (length > 0) miles.push({ condition: law && surface !== 'closed' ? 'chains-required' : surface, length });
       }
       if (surface === 'closed') {
         closures.push({
@@ -360,20 +388,32 @@ export function summarize(events: RoadEvent[]): {
     }
 
     if (isFullClosure(event)) {
-      worsen('closed');
+      worsen('closed', event);
       closures.push({
         description: description || 'Road closure reported by CDOT.',
         location: markerLabel(event),
         road: roadName(event),
+        direction: shutDirection(event),
         startedAt: event.startTime ?? event.lastUpdated ?? new Date().toISOString(),
       });
     } else if (CHAIN_LAW.test(description)) {
       tractionLaw = true;
-      worsen('chains-required');
+      worsen('chains-required', event);
     }
   }
 
-  return { condition: worst, closures, tractionLaw };
+  const total = miles.reduce((sum, entry) => sum + entry.length, 0);
+  const share = (of: (condition: RoadCondition) => number) => miles.reduce((sum, entry) => sum + entry.length * of(entry.condition), 0) / total;
+  return {
+    condition: worst,
+    closures,
+    tractionLaw,
+    reportedAt,
+    ...(total > 0 && {
+      snowPackedShare: share((condition) => (SURFACE_RANK[condition] >= SURFACE_RANK['snow-packed'] ? 1 : 0)),
+      delayFactor: share((condition) => ROAD_DELAY_FACTOR[condition]),
+    }),
+  };
 }
 
 /** "I-70E" and "I-70" are both I-70 to a rider. */

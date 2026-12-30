@@ -203,7 +203,8 @@ known; and CDOT's own published update intervals, which could not be found.
   two weeks of data for one location count as several calls, fractionally.
   Each location in a multi-location request counts on its own. A forecast
   point (11 variables, 7 past + 7 forecast days) is 1.1 calls; 23 days, 1.8.
-  A base or summit point (3 variables) is at most 1.
+  A base or summit point (3 variables) is at most 1, and so is a place on the
+  road (3 variables, days 0 to 5 only).
 - Caching: the data is CC BY 4.0, which allows redistribution with credit.
   The proxy keeps one copy per point (`weather_cache`, `server/weather.mjs`).
 - Stored history: CC BY 4.0 also covers keeping copies. Production records
@@ -294,6 +295,43 @@ for a weekday, Friday, Saturday, Sunday and each part of a holiday weekend.
 CDOT's reports are cited, not copied. The GoI70 weekend forecast and COtrip's
 cameras are not read.
 
+## The travel outlook
+
+One read per mountain per day, for each direction, at the times the plan makes
+the drive (`engine/outlook.ts`). The worse direction governs. Every line names
+its evidence: Live, Forecast, Typical pattern or Unavailable, with source and
+time. "Favorable" describes delay and conditions. It never says a road is safe,
+clear or open.
+
+| State | What it takes |
+|---|---|
+| Avoid travel | an official closure of every route in that direction, about now; or an NWS warning in force on the drive whose own words advise against travel |
+| High risk | a closure on the way home that is hours off; a blizzard, ice storm, high wind or snow squall warning; a winter storm warning saying travel may be impossible; a forecast past the high line; CDOT timing the highway 45 minutes or more over an empty road |
+| Elevated risk | a chain or traction law, or snow on a fifth of the reported miles, for a drive in the next two hours; a winter storm warning or advisory; a forecast past the elevated line; CDOT timing it 20 minutes over; or a usual pattern 25 minutes over |
+| Not enough data | no drive time, no forecast or fresh report for the road, a gap in the forecast of more than two hours of driving, or a day more than five days out |
+| Favorable | none of the above, with a drive time and a forecast (or a road report under six hours old) for that direction. A usual pattern alone is never enough |
+
+The lines are POW NOW's own judgement, in `config/outlook.ts`, held by
+`engine/outlook.test.ts`: snow at 0.3 and 1 inch an hour, 1 and 3 inches over
+the three hours before the rider passes, gusts of 45 and 60 mph, visibility of a
+mile and a quarter mile. Visibility counts only while snow is falling: over the
+60 days to December 29, 2026 the model put these places in cloud about one
+daytime hour in thirteen, and at the four places checked no snow fell in about
+six of every seven of those hours.
+
+- **Weather on the road** comes from six places in the I-70 profile: Floyd Hill,
+  Georgetown, both sides of the Eisenhower Tunnel, Vail Pass and Berthoud Pass.
+  Each is read at the hour the rider passes it. Drives with no such places are
+  read at the mountain only, and say so.
+- **This morning's road report is not this afternoon's road.** It counts fully
+  for a drive starting in the next hour, fades out by three hours, and the
+  forecast takes its place, in the outlook and in the estimated drive time.
+- **NWS alerts** (public domain) are also read for those places, from the
+  browser, cached five minutes. A warning is matched to the clock at the place.
+- **The score has no outlook factor.** The drive's minutes, traffic and roads
+  are already in it. High risk caps the score at 6.4, the cap every serious risk
+  shares, and Avoid travel at 4.5. Elevated risk changes nothing.
+
 ## Rate limits
 
 | Source | Published limit | POW NOW's rate |
@@ -301,7 +339,7 @@ cameras are not read.
 | CDOT | not known | under 2 calls a minute per instance, all feeds together |
 | Caltrans | none stated | 7 calls per 5 minutes per instance |
 | UDOT | 10 calls per 60 seconds per key | 1 call per 5 minutes per instance |
-| Open-Meteo (free tier) | under 10,000 calls a day, 5,000 an hour, 600 a minute, per IP and application | worst case, every mountain's every forecast kept warm all day: 211 calls an hour for today through day 5 (68 forecast points × 1.1, 136 base and summit points × 1) and 259 every two hours further out, about 8,200 a day; a cold burst of everything at once is 470, under 600 a minute |
+| Open-Meteo (free tier) | under 10,000 calls a day, 5,000 an hour, 600 a minute, per IP and application | worst case, every mountain's every forecast kept warm all day: 217 calls an hour for today through day 5 (68 forecast points × 1.1, 136 base and summit points × 1, 6 places on the road × 1) and 259 every two hours further out, about 8,300 a day; a cold burst of everything at once is 476, under 600 a minute |
 | NRCS AWDB | none published | at most 2 calls per 30 minutes per instance |
 | Google Routes | 3,000 queries a minute per project; Compute Routes Pro billed per request (5,000 free a month, then $10 per 1,000) | 0 by default; rider-initiated checks only, within the daily ceiling |
 

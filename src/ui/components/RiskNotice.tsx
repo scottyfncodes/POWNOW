@@ -5,6 +5,7 @@ const SOURCE_LABEL: Record<DayRisk['source'], string> = {
   'lift report': 'Lift report',
   NWS: 'NWS',
   'road report': 'Road report',
+  'live traffic': 'Live traffic',
 };
 
 /**

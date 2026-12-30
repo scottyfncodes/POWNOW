@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { at } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
 import { testMountain } from '@/test/fixtures';
-import { NwsAlertsProvider, overlapsPlannedDay } from './nwsAlerts';
+import { NwsAlertsProvider, overlapsPlannedDay, travelAdviceIn } from './nwsAlerts';
 
 const TODAY = '2026-01-17';
 const usMountain = testMountain({ country: 'US' });
@@ -137,5 +137,38 @@ describe('NwsAlertsProvider — failure handling', () => {
       }),
     );
     expect((await new NwsAlertsProvider().getAlerts(usMountain, context)).status).toBe('unavailable');
+  });
+});
+
+describe('what a warning says about travel', () => {
+  it.each([
+    'Travel is highly discouraged.',
+    'Travel should be restricted to emergencies only.',
+    'Do not attempt to travel!',
+    'Travel is strongly discouraged due to blowing snow.',
+    'Avoid all unnecessary travel.',
+  ])('%s: advice against', (words) => {
+    expect(travelAdviceIn(`* WHAT...Heavy snow expected. ${words} Call 511 for road conditions.`)).toEqual({ advice: 'against', words });
+  });
+
+  it.each([
+    'Persons should consider delaying all travel.',
+    'If you must travel, keep an extra flashlight in your vehicle.',
+    'Plan on slippery road conditions.',
+    'Avoid avalanche terrain.',
+  ])('%s: not advice against', (words) => {
+    expect(travelAdviceIn(words)).toBeUndefined();
+  });
+
+  it('"very difficult to impossible" is its own thing, with the bulletin label left off', () => {
+    expect(travelAdviceIn('* IMPACTS...Travel could be very difficult\nto impossible.')).toEqual({ advice: 'impossible', words: 'Travel could be very difficult to impossible.' });
+  });
+
+  it('asks NWS about a place on the drive, not the mountain', async () => {
+    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ features: [alertFeature({ description: 'Travel is highly discouraged.' })] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const result = await new NwsAlertsProvider().getAlertsAt({ lat: 39.53, lon: -106.218 }, context);
+    expect(String(fetch.mock.calls[0]![0])).toContain('39.53');
+    expect(result.status === 'ok' && result.data[0]!.travel?.advice).toBe('against');
   });
 });

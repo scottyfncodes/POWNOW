@@ -6,7 +6,9 @@ import type {
   RecentSnow,
   SnowHistory,
 } from '@/domain/conditions';
+import type { DriveWeatherPoint } from '@/domain/corridor';
 import { addDays, type DateKey } from '@/domain/dates';
+import type { DriveHour, DriveWeather } from '@/domain/driveWeather';
 import type { Mountain } from '@/domain/mountain';
 import {
   type Availability,
@@ -99,6 +101,11 @@ export function elevationPointsOf(mountain: Mountain): { base: WeatherPoint; sum
     base: { lat, lon, elevationM: Math.round(mountain.elevations.baseFt / 3.28084) },
     summit: { lat, lon, elevationM: Math.round(mountain.elevations.summitFt / 3.28084) },
   };
+}
+
+/** A place on the drive, at the road's own elevation. */
+export function drivePointOf(place: DriveWeatherPoint): WeatherPoint {
+  return { ...place.point, elevationM: Math.round(place.elevationFt / 3.28084) };
 }
 
 /** The subset of the Open-Meteo response this provider actually reads. */
@@ -374,6 +381,38 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
     return out;
   }
 
+  /**
+   * The road's weather, hour by hour. Open-Meteo stamps snowfall and gusts at the END of the hour they
+   * cover, so the hour a rider drives through at 7:20 is the one stamped 8:00. A place that fails is left
+   * out; the caller says there is no forecast there rather than guessing it from the next one.
+   */
+  async getDriveWeather(points: readonly DriveWeatherPoint[], context: ProviderContext): Promise<Availability<DriveWeather>> {
+    const ttlMs = (context.horizonDays === 0 ? 10 : 30) * 60 * 1000;
+    const span = spanFor(context.horizonDays);
+    const entries = await Promise.all(points.map((place) => this.entry('drive', span, drivePointOf(place), ttlMs).catch(() => null)));
+    const out: DriveWeather = {};
+    const fetched: number[] = [];
+    points.forEach((place, index) => {
+      const entry = entries[index];
+      const hours = driveHours(entry?.payload.hourly, context.date);
+      if (!entry || hours.length === 0) return;
+      out[place.id] = hours;
+      fetched.push(entry.fetchedAt);
+    });
+    if (fetched.length === 0) return unavailable(this.id, 'No forecast for the road right now.');
+    const oldest = Math.min(...fetched);
+    const freshness = context.horizonDays === 0 ? FRESHNESS_MINUTES.today : FRESHNESS_MINUTES.future;
+    return ok(out, {
+      source: 'live',
+      observation: 'forecast',
+      confidence: confidenceForHorizon(context.horizonDays),
+      provider: this.id,
+      horizonDays: context.horizonDays,
+      fetchedAt: new Date(oldest).toISOString(),
+      validUntil: new Date(oldest + freshness * 60 * 1000).toISOString(),
+    });
+  }
+
   private outlookFrom(payload: OpenMeteoResponse | undefined, fetchedAt: Date, context: ProviderContext): Availability<SnowHistory> {
     const history = withRecent(buildSnowHistory(payload?.daily, context.today), payload?.hourly, context);
     return history
@@ -538,6 +577,17 @@ function sharedEntry(raw: unknown): WeatherEntry | null {
   const at = typeof fetchedAt === 'string' ? Date.parse(fetchedAt) : NaN;
   if (!payload || typeof payload !== 'object' || !Number.isFinite(at)) return null;
   return { payload: payload as OpenMeteoResponse, fetchedAt: at };
+}
+
+/** One day's hours on the road. An hour missing any of its numbers is no evidence, so it is dropped, not zeroed. */
+function driveHours(hourly: OpenMeteoResponse['hourly'], date: DateKey): DriveHour[] {
+  if (!hourly?.time) return [];
+  return minuteRange(0, 23 * HOUR, HOUR).flatMap((from) => {
+    const index = hourly.time!.indexOf(isoHoursFrom(date, from, 1));
+    const [snowCm, gustKmh, visibilityM] = [hourly.snowfall?.[index], hourly.windgusts_10m?.[index], hourly.visibility?.[index]];
+    if (snowCm == null || gustKmh == null || visibilityM == null) return [];
+    return [{ from, snowfallIn: round2(snowCm / 2.54), gustMph: Math.round(kmhToMph(gustKmh)), visibilityMiles: round2(visibilityM / 1609.34) }];
+  });
 }
 
 /**

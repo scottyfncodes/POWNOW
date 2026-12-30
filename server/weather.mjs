@@ -26,7 +26,7 @@
  * Open-Meteo's free tier (open-meteo.com/en/terms): non-commercial use, fewer
  * than 10,000 calls a day, 5,000 an hour, 600 a minute; data under CC BY 4.0.
  * Worst case, with every mountain's every forecast kept warm all day, this
- * stays near 8,200 calls a day (see docs/data-sources-and-permissions.md).
+ * stays near 8,300 calls a day (see docs/data-sources-and-permissions.md).
  */
 import { OPEN_METEO_FORECAST_URL, pointKey, weatherQuery } from './openMeteo.mjs';
 

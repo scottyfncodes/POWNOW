@@ -131,6 +131,31 @@ export function stretchOf(leg: CorridorLeg): RoadStretch {
   };
 }
 
+/** A forecast point on this drive, and how far along it is as a share of the free-flow time. */
+export interface DriveStop {
+  id: string;
+  name: string;
+  share: number;
+}
+
+/** The profile's weather points this drive passes, in the order it passes them. */
+export function stopsAlong(leg: CorridorLeg, route: AccessRoute, direction: 'outbound' | 'return'): DriveStop[] {
+  const { profile, fromMarker, toMarker, before, onHighway, after } = leg;
+  const total = before + onHighway + after;
+  if (total <= 0) return [];
+  return profile.weatherPoints
+    .flatMap(({ id, name, where }) => {
+      if ('marker' in where) {
+        if (!inside(where.marker, fromMarker, toMarker)) return [];
+        return [{ id, name, share: (before + (Math.abs(where.marker - fromMarker) / Math.abs(toMarker - fromMarker)) * onHighway) / total }];
+      }
+      const beyond = direction === 'outbound' ? after : before;
+      if (where.corridorId !== route.corridorId || where.minutesFromExit >= beyond) return [];
+      return [{ id, name, share: (direction === 'outbound' ? before + onHighway + where.minutesFromExit : before - where.minutesFromExit) / total }];
+    })
+    .sort((a, b) => a.share - b.share);
+}
+
 /** What one rush costs at a clock time at the bottleneck. */
 export const rushAt = (rush: Rush, minute: MinuteOfDay): number =>
   rush.delayMinutes *
@@ -242,6 +267,9 @@ export const HEAVY_NOW_RATIO = 1.33;
 export const heavyNow = (reading: CorridorReading): boolean =>
   reading.segment.minutes >= reading.freeFlowMinutes * HEAVY_NOW_RATIO && reading.segment.minutes - reading.freeFlowMinutes >= 5;
 
+/** How much of a reading still describes a drive that starts this many minutes from now. */
+export const readingWeight = (minutesAhead: Minutes): number => clamp(1 - minutesAhead / READING_FADE_MINUTES, 0, 1);
+
 /**
  * An estimated curve moved by what the agency measures right now: the whole
  * difference for a rider leaving this minute, fading out over the next
@@ -252,7 +280,7 @@ export function withReading(curve: TravelCurve, reading: CorridorReading, now: M
   return {
     ...curve,
     samples: curve.samples.map((sample) => {
-      const weight = clamp(1 - (sample.departure - now) / READING_FADE_MINUTES, 0, 1);
+      const weight = readingWeight(sample.departure - now);
       if (weight === 0 || reading.versusTypicalMinutes === 0) return sample;
       const durationMinutes = Math.max(Math.round(freeFlowMinutes * 0.9), Math.round(sample.durationMinutes + reading.versusTypicalMinutes * weight));
       return { ...sample, durationMinutes, congestion: congestionFor(Math.max(0, durationMinutes - freeFlowMinutes), freeFlowMinutes) };

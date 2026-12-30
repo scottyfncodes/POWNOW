@@ -4,11 +4,13 @@
  * fallback (src/providers/live/openMeteoWeather.ts) build the same query, so a
  * payload means the same thing whichever of them fetched it.
  *
- * Two kinds of point, two spans:
+ * Three kinds of point, two spans:
  *   forecast  the mid-mountain forecast point: every hourly field the day plan
  *             reads, the daily snowfall aggregate and a week of past weather
  *   point     a base or summit elevation on the mountain itself: temperature
  *             and wind only, which is all that varies with elevation
+ *   drive     a place on the road to the mountains: falling snow, gusts and
+ *             visibility, for the hours a rider passes it
  *   near      today through five days out: 7 forecast days
  *   far       six to fourteen days out: 16 forecast days, Open-Meteo's limit
  *
@@ -36,6 +38,9 @@ export const HOURLY_FIELDS = [
 /** The elevation points only need what varies meaningfully with elevation. */
 export const ELEVATION_FIELDS = ['temperature_2m', 'windspeed_10m', 'windgusts_10m'];
 
+/** What the weather does to a drive (src/engine/outlook.ts). */
+export const DRIVE_FIELDS = ['snowfall', 'windgusts_10m', 'visibility'];
+
 export const DAILY_FIELDS = ['snowfall_sum'];
 
 /** Days of already-elapsed weather on a forecast point (see openMeteoWeather.ts). */
@@ -49,7 +54,7 @@ export function spanFor(horizonDays) {
   return horizonDays + 2 <= SPAN_DAYS.near ? 'near' : 'far';
 }
 
-const KINDS = new Set(['forecast', 'point']);
+const KINDS = new Set(['forecast', 'point', 'drive']);
 
 /** "39.5022,-106.1497,3170": latitude and longitude at four decimals, elevation in whole metres. */
 export function pointKey(point) {
@@ -78,7 +83,7 @@ export function weatherQuery(kind, span, points) {
     params.set('daily', DAILY_FIELDS.join(','));
     params.set('past_days', String(PAST_DAYS));
   } else {
-    params.set('hourly', ELEVATION_FIELDS.join(','));
+    params.set('hourly', (kind === 'drive' ? DRIVE_FIELDS : ELEVATION_FIELDS).join(','));
   }
   params.set('forecast_days', String(days));
   params.set('timezone', 'auto');

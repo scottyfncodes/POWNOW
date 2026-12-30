@@ -185,6 +185,32 @@ export function tradeoffsAgainst(alternative: DayScore, winner: DayScore, limit 
   return out.length > 0 ? out : [{ text: 'Very close call.', better: false }];
 }
 
+/** Fewer inches or minutes than this apart and the two days are the same day. */
+const LESS_SNOW_IN = 1;
+const LESS_DRIVING_MINUTES = 20;
+
+/**
+ * The pick gave up snow for a better round trip: say so in one line, in the
+ * two numbers that decided it. "4 inches less than Vail, about 50 minutes less
+ * driving." Null when that is not why it won.
+ */
+export function roundTripEdge(best: SkiDayPlan, rivals: SkiDayPlan[]): string | null {
+  const driving = (plan: SkiDayPlan) => (plan.departure && plan.return ? plan.departure.driveMinutes + plan.return.driveMinutes : null);
+  const mine = driving(best);
+  if (best.freshSnowIn === null || mine === null) return null;
+  for (const rival of rivals) {
+    const theirs = driving(rival);
+    if (rival.freshSnowIn === null || theirs === null) continue;
+    const snow = rival.freshSnowIn - best.freshSnowIn;
+    const minutes = Math.round((theirs - mine) / 5) * 5;
+    if (snow < LESS_SNOW_IN || minutes < LESS_DRIVING_MINUTES) continue;
+    const whole = Math.round(snow);
+    const less = minutes < 90 ? `${minutes} minutes` : formatDuration(minutes);
+    return `${whole} ${whole === 1 ? 'inch' : 'inches'} less than ${rival.mountain.name}, about ${less} less driving.`;
+  }
+  return null;
+}
+
 /** "Vail has more snow, but Breck is the better overall day." */
 export function comparisonFor(best: SkiDayPlan, runnerUp: SkiDayPlan | undefined): string {
   // Comparing imputed factors would invent a reason one guess beat another.

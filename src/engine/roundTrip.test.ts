@@ -4,14 +4,21 @@ import { ORIGINS } from '@/data/origins';
 import type { CorridorSegment } from '@/domain/corridor';
 import type { DateKey } from '@/domain/dates';
 import { describeRoadReport } from '@/domain/road';
-import { at, type MinuteOfDay } from '@/domain/time';
+import { at, HOUR, minuteRange, type MinuteOfDay } from '@/domain/time';
+import type { DriveHour } from '@/domain/driveWeather';
+import { outlookTitle } from '@/domain/outlook';
+import { ok } from '@/domain/provenance';
 import { createDemoRegistry } from '@/providers/demo';
 import { CdotTravelTimesProvider } from '@/providers/live/cdotTravelTimes';
 import { CotripRoadProvider, type RoadEvent } from '@/providers/live/cotripRoad';
 import { EstimateTrafficProvider } from '@/providers/live/estimateTraffic';
 import type { ProviderRegistry } from '@/providers/types';
 import { loadDayInputs, makeContext } from './inputs';
+import { testInputs, testMountain, testTravel, testWeather } from '@/test/fixtures';
+import { roundTripEdge } from './explain';
+import { legOutlook } from './outlook';
 import { buildPlan, stayOrGo } from './plan';
+
 
 /**
  * Whole days on the live road and traffic providers, with only the network
@@ -158,5 +165,166 @@ describe('feeds down', () => {
     expect(plan.travelBasis).toBe('none');
     expect(plan.departure).toBeNull();
     expect(plan.return).toBeNull();
+  });
+});
+
+/** The whole corridor under one sky: the road's points and the mountain's own hours. */
+function under(registry: ProviderRegistry, snowfallIn: (from: MinuteOfDay) => number, gustMph = 10): ProviderRegistry {
+  const { weather } = registry;
+  const hours: DriveHour[] = minuteRange(0, at(23), HOUR).map((from) => ({ from, snowfallIn: snowfallIn(from), gustMph, visibilityMiles: 10 }));
+  return {
+    ...registry,
+    alerts: { id: 'quiet', getAlerts: async () => ok([], CHECKED), getAlertsAt: async () => ok([], CHECKED) },
+    weather: {
+      ...weather,
+      id: weather.id,
+      getMountainWeather: async (place, context) => {
+        const result = await weather.getMountainWeather(place, context);
+        if (result.status !== 'ok') return result;
+        return { ...result, data: { ...result.data, hourly: result.data.hourly.map((hour) => ({ ...hour, snowfallIn: snowfallIn(hour.minute - HOUR) })) } };
+      },
+      getDriveWeather: async (points) => ok(Object.fromEntries(points.map((point) => [point.id, hours])), CHECKED),
+    },
+  };
+}
+const CHECKED = { source: 'live', observation: 'forecast', confidence: 'high', provider: 'stub', horizonDays: 0, fetchedAt: new Date(NOW_MS).toISOString() } as const;
+const dry = () => 0;
+
+describe('the outlook, day by day', () => {
+  it('powder Saturday: heavy snow on the passes at dawn is a high risk on the way up, from the forecast', async () => {
+    const { plan } = await planFor(under(world(), (from) => (from < at(11) ? 1.2 : 0)), 'vail', SATURDAY, at(4, 30), TUESDAY);
+    expect(plan.outlook.outbound).toMatchObject({ state: 'high', because: { kind: 'forecast' } });
+    expect(plan.score.risks.map((risk) => risk.key)).toContain('travel');
+  });
+
+  it('Sunday afternoon return, jammed: high risk from what CDOT is measuring, not from a pattern', async () => {
+    const { inputs } = await planFor(under(world({ segments: JAMMED }), dry), 'vail', SUNDAY, at(14, 30));
+    const leaving = legOutlook(inputs, 'return', { departure: at(14, 30), driveMinutes: 170 });
+    expect(leaving).toMatchObject({ state: 'high', because: { about: 'traffic', kind: 'live', source: 'CDOT' } });
+    expect(leaving.because.text).toContain('Vail to C-470');
+  });
+
+  it('Sunday afternoon return, planned from the morning: elevated at most, and says usually', async () => {
+    const { inputs } = await planFor(under(world({ segments: JAMMED }), dry), 'vail', SUNDAY, at(5));
+    const leaving = legOutlook(inputs, 'return', { departure: at(15), driveMinutes: 130 });
+    expect(leaving).toMatchObject({ state: 'elevated', because: { about: 'traffic', kind: 'typical' } });
+    expect(leaving.because.text).toMatch(/^Usually \d+ minutes slower/);
+  });
+
+  it('quiet Tuesday, dry: favorable both ways, resting on the forecast', async () => {
+    const { plan } = await planFor(under(world(), dry), 'vail', TUESDAY, at(5));
+    expect(outlookTitle(plan.outlook)).toBe('Favorable both ways');
+    expect(plan.outlook.because.kind).toBe('forecast');
+  });
+
+  it('holiday Monday: the usual rush home is named as a pattern', async () => {
+    const { inputs } = await planFor(under(world(), dry), 'copper', PRESIDENTS_MONDAY, at(5), SUNDAY);
+    expect(inputs.horizonDays).toBeGreaterThan(5);
+    expect(legOutlook(inputs, 'return', { departure: at(14), driveMinutes: 130 }).because).toMatchObject({ kind: 'typical' });
+  });
+
+  it('a storm at 2 PM: the drive up is fine, and the plan is home before it', async () => {
+    const { inputs, plan } = await planFor(under(world(), (from) => (from >= at(14) ? 1.4 : 0)), 'vail', TUESDAY, at(5));
+    expect(plan.outlook.outbound.state).toBe('favorable');
+    expect(plan.return!.departure + plan.return!.driveMinutes / 2).toBeLessThan(at(14, 30));
+    expect(legOutlook(inputs, 'return', { departure: at(15), driveMinutes: 110 }).state).toBe('high');
+  });
+
+  it('that storm slows the afternoon drive home and not the morning drive up', async () => {
+    const minutes = async (registry: ProviderRegistry) => {
+      const { inputs } = await planFor(registry, 'vail', TUESDAY, at(5));
+      if (inputs.outbound.status !== 'ok' || inputs.inbound.status !== 'ok') throw new Error('no drive');
+      const near = (samples: typeof inputs.inbound.data.samples, minute: number) => samples.reduce((a, b) => (Math.abs(b.departure - minute) < Math.abs(a.departure - minute) ? b : a)).durationMinutes;
+      return { up: near(inputs.outbound.data.samples, at(6)), home: near(inputs.inbound.data.samples, at(16)) };
+    };
+    const [clearSky, storm] = [await minutes(under(world(), dry)), await minutes(under(world(), (from) => (from >= at(14) ? 1.4 : 0)))];
+    expect(storm.up).toBe(clearSky.up);
+    expect(storm.home).toBeGreaterThan(clearSky.home + 5);
+  });
+
+  it('tunnel closed westbound: avoid travel up to Vail, and nothing said about Loveland', async () => {
+    const registry = () => under(world({ events: [tunnelClosed] }), dry);
+    const vail = await planFor(registry(), 'vail', SATURDAY, at(5));
+    expect(vail.plan.outlook.outbound).toMatchObject({ state: 'avoid', because: { about: 'closure', kind: 'live' } });
+    expect((await planFor(registry(), 'loveland', SATURDAY, at(5))).plan.outlook.outbound.state).not.toBe('avoid');
+  });
+
+  it('tunnel closed eastbound only: you can get up there, and the way home carries the warning', async () => {
+    const eastboundOnly: RoadEvent = { ...tunnelClosed, routeName: 'I-70E', direction: 'east' };
+    const { inputs, plan } = await planFor(under(world({ events: [eastboundOnly] }), dry), 'vail', TUESDAY, at(6));
+    expect(plan.departure).not.toBeNull();
+    expect(plan.outlook.outbound.state).not.toBe('avoid');
+    expect(plan.outlook).toMatchObject({ state: 'high', governs: 'return', because: { about: 'closure' } });
+    expect(plan.score.raw).toBeLessThanOrEqual(64);
+    expect(legOutlook(inputs, 'return', { departure: at(7), driveMinutes: 100 }).state).toBe('avoid');
+  });
+
+  it('CDOT down: the forecast still reads the road, and the missing report is said', async () => {
+    const { plan } = await planFor(under(world({ events: 'down', segments: 'down' }), dry), 'vail', TUESDAY, at(5, 30));
+    expect(plan.outlook.state).toBe('favorable');
+    expect(plan.outlook.outbound.signals).toContainEqual(expect.objectContaining({ about: 'roads', kind: 'unavailable' }));
+  });
+
+  it('every travel feed down: not enough data, never favorable', async () => {
+    const down = async () => {
+      throw new Error('down');
+    };
+    const registry = world({ events: 'down', segments: 'down' });
+    const { plan } = await planFor(
+      { ...registry, traffic: { id: 'dead', getTravelCurve: down }, weather: { ...registry.weather, id: 'dead', getMountainWeather: down, getDriveWeather: down }, alerts: { id: 'dead', getAlerts: down, getAlertsAt: down } },
+      'copper', SUNDAY, at(5),
+    );
+    expect(plan.outlook).toMatchObject({ state: 'unknown', outbound: { state: 'unknown' }, return: { state: 'unknown' } });
+  });
+});
+
+describe('less snow and a better round trip', () => {
+  /** Two of the same mountain, telling apart only by overnight snow and the drive. */
+  const day = (name: string, freshIn: number, driveMinutes: number) =>
+    buildPlan(
+      testInputs({
+        mountain: testMountain({ id: name.toLowerCase(), name }),
+        weather: testWeather({ overnightSnowIn: freshIn }),
+        outbound: testTravel({ direction: 'outbound', duration: () => driveMinutes }),
+        inbound: testTravel({ direction: 'return', duration: () => driveMinutes }),
+      }),
+    );
+
+  it('a little less snow and a much shorter drive wins, and says why in one line', () => {
+    const near = day('Near', 5, 75);
+    const far = day('Far', 6, 150);
+    expect(near.score.raw).toBeGreaterThan(far.score.raw);
+    expect(roundTripEdge(near, [far])).toBe('1 inch less than Far, about 2h30 less driving.');
+  });
+
+  it('a big snow lead still wins when the drives are nearly the same', () => {
+    const near = day('Near', 2, 90);
+    const far = day('Far', 14, 100);
+    expect(far.score.raw).toBeGreaterThan(near.score.raw);
+    expect(roundTripEdge(far, [near])).toBeNull();
+  });
+
+  it('is not claimed for a pick with as much snow, or a saving nobody would notice', () => {
+    expect(roundTripEdge(day('Near', 6, 75), [day('Far', 6, 150)])).toBeNull();
+    expect(roundTripEdge(day('Near', 4, 90), [day('Far', 8, 96)])).toBeNull();
+  });
+});
+
+describe('Keystone or Vail, a Saturday on I-70', () => {
+  const withSnow = (inches: number): ProviderRegistry => {
+    const registry = under(world(), dry);
+    const { weather } = registry;
+    return { ...registry, weather: { id: weather.id, getDriveWeather: weather.getDriveWeather, getMountainWeather: async () => ok(testWeather({ overnightSnowIn: inches }), CHECKED) } };
+  };
+  const plan = async (id: string, inches: number) => (await planFor(withSnow(inches), id, SATURDAY, at(4, 30), TUESDAY)).plan;
+
+  it('10 inches at Keystone beats 14 at Vail, and the line says what was traded', async () => {
+    const [keystone, vail] = [await plan('keystone', 10), await plan('vail', 14)];
+    expect(keystone.score.raw).toBeGreaterThan(vail.score.raw);
+    expect(roundTripEdge(keystone, [vail])).toMatch(/^4 inches less than Vail, about \d+ minutes less driving\.$/);
+  });
+
+  it('3 inches at Keystone loses to 13 at Vail', async () => {
+    expect((await plan('vail', 13)).score.raw).toBeGreaterThan((await plan('keystone', 3)).score.raw);
   });
 });

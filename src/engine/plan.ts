@@ -5,7 +5,6 @@ import {
   type RiderPreferences,
   type ScoringWeights,
 } from '@/config/weights';
-import { CORRIDOR_PROFILES } from '@/data/corridorProfiles';
 import type { DateKey } from '@/domain/dates';
 import { resortSourceFor } from '@/data/resortSources';
 import { type Mountain, type Origin, passCovering } from '@/domain/mountain';
@@ -34,12 +33,13 @@ import {
 import { describeRoadReport } from '@/domain/road';
 import { formatClock, formatDuration, type MinuteOfDay } from '@/domain/time';
 import type { ProviderContext, ProviderRegistry } from '@/providers/types';
-import { comparisonFor, headlineFor, NO_CALL_VERDICT, reasonsFor, timingVerdict, tradeoffsAgainst, verdictFor } from './explain';
-import { corridorLeg, delaysAlong, heavyNow, READING_MAX_AGE_MINUTES } from './corridor';
+import { comparisonFor, headlineFor, NO_CALL_VERDICT, reasonsFor, roundTripEdge, timingVerdict, tradeoffsAgainst, verdictFor } from './explain';
+import { delaysAlong, heavyNow, READING_MAX_AGE_MINUTES } from './corridor';
 import { type DayInputs, loadDayInputs, makeContext } from './inputs';
 import { buildOffSeasonMessage } from './offSeasonMessages';
 import { classifyOperationalState, noCallReason } from './operationalState';
 import { homewardOptions, optimizeDay } from './optimize';
+import { travelOutlook } from './outlook';
 import { mountainsInReach } from './routing';
 import { scoreDay } from './scoring';
 import { buildSnowClock, resolveOperations, resolveWeather } from './snowClock';
@@ -148,6 +148,7 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     travelBasis,
     highway: highwayOf(inputs, optimized.departure?.departure ?? null, optimized.ret?.departure ?? null),
     ...roadReportOf(inputs),
+    outlook: travelOutlook(inputs, optimized.departure, optimized.ret),
     caveats,
   };
 }
@@ -186,8 +187,7 @@ function roadReportOf(inputs: DayInputs): Pick<SkiDayPlan, 'roadReport' | 'roadR
 /** The usual slow spots on each leg at this plan's own times, and the agency's measurement of each leg today. */
 function highwayOf(inputs: DayInputs, leave: MinuteOfDay | null, head: MinuteOfDay | null): SkiDayPlan['highway'] {
   const read = (curve: DayInputs['outbound'], direction: 'outbound' | 'return', departure: MinuteOfDay | null): HighwayRead | null => {
-    const route = curve.status === 'ok' ? inputs.routes.find((candidate) => candidate.id === curve.data.routeId) : undefined;
-    const leg = route ? corridorLeg(route, direction, CORRIDOR_PROFILES) : null;
+    const leg = curve.status === 'ok' ? inputs.drive?.legs[direction].leg : null;
     if (!leg) return null;
     const slowSpots =
       departure === null || travelBasisOf(inputs) !== 'estimate'
@@ -406,6 +406,9 @@ export interface RecommendOptions extends PlanOptions {
   now: MinuteOfDay;
 }
 
+/** Close enough behind the pick to be worth explaining it against. */
+const RIVALS_COMPARED = 3;
+
 export async function recommend(
   registry: ProviderRegistry,
   options: RecommendOptions,
@@ -471,7 +474,8 @@ export async function recommend(
       : null;
   // The runner-up the winner is explained against must be a real day too:
   // comparing with a closed, uncallable or out of reach mountain compares with stand-ins.
-  const rival = callable.find((plan) => plan !== best && !cannotMakeIt(plan));
+  const rivals = callable.filter((plan) => plan !== best && !cannotMakeIt(plan));
+  const rival = rivals[0];
 
   // "today", or "on Dec 19": these lines are also read about a day being planned ahead.
   const when = options.date === options.today ? 'today' : `on ${shortDate(options.date)}`;
@@ -489,7 +493,7 @@ export async function recommend(
         : cannotMake
           ? cannotMakeLine(cannotMake, preferences.maxDriveMinutes, when)
           : rival
-            ? comparisonFor(best, rival)
+            ? (roundTripEdge(best, rivals.slice(0, RIVALS_COMPARED)) ?? comparisonFor(best, rival))
             : callable.length > 1
               ? `The only mountain in reach you can make a day of ${when}.`
               : `The only mountain in reach confirmed open ${when}.`,

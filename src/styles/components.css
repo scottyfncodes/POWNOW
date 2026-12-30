@@ -2601,6 +2601,89 @@
   color: var(--ink-dim);
 }
 
+/* ========================================================= travel outlook */
+
+/* One sentence under the call. Only the state takes a colour, and only when it is a warning:
+   a good drive is not painted green, because nobody can promise one. */
+.outlookline {
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+.outlookline-key {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  font-stretch: var(--wide);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--ink-ghost);
+}
+.outlookline-state,
+.outlookleg-state {
+  font-weight: 800;
+  color: var(--ink);
+}
+.is-elevated > .outlookline-state,
+.is-elevated .outlookleg-state {
+  color: var(--wait);
+}
+.is-high > .outlookline-state,
+.is-avoid > .outlookline-state,
+.is-high .outlookleg-state,
+.is-avoid .outlookleg-state {
+  color: var(--stop);
+}
+.is-unknown .outlookleg-state {
+  color: var(--ink-faint);
+}
+
+.outlooklegs {
+  display: grid;
+  gap: 22px 32px;
+  margin-top: 14px;
+}
+.outlookleg-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.outlookleg-state {
+  font-size: 20px;
+  line-height: 1.2;
+}
+.outlookleg-when {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-dim);
+}
+.outlookleg-signals {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+.outlookleg-signals li:first-child {
+  color: var(--ink);
+}
+.outlookleg-source {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+@media (min-width: 720px) {
+  .outlooklegs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ============================================================ data sources */
 
 .datasources {

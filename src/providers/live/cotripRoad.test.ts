@@ -202,3 +202,29 @@ describe('CotripRoadProvider — fails safe', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('what a report says about a whole drive', () => {
+  const section = (from: number, to: number, words: string, lastUpdated: string): RoadEvent => ({
+    kind: 'condition', routeName: 'I-70', description: words, startMarker: from, endMarker: to, lastUpdated,
+  });
+
+  it('weighs snow-packed miles against the rest of the drive, and dates the report by the section that decided it', () => {
+    const summary = summarize([section(180, 190, 'Snow Packed', '2027-01-30T11:00:00Z'), section(190, 220, 'Dry', '2027-01-30T12:55:00Z')], [170, 220]);
+    expect(summary).toMatchObject({ condition: 'snow-packed', reportedAt: '2027-01-30T11:00:00Z' });
+    expect(summary.snowPackedShare).toBeCloseTo(0.25);
+    expect(summary.delayFactor).toBeCloseTo(0.25);
+  });
+
+  it('counts only the miles that are on this drive', () => {
+    expect(summarize([section(100, 210, 'Snow Packed', ''), section(210, 220, 'Dry', '')], [200, 220]).snowPackedShare).toBeCloseTo(0.5);
+  });
+
+  it('knows which way a closure shuts the road, and when it shuts both', () => {
+    const closure = (over: Partial<RoadEvent>): string | undefined =>
+      summarize([{ kind: 'incident', routeName: 'I-70W', type: 'Road Closure', description: 'Road closed between Exit 205 and Exit 216.', direction: 'west', ...over }]).closures[0]!.direction;
+    expect(closure({})).toBe('west');
+    expect(closure({ direction: 'east' })).toBe('east');
+    expect(closure({ direction: 'both' })).toBeUndefined();
+    expect(closure({ description: 'I-70 closed in both directions at Exit 205.' })).toBeUndefined();
+  });
+});

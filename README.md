@@ -166,7 +166,8 @@ Day 0 is deliberately shaped into a storm day — the product story starts at
 | Feed | Source | Path | What it needs |
 |---|---|---|---|
 | **Weather** | Open-Meteo | browser → proxy (one shared copy per forecast point, `server/weather.mjs`) → API; browser → API without a proxy, or when the proxy has nothing | Nothing — free, keyless, non-commercial use, CC BY 4.0. Run `npm run db:migrate` so instances share the `weather_cache` table |
-| **Alerts** | NWS | browser → API | Nothing — US mountains only; elsewhere reports unavailable |
+| **Weather on the road** | Open-Meteo at six places on I-70 and Berthoud Pass, read at the hour you pass each one | browser → proxy → API | `server/` |
+| **Alerts** | NWS, at the mountain and along the drive | browser → API | Nothing — US mountains only; elsewhere reports unavailable |
 | **Snowpack** (measured) | NRCS SNOTEL: 33 stations covering 47 of the 68 mountains, in all four states (CO 19, UT 12, CA 11, NM 5) | browser → proxy (one batch request for every station) → API | `server/` deployed + `VITE_API_BASE_URL`. No key. |
 | **Drive times** | The app's own route estimate, with I-70's usual slow spots by direction and kind of day, lengthened when the state road report shows wet, snow-packed or chain-law roads | in the browser, no network call | always on |
 | **I-70 right now** | CDOT's measured times for named stretches between Vail and Denver, both directions. Shown as the stretch it covers, and used to move the estimate for the next 90 minutes | browser → proxy → API | `server/` + `COTRIP_API_KEY` |
@@ -622,6 +623,20 @@ Selection is two-stage: the utility function narrows the field, and the
 **published score makes the final call**, so the app can never recommend 4:54am
 while displaying a better number next to 5:30am.
 
+### Travel outlook
+
+Each plan carries one read of its own round trip, up and home: Favorable,
+Elevated risk, High risk, Avoid travel or Not enough data
+(`engine/outlook.ts`, thresholds in `config/outlook.ts`). The worse direction
+governs, and every reason is tagged Live, Forecast, Typical pattern or
+Unavailable. The winner card shows it in one line; "The round trip" on the
+mountain page shows everything behind it. It is never a claim that a road is
+safe. High risk and Avoid travel cap the score; nothing else about it does.
+See `docs/data-sources-and-permissions.md`, "The travel outlook".
+
+When the pick has less snow than a close rival and won on the round trip, the
+card says so: "4 inches less than Vail, about 45 minutes less driving."
+
 ### Scoring
 
 Thirteen weighted factors — snow, the 5-day snow cycle, snow timing, weather,
@@ -771,7 +786,8 @@ per candidate departure time.
 a GPS start) is timed on the app's own route estimate
 (`providers/live/estimateTraffic.ts`): each route's authored free-flow time,
 shaped by the usual ski-traffic rush, and lengthened by the route's storm penalty when
-CDOT reports wet, snow-packed or chain-law roads (`engine/inputs.ts`). On I-70
+CDOT reports wet, snow-packed or chain-law roads (`engine/inputs.ts`). That report fades out over
+three hours, and forecast snow on the road takes over. On I-70
 the rush is a delay at each bottleneck the drive crosses, by direction and kind
 of day, from `data/corridorProfiles` (`engine/corridor.ts` names no road, so
 another corridor is another profile); elsewhere it is one generic curve scaled
