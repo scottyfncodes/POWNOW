@@ -490,7 +490,7 @@
 
 .reccard-window {
   grid-column: 1 / -1;
-  height: 176px;
+  height: 112px;
   margin-top: 8px;
 }
 
@@ -581,51 +581,23 @@
   display: contents;
 }
 
-.reccard-times {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  margin: 18px -18px 0;
-  padding: 1px 0;
-  background: var(--line);
+.reccard-verdict.is-no,
+.mcard:not(.is-best) .mcard-verdict {
+  color: var(--ink-dim);
+}
+
+.reccard-tomorrow {
+  margin-top: 14px;
+}
+
+.reccard-day {
+  margin-top: 18px;
+  padding-top: 16px;
   border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
 }
 
-.reccard-time {
-  background: var(--inset);
-  padding: 14px 18px;
-}
-
-.reccard-time dt {
-  font-size: 12px;
-  font-weight: 800;
-  font-stretch: var(--wide);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-.reccard-time dd {
-  margin: 6px 0 0;
-  font-size: clamp(20px, 5.6vw, 25px);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  word-spacing: 0.16em;
-}
-
-.reccard-time p {
+.reccard-day .timeline {
   margin-top: 4px;
-  font-size: 12px;
-}
-
-.reccard-time.is-prime dd {
-  color: var(--ice);
-  font-size: clamp(18px, 5vw, 23px);
-}
-
-.reccard-time.is-wide {
-  grid-column: 1 / -1;
 }
 
 .reccard-notiming {
@@ -1035,6 +1007,9 @@
 }
 
 .planactions-button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   min-height: 44px;
   padding: 8px 16px;
   border: 1px solid var(--line-strong);
@@ -1195,7 +1170,22 @@
 
 .scoredial-lg .scoredial-value {
   font-size: clamp(34px, 10vw, 52px);
-  color: var(--ink-dim);
+}
+
+/* One verdict scale for every score, wherever it is hung: card, page, list and map. */
+:is(.scoredial, .alt-score, .snowrow-amount).is-go,
+.scoredial.is-go .scoredial-value {
+  color: var(--go);
+}
+
+:is(.scoredial, .alt-score, .snowrow-amount).is-mixed,
+.scoredial.is-mixed .scoredial-value {
+  color: var(--wait);
+}
+
+:is(.scoredial, .alt-score, .snowrow-amount).is-skip,
+.scoredial.is-skip .scoredial-value {
+  color: var(--ink-faint);
 }
 
 .scoredial-sm .scoredial-value {
@@ -1331,7 +1321,12 @@
 }
 
 .hourstrip-item.is-closed {
-  opacity: 0.45;
+  background: none;
+  border-style: dashed;
+}
+
+.hourstrip-item.is-closed :is(.hourstrip-time, .hourstrip-heat) {
+  color: var(--ink-faint);
 }
 
 .hourstrip-time {
@@ -1630,8 +1625,7 @@
 
 /* ================================================================ tables */
 
-.ladder,
-.rangetable {
+.ladder{
   width: 100%;
   border-collapse: collapse;
   margin-top: 14px;
@@ -1639,9 +1633,7 @@
 }
 
 .ladder th,
-.ladder td,
-.rangetable th,
-.rangetable td {
+.ladder td {
   text-align: left;
   padding: 11px 6px;
   border-bottom: 1px solid var(--line);
@@ -1649,8 +1641,7 @@
   white-space: nowrap;
 }
 
-.ladder thead th,
-.rangetable thead th {
+.ladder thead th {
   font-size: 12px;
   font-weight: 800;
   font-stretch: var(--wide);
@@ -1660,13 +1651,11 @@
   padding-bottom: 8px;
 }
 
-.ladder th:first-child,
-.rangetable th:first-child {
+.ladder th:first-child {
   padding-left: 0;
 }
 
-.ladder td:last-child,
-.rangetable td:last-child {
+.ladder td:last-child {
   padding-right: 0;
 }
 
@@ -1750,11 +1739,6 @@
   border-color: var(--line-strong);
 }
 
-.alt.is-selected {
-  border-color: rgba(124, 231, 255, 0.55);
-  background: rgba(124, 231, 255, 0.07);
-}
-
 .alt-head {
   display: flex;
   align-items: baseline;
@@ -1791,6 +1775,7 @@
 
 .alt-meta {
   font-size: 13px;
+  line-height: 1.4;
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -2071,6 +2056,8 @@
 }
 
 .daypicker {
+  /* Holds the chips' hidden labels, so the row clips and scrolls them with it. */
+  position: relative;
   display: flex;
   gap: 5px;
 }
@@ -2079,41 +2066,30 @@
   padding: 0 10px;
 }
 
-/* The field covers its chip, so a tap anywhere on it opens the calendar. */
-.daypicker-other {
-  position: relative;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.daypicker-other input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.daypicker-other:focus-within {
-  outline: 2px solid var(--ice);
-  outline-offset: -2px;
-}
-
 /* What the ranking believes about you, as a line of text that opens Your ride. */
 .homeridelink {
   min-height: 44px;
   padding: 0;
-  margin-bottom: -10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-block: -10px;
   font-size: 13px;
   line-height: 1.4;
   text-align: left;
   color: var(--ink-faint);
 }
 
+.homeridelink-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .homeridelink-edit {
+  flex: none;
   font-weight: 800;
   color: var(--ice);
 }
@@ -2202,19 +2178,13 @@
   flex-direction: column;
   align-items: center;
   padding-top: 18px;
+  padding-bottom: 64px;
 }
 
-/* A day score takes the same colours as the map's pins. */
-.snowrow-amount.is-go {
-  color: var(--go);
-}
-
-.snowrow-amount.is-mixed {
-  color: var(--wait);
-}
-
-.snowrow-amount.is-skip {
-  color: var(--ink-faint);
+/* A screen tall from the start: the footer waits below it, not under a page still loading. */
+.homescreen > .screen-body {
+  min-height: 100dvh;
+  padding-bottom: 0;
 }
 
 .snowrow-evidence.is-day {
@@ -2272,10 +2242,6 @@
 .ridesheet-head .home-sheet-close {
   align-self: center;
   min-height: 44px;
-}
-
-.ridesheet-range {
-  align-self: center;
 }
 
 /* The way back to the answer stays under the thumb while the settings scroll beneath it. */
@@ -2357,6 +2323,8 @@
 
 .snowhero.has-scene .snowscreen-lead {
   position: relative;
+  /* Two lines whether it says "Checking the snow…" or names a mountain. */
+  min-height: 2lh;
   text-shadow: var(--on-sky);
 }
 
@@ -2440,7 +2408,7 @@
 
 .snowrow-chip {
   padding: 2px 6px;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .snowrow-amount {
@@ -2661,19 +2629,6 @@
 
 /* ============================================================ date picker */
 
-.datepicker {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 18px;
-}
-
-.chiprow {
-  display: flex;
-  gap: 8px;
-  padding-bottom: 6px;
-}
-
 .pickchip {
   flex: none;
   display: flex;
@@ -2703,120 +2658,111 @@
   color: var(--ink-faint);
 }
 
-.datepicker-exact {
-  display: flex;
+/* ============================================================ compare days */
+
+.laterscreen {
+  gap: 14px;
+  padding-top: 14px;
+}
+
+.laterscreen-sure {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--ink-dim);
+}
+
+.dayrows {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.dayrow {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: 12px;
-  font-stretch: var(--wide);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  font-weight: 700;
-  color: var(--ink-faint);
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
 }
 
-.datepicker-exact input {
-  background: transparent;
-  border: 0;
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-  letter-spacing: normal;
-  text-transform: none;
-  min-height: 40px;
-}
-
-/* ============================================================== range view */
-
-.bestbet {
-  padding: 14px;
-  border-radius: var(--radius);
-  border: 1px solid rgba(124, 231, 255, 0.4);
-  background: rgba(124, 231, 255, 0.08);
-  margin-bottom: 4px;
-}
-
-.bestbet-line {
-  margin-top: 6px;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.bestbet-note {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--ink-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.rangetable tr.is-bet {
-  background: rgba(124, 231, 255, 0.06);
-}
-
-.rangetable-open {
+.dayrow-day,
+.dayrow-pick {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  text-align: left;
-  min-height: 40px;
-  justify-content: center;
+  gap: 2px;
 }
 
-.rangetable-dow {
-  font-size: 13px;
+.dayrow-dow,
+.dayrow-name {
+  font-size: 17px;
   font-weight: 800;
 }
 
-.rangetable-date {
-  font-size: 12px;
+.dayrow.is-bet :is(.dayrow-dow, .dayrow-name) {
+  color: var(--ice);
+}
+
+.dayrow-date,
+.dayrow-sure {
+  font-size: 13px;
+  line-height: 1.4;
   color: var(--ink-faint);
 }
 
-.rangetable-note {
-  margin-top: 14px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--ink-ghost);
+.dayrow:focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: -2px;
 }
 
-.rangehint {
+/* -- another day, over the page */
+
+.dayssheet-date {
+  display: grid;
+  gap: 12px;
+}
+
+.dayssheet-field {
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.dayssheet-field input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  /* Under 16px, iOS zooms in on focus and stays there. */
+  font-size: 16px;
+}
+
+.dayssheet-heading {
+  margin: 10px 0 0;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.dayssheet-note {
+  margin: 4px 0 12px;
   font-size: 13px;
   color: var(--ink-faint);
-  text-align: center;
-  padding: 8px 0;
 }
 
-.focusbar {
+.dayssheet-ranges {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 6px;
-}
-
-.confidence-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-right: 6px;
-  vertical-align: middle;
-}
-
-.confidence-dot.is-high {
-  background: var(--go);
-}
-.confidence-dot.is-medium {
-  background: var(--wait);
-}
-.confidence-dot.is-low {
-  background: var(--ink-ghost);
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: max(22px, var(--safe-b));
 }
 
 .confidence-word {
@@ -2894,11 +2840,6 @@
 }
 
 @media (min-width: 720px) {
-  .reccard-times {
-    margin-inline: 0;
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
 }
 
 /* The stay-or-go ladder is the one genuinely dense thing in the app; let it
@@ -3273,11 +3214,10 @@
 
 /* ============================================================ profile panel */
 
-.profile-panel {
-  margin-top: 16px;
-}
-
 .profile-website {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: 13px;
   font-weight: 700;
   color: var(--ice);
@@ -3313,11 +3253,24 @@
 .profile-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 0 20px;
   list-style: none;
   padding: 0;
   border-top: 1px solid var(--line);
-  padding-top: 12px;
+  padding-top: 6px;
+}
+
+.profile-links :is(a, .is-unavailable) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.profile-row dd a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -12px;
 }
 
 .profile-links a {
@@ -3373,15 +3326,6 @@
 
 .profile-dining-list strong {
   color: var(--ink);
-}
-
-.profile-note {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--ink-faint);
 }
 
 /* ====================================================== map-first landing */
@@ -3886,6 +3830,9 @@
 }
 
 .parkingpanel-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--ice);
   font-weight: 700;
 }
@@ -3893,6 +3840,7 @@
 .parkingpanel-demo-note {
   margin-top: 8px;
   font-size: 12px;
+  line-height: 1.4;
 }
 
 .chip-parking-good {
@@ -4054,7 +4002,9 @@
 }
 
 .trailmappanel-official {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: 13px;
   font-weight: 700;
   color: var(--ice);
@@ -4217,6 +4167,25 @@
   color: var(--ink);
 }
 
+.picks-lead.is-news {
+  font-size: clamp(22px, 6.2vw, 30px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.picks-count {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-faint);
+}
+
+.snowlist-rest {
+  margin-top: 14px;
+}
+
 /* The button is sized to its words, not to the column. */
 .picks-retry {
   align-self: flex-start;
@@ -4280,7 +4249,7 @@
 }
 
 .mcard.is-best .mcard-window {
-  height: 148px;
+  height: 88px;
 }
 
 .mcard-scene {
@@ -4349,7 +4318,37 @@
   flex: none;
 }
 
+.mcard-call {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px 14px;
+}
+
+.mcard-leave {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: right;
+}
+
+.mcard-leave-time {
+  font-size: clamp(18px, 5.4vw, 24px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  word-spacing: 0.12em;
+  line-height: 1.05;
+  color: var(--ink);
+}
+
+.mcard-leave-drive {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-faint);
+}
+
 .mcard-verdict {
+  align-self: start;
   font-size: clamp(18px, 5.4vw, 24px);
   font-weight: 900;
   letter-spacing: -0.02em;
@@ -4373,7 +4372,7 @@
 
 .mcard-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   margin: 2px 0 0;
 }
@@ -4400,10 +4399,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Five facts in two columns: the last takes the row rather than sitting alone in half of it. */
-  .mcard-stats > div:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
 }
 
 .mcard-tradeoffs {
@@ -4449,29 +4444,6 @@
 .passchip-mountain-collective {
   color: var(--ink-dim);
   border-color: var(--line-strong);
-}
-
-/* ========================================================== mountain screen */
-
-.mountainscreen-out {
-  gap: 14px;
-  padding-top: 18px;
-}
-
-.mountainscreen-name {
-  margin: 0 0 8px;
-  font-size: clamp(28px, 8vw, 40px);
-  font-weight: 900;
-  letter-spacing: -0.04em;
-  word-spacing: 0.16em;
-  line-height: 0.95;
-}
-
-.mountainscreen-outnote {
-  margin: 0 0 6px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--ink-dim);
 }
 
 /* ============================================================ logo button */
@@ -4605,34 +4577,11 @@
   line-height: 0.95;
 }
 
-.profilehero-character {
-  margin: 0 0 12px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--ink-dim);
-}
-
-.profilehero-passes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-/* The call on its own row; the site and Share as an even pair under it. */
 .profilehero-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 16px;
-}
-
-.profilehero-call {
-  grid-column: 1 / -1;
-}
-
-/* No official site to link: Share takes the whole second row. */
-.profilehero-actions > :last-child:nth-child(2) {
-  grid-column: 1 / -1;
 }
 
 .profilehero-actions .button {
@@ -4642,6 +4591,22 @@
   align-items: center;
   justify-content: center;
   text-decoration: none;
+}
+
+.profilestats-character {
+  margin: 10px 0 12px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+
+.passtags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* -- elevation silhouette -- */
@@ -4906,76 +4871,6 @@
   min-height: 44px;
   font-size: 13px;
   font-weight: 800;
-}
-
-/* -- the bridge to the engine -- */
-
-.profilescreen-callout {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  padding: 18px;
-  border: 1px solid rgba(124, 231, 255, 0.35);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: left;
-  transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease);
-}
-
-.profilescreen-callout:hover,
-.profilescreen-callout:focus-visible {
-  border-color: rgba(124, 231, 255, 0.6);
-}
-
-.profilescreen-callout-line {
-  font-size: 20px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  color: var(--ice);
-}
-
-.profilescreen-callout-note {
-  font-size: 13px;
-  color: var(--ink-faint);
-}
-
-/* The day plan's way over to the full profile. */
-.profilelink {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 2px 12px;
-  width: 100%;
-  margin-top: 16px;
-  padding: 16px 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: left;
-  font-size: 16px;
-  font-weight: 800;
-  transition: border-color 180ms var(--ease), background 180ms var(--ease);
-}
-
-.profilelink:hover,
-.profilelink:focus-visible {
-  border-color: rgba(124, 231, 255, 0.4);
-  background: var(--surface-2);
-}
-
-.profilelink-note {
-  grid-column: 1;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-faint);
-}
-
-.profilelink-arrow {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  font-size: 20px;
-  color: var(--ice);
 }
 
 @media (min-width: 560px) {
@@ -5329,7 +5224,7 @@
   color: var(--ink-faint);
 }
 .gettherepanel-road-key {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   font-stretch: var(--wide);
   letter-spacing: var(--track-label);

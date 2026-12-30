@@ -202,6 +202,7 @@ export interface Tradeoff {
 }
 
 export interface TimelineEvent {
+  kind: 'leave' | 'arrive' | 'lifts-late' | 'window' | 'fade' | 'last-chair' | 'head-home' | 'home';
   minute: MinuteOfDay;
   label: string;
   detail?: string;
@@ -215,6 +216,15 @@ export interface TimelineEvent {
  * the drive they said they'd make, are real answers.
  */
 export type TimingIssue = 'no-route' | 'too-late' | 'too-far' | 'no-timing';
+
+/**
+ * The rider can't have this day: they'd get there too late to ski, or it is
+ * past the drive they said they'd make. The mountain may be having a great
+ * one, but it is never a pick. A route feed that is down is not this: the
+ * day may well be fine and only its drive is unknown.
+ */
+export const cannotMakeIt = (plan: Pick<SkiDayPlan, 'timingIssue'>): boolean =>
+  plan.timingIssue === 'too-late' || plan.timingIssue === 'too-far';
 
 /** ---- The plan ---------------------------------------------------------- */
 
@@ -362,6 +372,12 @@ export interface Recommendation {
    * Always true when `noneOpen` is.
    */
   noneConfirmedOpen: boolean;
+  /**
+   * Set when mountains are open but the rider can't make a day of any of them
+   * (`cannotMakeIt`): `too-late` when the clock rules any out (this afternoon,
+   * for today), else `too-far`. `best` is then the first of them, never a pick.
+   */
+  cannotMake: 'too-late' | 'too-far' | null;
   /**
    * When `noneConfirmedOpen` but not `noneOpen`: why nothing could be called.
    * `weather` when any mountain that could be open has no forecast (so "not

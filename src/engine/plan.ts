@@ -10,6 +10,7 @@ import { resortSourceFor } from '@/data/resortSources';
 import { type Mountain, type Origin, passCovering } from '@/domain/mountain';
 import { NON_SKIABLE_STATES } from '@/domain/mountainStatus';
 import {
+  cannotMakeIt,
   type DataSourceStatus,
   type NoCallCause,
   type Recommendation,
@@ -30,7 +31,7 @@ import {
 import { describeRoadReport } from '@/domain/road';
 import { formatClock, formatDuration, type MinuteOfDay } from '@/domain/time';
 import type { ProviderContext, ProviderRegistry } from '@/providers/types';
-import { comparisonFor, headlineFor, NO_CALL_VERDICT, reasonsFor, tradeoffsAgainst, verdictFor } from './explain';
+import { comparisonFor, headlineFor, NO_CALL_VERDICT, reasonsFor, timingVerdict, tradeoffsAgainst, verdictFor } from './explain';
 import { type DayInputs, loadDayInputs, makeContext } from './inputs';
 import { buildOffSeasonMessage } from './offSeasonMessages';
 import { classifyOperationalState, noCallReason } from './operationalState';
@@ -134,7 +135,7 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     routeEnds: routeEnds(inputs),
     timeline: buildTimeline(inputs, shownClock, snowState, optimized.departure, optimized.ret),
     headline: headlineFor(inputs, snowClock, score),
-    verdict: noCall ? NO_CALL_VERDICT : verdictFor(score.score, hasSnow),
+    verdict: noCall ? NO_CALL_VERDICT : (timingVerdict(optimized.timingIssue, inputs.isToday) ?? verdictFor(score.score, hasSnow)),
     reasons: reasonsFor(inputs, snowClock, score),
     tradeoffs: [],
     provenance: planProvenance(inputs),
@@ -291,12 +292,14 @@ function buildTimeline(
 
   if (departure) {
     events.push({
+      kind: 'leave',
       minute: departure.departure,
       label: `Leave ${inputs.origin.shortName}`,
       detail: formatDuration(departure.driveMinutes),
       emphasis: true,
     });
     events.push({
+      kind: 'arrive',
       minute: departure.arrival,
       label: 'Arrive',
       detail: `First turn ${formatClock(departure.firstTurn)}`,
@@ -305,6 +308,7 @@ function buildTimeline(
 
   if (ops.expectedOpen > ops.scheduledOpen) {
     events.push({
+      kind: 'lifts-late',
       minute: ops.expectedOpen,
       label: 'Lifts turn (running late)',
       detail: `Scheduled ${formatClock(ops.scheduledOpen)}`,
@@ -316,6 +320,7 @@ function buildTimeline(
     // it only gets called "PRIME SNOW" when snowState agrees the snow itself
     // is genuinely good — see engine/snowState.ts.
     events.push({
+      kind: 'window',
       minute: snowClock.prime.start,
       label: snowState === 'prime' ? 'PRIME SNOW' : 'BEST WINDOW',
       detail: `through ${formatClock(snowClock.prime.end)}`,
@@ -326,25 +331,27 @@ function buildTimeline(
         point.minute > snowClock.prime!.end && point.quality < snowClock.prime!.averageQuality - 12,
     );
     if (fade) {
-      events.push({ minute: fade.minute, label: 'Snow quality starts fading' });
+      events.push({ kind: 'fade', minute: fade.minute, label: 'Snow quality starts fading' });
     }
   }
 
   if (ret) {
     if (ret.departure > snowClock.close) {
       events.push({
+        kind: 'last-chair',
         minute: snowClock.close,
         label: 'Last chair',
         detail: `Wait out traffic: ${formatDuration(ret.departure - snowClock.close)}`,
       });
     }
     events.push({
+      kind: 'head-home',
       minute: ret.departure,
       label: 'BEST TIME TO HEAD HOME',
       detail: formatDuration(ret.driveMinutes),
       emphasis: true,
     });
-    events.push({ minute: ret.homeArrival, label: 'Home' });
+    events.push({ kind: 'home', minute: ret.homeArrival, label: 'Home' });
   }
 
   return events.sort((a, b) => a.minute - b.minute);
@@ -416,9 +423,16 @@ export async function recommend(
         ? 'weather'
         : 'lift-report'
       : null;
+  const callable = plans.filter((plan) => !isNotSkiable(plan) && plan.noCall === null);
+  const cannotMake =
+    callable.length > 0 && callable.every(cannotMakeIt)
+      ? callable.some((plan) => plan.timingIssue === 'too-late')
+        ? 'too-late'
+        : 'too-far'
+      : null;
   // The runner-up the winner is explained against must be a real day too:
-  // comparing with a closed or uncallable mountain compares with stand-ins.
-  const rival = alternatives.find((plan) => !isNotSkiable(plan) && plan.noCall === null);
+  // comparing with a closed, uncallable or out of reach mountain compares with stand-ins.
+  const rival = callable.find((plan) => plan !== best && !cannotMakeIt(plan));
 
   // "today", or "on Dec 19": these lines are also read about a day being planned ahead.
   const when = options.date === options.today ? 'today' : `on ${shortDate(options.date)}`;
@@ -433,17 +447,30 @@ export async function recommend(
       ? noneOpenLine(plans.length, nextOpening, when)
       : noneConfirmedOpen
         ? noneConfirmedLine(plans, nextOpening, when)
-        : rival
-          ? comparisonFor(best, rival)
-          : `The only mountain in reach confirmed open ${when}.`,
+        : cannotMake
+          ? cannotMakeLine(cannotMake, preferences.maxDriveMinutes, when)
+          : rival
+            ? comparisonFor(best, rival)
+            : callable.length > 1
+              ? `The only mountain in reach you can make a day of ${when}.`
+              : `The only mountain in reach confirmed open ${when}.`,
     generatedAt: new Date().toISOString(),
     usingDemoData: registry.usingDemoData,
     caveats,
     noneOpen,
     noneConfirmedOpen,
+    cannotMake,
     noCallCause,
     nextOpening,
   };
+}
+
+/** The plain answer when mountains are open and the rider can't make a day of any of them. */
+function cannotMakeLine(cause: 'too-late' | 'too-far', maxDriveMinutes: number, when: string): string {
+  if (cause === 'too-far') return `Every open mountain is past the ${formatDuration(maxDriveMinutes)} you said you'd drive.`;
+  return when === 'today'
+    ? "Too late to ski today. The drive leaves no real time before the lifts close."
+    : `The drive leaves too little time to ski any mountain ${when}.`;
 }
 
 /** The plain answer when nothing in the field is open. */

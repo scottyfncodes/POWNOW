@@ -45,27 +45,29 @@ asking.
 
 The app never assumes a city. A first visit opens on **Coming** across every
 mountain, and "Where are you starting from?" is asked only where the answer
-depends on it: Best day, a mountain's day plan, the range planner and the drive
-on a profile.
+depends on it: Best day, a mountain's day plan and comparing days.
 
 Best day ranks for today, tomorrow, the weekend or any day up to two months
-out. One row under the answer decides which mountains: a search by name,
+out. Opened too late to ski, it says so and shows tomorrow; a day the rider
+can't have (`cannotMakeIt`) is never a pick and never carries a score. One row under the answer decides which mountains: a search by name,
 region, state or pass; near you, everywhere or one state; list or map. **Your
 ride** (where you start, your passes, how you ride) opens over the page as a
 sheet and is remembered, so today's answer is there when the app opens. A
-mountain opens its day from the ranking and its profile from the snow, and
-going back finds the page as you left it.
+mountain opens its page, and going back finds the list as you left it.
 
-Every path lands on the same mountain screen — the verdict card, parking, the
-route, the trail map, the snow clock, the timeline, when to leave and when to
-head home, the alternatives, how the score was built, and the reference sheet
-with Grub & Brews — built from the same `recommend()` call, so a mountain never
-has two different days depending on the door you came in.
+A mountain has one page, whichever door you came in: the verdict card with your
+day by the clock, when to leave and when to head home, the snow clock, the
+route, parking, the three nearest alternatives, how the score was built, and
+then the mountain itself, down to Grub & Brews. It is built from the same
+`recommend()` call as the ranking, so a mountain never has two different days.
+Where there is no day to plan (nobody has said where they start, or the ranking
+left it out) the same page says so and shows today's conditions and the facts.
 
 Today is the real call. Any other day is a projection, and the cards and the
 plan say so, with how sure each call is. Weighing several days at once?
-Your ride hands off to the range planner, which ranks a whole range and
-names a best bet with its confidence.
+**Other**, at the end of the row of days, picks any date or compares a weekend,
+a week or two, and names the day to bet on with its confidence. Each day opens
+its own ranking.
 
 ---
 
@@ -554,8 +556,8 @@ src/
     hooks/useScreen.ts       Hash routing: every screen is a URL and a history entry
     hooks/usePreferences.ts  Your ride, remembered and validated
     screens/      Home (the one page; homeView.ts is how it is set) · Map ·
-                  Mountain (one day, whole) · Profile (a mountain's reference) ·
-                  Later (the range planner)
+                  Mountain (PlanView: its day; FactsView: without one) ·
+                  Later (days compared)
     components/MountainCard.tsx · MountainRows.tsx · MountainMap.tsx (Leaflet) ·
                   RideSheet.tsx · RiderSettings.tsx · PlanActions.tsx · NavigateLinks.tsx
 
@@ -721,7 +723,7 @@ tables and anything that needs to be studied.
   line is ever shown on it (Routes API terms 20.2); in demo mode a clearly
   dashed approximate line shows the direction. Every pin has a real, focusable
   button behind it for keyboard and screen-reader users
-- every plan and every mountain profile hands the destination to Google Maps
+- every mountain's page hands the destination to Google Maps
   or Apple Maps with one tap; POW NOW is the decision layer, never the
   navigator
 - status is never encoded in colour alone
@@ -730,9 +732,9 @@ tables and anything that needs to be studied.
   and HaveAnApp Pulse, the cookieless usage counter (`index.html`), which
   keeps a random returning-visitor id on the device
 - each screen is a real history entry (`#/location`, `#/setup`,
-  `#/mountain/vail`, `#/profile/vail`, `#/later`; the links of the old tabs,
-  `#/snow`, `#/map`, `#/list`, `#/picks`, `#/plan`, still land), so the phone's Back
-  gesture retraces the flow instead of leaving the app, and the in-app back
+  `#/mountain/vail`, `#/days`, `#/later`), and links from earlier versions
+  still land (`#/profile/vail`, `#/snow`, `#/map`, `#/list`, `#/picks`,
+  `#/plan`), so the phone's Back gesture retraces the flow instead of leaving the app, and the in-app back
   arrow pops history rather than piling up entries
 - the last city or address you set (one at most) and your ride settings are
   remembered between visits, on the device only; a GPS fix is used for the visit

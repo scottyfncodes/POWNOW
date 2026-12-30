@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_PREFERENCES } from '@/config/weights';
 import { resolveEnvironment } from '@/config/env';
-import { MOUNTAINS, findMountain } from '@/data/mountains';
-import type { DateKey } from '@/domain/dates';
+import { MOUNTAINS } from '@/data/mountains';
+import { addDays, type DateKey } from '@/domain/dates';
 import type { Origin } from '@/domain/mountain';
 import { at } from '@/domain/time';
 import { makeContext } from '@/engine/inputs';
@@ -13,6 +13,7 @@ import { takeRetryDelay } from '@/lib/http';
 import { warmUpTrafficService } from '@/lib/warmup';
 import { createProviderRegistry } from '@/providers';
 import type { ProviderRegistry } from '@/providers/types';
+import { DaysSheet } from '@/ui/components/DaysSheet';
 import { LocationSheet } from '@/ui/components/LocationSheet';
 import { RideSheet } from '@/ui/components/RideSheet';
 import { useClock } from '@/ui/hooks/useClock';
@@ -20,12 +21,12 @@ import { HomeContext } from '@/ui/hooks/useHome';
 import { useOrigin } from '@/ui/hooks/useOrigin';
 import { usePreferences } from '@/ui/hooks/usePreferences';
 import { useAsync } from '@/ui/hooks/useRecommendation';
-import { type Route, type Screen, isSheet, useScreen } from '@/ui/hooks/useScreen';
+import { isSheet, useScreen } from '@/ui/hooks/useScreen';
 import { HomeScreen } from '@/ui/screens/HomeScreen';
+import type { DayRange } from '@/ui/screens/dayRanges';
 import { HOME_VIEW, type HomeView, homeViewFor } from '@/ui/screens/homeView';
 import { LaterScreen } from '@/ui/screens/LaterScreen';
 import { MountainScreen } from '@/ui/screens/MountainScreen';
-import { ProfileScreen } from '@/ui/screens/ProfileScreen';
 import { StartScreen } from '@/ui/screens/StartScreen';
 
 /** An answer older than this is asked for again when the app comes back to the front. */
@@ -42,12 +43,12 @@ const MAX_RETRIES = 3;
  * nowhere else.
  *
  * One page holds every mountain, sorted by the best day for the rider or by
- * where the snow fell, is falling or is coming. Your location and your ride
- * open over it as sheets; a mountain's day, a mountain's profile and the range planner open
- * from it as screens. One `recommend()` call, owned here, feeds the page and
+ * where the snow fell, is falling or is coming. Your location, your ride and
+ * any other day open over it as sheets; a mountain's page and several days
+ * compared open from it as screens. One `recommend()` call, owned here, feeds the page and
  * every mountain, so a mountain never has two different days depending on the
  * door you came in. Each is a real history entry (`#/location`,
- * `#/setup`, `#/mountain/vail`, `#/profile/vail`), so the phone's Back gesture retraces
+ * `#/setup`, `#/mountain/vail`), so the phone's Back gesture retraces
  * the flow instead of leaving the app.
  */
 export interface AppProps {
@@ -55,19 +56,14 @@ export interface AppProps {
   registry?: ProviderRegistry;
 }
 
-const HOME: Route = { screen: 'home', mountainId: null };
-
 export default function App({ registry: injected }: AppProps = {}) {
   const registry = useMemo(() => injected ?? createProviderRegistry(), [injected]);
   const clock = useClock();
   const [route, navigate] = useScreen();
   const [origin, saveOrigin] = useOrigin();
   const [settings, updateSettings, resetSettings] = usePreferences();
-  const [chosenDate, setChosenDate] = useState<DateKey>(clock.today);
-  // Where a mountain screen was opened from, so its back arrow returns there.
-  const returnToRef = useRef<Route>(HOME);
-  // Where a profile was opened from, likewise.
-  const profileReturnRef = useRef<Route>(HOME);
+  const [chosenDate, setChosenDate] = useState<DateKey | null>(null);
+  const [range, setRange] = useState<DayRange['key']>('week');
   // Held here, not on the page, so coming back from a mountain finds the sort and search as they were.
   const [view, setView] = useState<HomeView>(() => homeViewFor(window.location.hash, origin !== null));
   const changeView = useCallback((patch: Partial<HomeView>) => setView((current) => ({ ...current, ...patch })), []);
@@ -94,26 +90,32 @@ export default function App({ registry: injected }: AppProps = {}) {
     [origin, settings],
   );
 
-  // A day chosen yesterday and left in the tab is today's problem now.
-  const date = chosenDate < clock.today ? clock.today : chosenDate;
-  const isToday = date === clock.today;
-
   // While a sheet is open its sliders move freely; the ranking follows once, when it closes.
   const [ranking, setRanking] = useState({ origin, preferences });
   if (!isSheet(route.screen) && (ranking.origin !== origin || ranking.preferences !== preferences)) {
     setRanking({ origin, preferences });
   }
 
-  // Asked for by the first screen that needs them, then kept: a profile or the
-  // range planner opened from a link costs no ranking, and coming back to the
-  // page never waits for one it already had.
-  const wants = route.screen === 'home' || isSheet(route.screen) || route.screen === 'mountain';
+  // Opened too late to ski, the page is about tomorrow, until the rider picks
+  // a day. Remembered with the ranking that found it out: a nearer start or a
+  // different ride is worth asking about today again.
+  const [over, setOver] = useState<{ today: DateKey; ranking: typeof ranking } | null>(null);
+  const todayIsOver = over !== null && over.today === clock.today && over.ranking === ranking;
+  // A day chosen yesterday and left in the tab is no longer a choice.
+  const picked = chosenDate !== null && chosenDate >= clock.today ? chosenDate : null;
+  const date = picked ?? (todayIsOver ? addDays(clock.today, 1) : clock.today);
+  const isToday = date === clock.today;
+
+  // Asked for by the first screen that needs them, then kept: comparing days,
+  // or a mountain before anyone has said where they start, costs no ranking,
+  // and coming back to the page never waits for one it already had.
+  const wants = route.screen === 'home' || isSheet(route.screen) || (route.screen === 'mountain' && origin !== null);
   const [started, setStarted] = useState(wants);
   if (wants && !started) setStarted(true);
 
   // No starting point, no ranking: a day is planned around the drive.
   const start = ranking.origin;
-  const plans = useAsync(
+  const answer = useAsync(
     async () => {
       if (!start) throw new Error('No starting point yet.');
       return recommend(registry, {
@@ -132,6 +134,12 @@ export default function App({ registry: injected }: AppProps = {}) {
     [start?.id, start?.coordinates.lat, start?.coordinates.lon, date, clock.today, ranking.preferences],
     { enabled: started && start !== null },
   );
+
+  // The answer to another day is not an answer to this one.
+  const plans = answer.status === 'ready' && answer.data.date !== date ? { ...answer, status: 'loading' as const } : answer;
+  if (plans.status === 'ready' && plans.data.cannotMake === 'too-late' && isToday && picked === null && !todayIsOver) {
+    setOver({ today: clock.today, ranking });
+  }
 
   // Every mountain's last day and next five of snow, and every station's own
   // reading: one batched request each in live mode, independent of the
@@ -185,32 +193,10 @@ export default function App({ registry: injected }: AppProps = {}) {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [ranked, refreshAll]);
 
-  const goBackTo = (target: Route) => navigate(target.screen, target.mountainId);
-
-  // A mountain's profile and its day plan link to each other. When the one
-  // being opened is exactly where the current screen came from, go back to it
-  // instead of stacking a new entry — otherwise the two back arrows would
-  // bounce between each other forever.
-  const openMountain = (from: Screen) => (mountainId: string) => {
-    const cameFrom = profileReturnRef.current;
-    if (from === 'profile' && cameFrom.screen === 'mountain' && cameFrom.mountainId === mountainId) {
-      goBackTo(cameFrom);
-      return;
-    }
-    // Only the ranked list is about the chosen day. The snow and a profile are about today, and so is the call they lead to.
-    if (from === 'profile' || view.sort !== 'best') setChosenDate(clock.today);
-    returnToRef.current = { screen: from, mountainId: route.mountainId };
+  const openMountain = (mountainId: string) => {
+    // Only the ranked list is about the chosen day. The snow is about now, and so is the call it leads to.
+    if (view.sort !== 'best') setChosenDate(null);
     navigate('mountain', mountainId);
-  };
-
-  const openProfile = (from: Screen) => (mountainId: string) => {
-    const cameFrom = returnToRef.current;
-    if (from === 'mountain' && cameFrom.screen === 'profile' && cameFrom.mountainId === mountainId) {
-      goBackTo(cameFrom);
-      return;
-    }
-    profileReturnRef.current = { screen: from, mountainId: route.mountainId };
-    navigate('profile', mountainId);
   };
 
   const goHome = () => {
@@ -224,45 +210,30 @@ export default function App({ registry: injected }: AppProps = {}) {
   function renderScreen() {
     switch (route.screen) {
       case 'mountain':
-        if (!start) {
-          return (
-            <StartScreen
-              title={findMountain(route.mountainId ?? '')?.shortName ?? 'YOUR DAY'}
-              why="When to leave, the drive and when to head home are all timed from there."
-              onChange={setOrigin}
-              onBack={() => goBackTo(returnToRef.current)}
-            />
-          );
-        }
         return (
           <MountainScreen
             mountainId={route.mountainId ?? ''}
+            registry={registry}
             state={plans}
             clock={clock}
             date={date}
             settings={settings}
-            onBack={() => goBackTo(returnToRef.current)}
-            onSelectMountain={(mountainId) => navigate('mountain', mountainId)}
-            onOpenProfile={openProfile('mountain')}
-          />
-        );
-      case 'profile':
-        return (
-          <ProfileScreen
-            mountainId={route.mountainId ?? ''}
-            registry={registry}
-            clock={clock}
-            origin={origin}
+            origin={start}
             onOriginChange={setOrigin}
-            onBack={() => goBackTo(profileReturnRef.current)}
-            onSeeCall={openMountain('profile')}
+            onBack={() => navigate('home')}
+            onSelectMountain={(mountainId) => navigate('mountain', mountainId)}
+            onSeeRanking={() => {
+              changeView(HOME_VIEW);
+              navigate('home');
+            }}
+            onSeeTomorrow={() => setChosenDate(addDays(clock.today, 1))}
           />
         );
       case 'later':
         if (!origin) {
           return (
             <StartScreen
-              title="LATER"
+              title="COMPARE DAYS"
               why="Each day is ranked by the mountains you can reach from there."
               onChange={setOrigin}
               onBack={() => navigate('home')}
@@ -275,6 +246,13 @@ export default function App({ registry: injected }: AppProps = {}) {
             clock={clock}
             origin={origin}
             preferences={preferences}
+            range={range}
+            onRangeChange={setRange}
+            onOpenDay={(day) => {
+              setChosenDate(day);
+              changeView(HOME_VIEW);
+              navigate('home');
+            }}
             onBack={() => navigate('home')}
           />
         );
@@ -298,8 +276,9 @@ export default function App({ registry: injected }: AppProps = {}) {
               onEditRide={() => navigate('setup')}
               onEditLocation={() => navigate('location')}
               sheetOpen={isSheet(route.screen)}
-              onOpenMountain={openMountain('home')}
-              onOpenProfile={openProfile('home')}
+              onOtherDay={() => navigate('days')}
+              todayIsOver={todayIsOver && picked === null}
+              onOpenMountain={openMountain}
             />
             {route.screen === 'setup' && (
               <RideSheet
@@ -307,7 +286,21 @@ export default function App({ registry: injected }: AppProps = {}) {
                 onSettingsChange={updateSettings}
                 onSettingsReset={resetSettings}
                 onClose={closeSheet}
-                onCompareRange={() => navigate('later')}
+              />
+            )}
+            {route.screen === 'days' && (
+              <DaysSheet
+                today={clock.today}
+                date={date}
+                onPickDate={(day) => {
+                  setChosenDate(day);
+                  closeSheet();
+                }}
+                onCompare={(days) => {
+                  setRange(days);
+                  navigate('later');
+                }}
+                onClose={closeSheet}
               />
             )}
             {route.screen === 'location' && (

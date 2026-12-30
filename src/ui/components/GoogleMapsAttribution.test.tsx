@@ -7,7 +7,7 @@ import { DataSources } from './DataSources';
 import { GetTherePanel } from './GetTherePanel';
 import { GoogleMapsAttribution, usesGoogleRouting } from './GoogleMapsAttribution';
 import { RecommendationCard } from './RecommendationCard';
-import { Timeline } from './Timeline';
+import { YourDay } from './YourDay';
 
 /** A plan whose drive came from live Google Routes curves, as the live registry reports it. */
 function googlePlan(overrides: Partial<SkiDayPlan> = {}): SkiDayPlan {
@@ -61,7 +61,7 @@ describe('Google Maps attribution, wherever Google drive times are shown', () =>
 
   it('credits the day\'s timeline when its times are Google\'s', () => {
     const plan = googlePlan();
-    render(<Timeline events={plan.timeline} googleRouted={usesGoogleRouting(plan)} />);
+    render(<YourDay plan={plan} />);
     expect(screen.getByRole('img', { name: 'Google Maps' })).toBeInTheDocument();
   });
 });

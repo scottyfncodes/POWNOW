@@ -11,7 +11,9 @@ describe('routeFromHash: every screen is a URL', () => {
     expect(routeFromHash('#/setup')).toEqual({ screen: 'setup', mountainId: null });
     expect(routeFromHash('#/later')).toEqual({ screen: 'later', mountainId: null });
     expect(routeFromHash('#/mountain/wolf-creek')).toEqual({ screen: 'mountain', mountainId: 'wolf-creek' });
-    expect(routeFromHash('#/profile/wolf-creek')).toEqual({ screen: 'profile', mountainId: 'wolf-creek' });
+    expect(routeFromHash('#/days')).toEqual({ screen: 'days', mountainId: null });
+    // A mountain has one page; links to its old second one still open it.
+    expect(routeFromHash('#/profile/wolf-creek')).toEqual({ screen: 'mountain', mountainId: 'wolf-creek' });
   });
 
   it('tolerates a missing slash and any case', () => {
@@ -36,7 +38,7 @@ describe('routeFromHash: every screen is a URL', () => {
   });
 
   it('round-trips through hashFor', () => {
-    for (const hash of ['', '#/setup', '#/later', '#/mountain/eldora', '#/profile/eldora']) {
+    for (const hash of ['', '#/setup', '#/later', '#/days', '#/mountain/eldora']) {
       expect(hashFor(routeFromHash(hash))).toBe(hash);
     }
   });

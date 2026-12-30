@@ -13,11 +13,11 @@ import { at } from '@/domain/time';
  * This sandbox's outbound fetch was blocked (DNS failures on every news and
  * resort page tried), so nothing here is fetch-verified: every figure and URL
  * comes from indexed search results (resort pages, Ski Utah, KPCW, TownLift,
- * Park Record, Deseret News / KUTV summaries), and the per-mountain `notes`
+ * Park Record, Deseret News / KUTV summaries), and docs/mountain-research-notes.md
  * say where a figure was best-available rather than official. The shared
  * search budget ran out before every stat could be cross-checked, so a few
  * well-known lift/terrain numbers are from prior knowledge and flagged as
- * such in `notes`.
+ * such in docs/mountain-research-notes.md.
  *
  * Notable facts for 2026-27 that shape this file:
  * - Eagle Point is left out for 2026-27: it will not operate (Cottonwood Fire
@@ -472,8 +472,6 @@ export const UTAH: RegionDataset = {
           { name: 'Bohemian Brewery', note: 'Czech-style lager brewpub in Midvale, roughly 25 minutes from the canyon mouth.' },
         ],
       },
-      notes:
-        'Skiers only: Alta does not allow snowboarding. Opening date Nov. 20 is Alta’s own "89th winter, conditions permitting" target as reported by KUTV/Ski Utah (Oct 2026). Passes: Ikon (7 days shared with Snowbird per Ski Utah’s 2026-27 guide) and Mountain Collective (2 days). Elevations use Alta’s commonly published 11,068 ft top (Mt. Baldy, hike-to); lift-served top is ~10,550 ft. Lift counts and trail count are best-available from prior knowledge, not re-verified this pass (search budget). No distinct snow-report or trail-map page URL surfaced in search, so those point at the site. Phone/address from prior knowledge. Not fetch-verified.',
     },
     snowbird: {
       officialWebsite: 'https://www.snowbird.com',
@@ -500,8 +498,6 @@ export const UTAH: RegionDataset = {
           { name: 'Bohemian Brewery', note: 'Czech-style lager brewpub in Midvale, roughly 25 minutes from the resort.' },
         ],
       },
-      notes:
-        'Opening date Nov. 27 per KUTV/Deseret News Oct 2026 summaries of Ski Utah’s list; the Deseret excerpt was ambiguous between Snowbird and Solitude, so treat as softer than usual. 2026-27 is adding a new Chickadee quad (learning area). Passes: Ikon (7 days shared with Alta) and Mountain Collective (2 days). Stats (3,240 ft vertical, ~2,500 acres, 169 runs) and lift counts are best-available from prior knowledge. Phone/address from prior knowledge. Not fetch-verified.',
     },
     brighton: {
       officialWebsite: 'https://www.brightonresort.com',
@@ -527,8 +523,6 @@ export const UTAH: RegionDataset = {
           { name: 'Porcupine Pub & Grille', note: 'Big beer list at the mouth of Big Cottonwood Canyon.' },
         ],
       },
-      notes:
-        'No 2026-27 opening date announced as of mid-October (Ikon and KUTV list TBA). Ikon: 7 days. Visit Utah lists 66 runs, 1,050+ acres and 1,875 ft of vert; the 8,755/10,500 ft elevations here give 1,745 ft; sources disagree. Lift counts from prior knowledge. Phone/address from prior knowledge. Not fetch-verified.',
     },
     solitude: {
       officialWebsite: 'https://www.solitudemountain.com',
@@ -555,8 +549,6 @@ export const UTAH: RegionDataset = {
           { name: 'Porcupine Pub & Grille', note: 'Big beer list at the mouth of Big Cottonwood Canyon.' },
         ],
       },
-      notes:
-        'Opening Nov. 20 is Solitude’s own target per Ikon/Ski Utah lists (OnTheSnow’s Nov. 26 conflicts). Ikon: unlimited. Stats/lift counts best-available from prior knowledge. Phone/address from prior knowledge. Not fetch-verified.',
     },
     'park-city': {
       officialWebsite: 'https://www.parkcitymountain.com',
@@ -587,8 +579,6 @@ export const UTAH: RegionDataset = {
           { name: 'High West Saloon', note: 'Ski-in distillery saloon on Park Ave, off the Quittin’ Time run.' },
         ],
       },
-      notes:
-        'Opening Nov. 20 per Vail Resorts’ 2026-27 announcement (subject to conditions). 2026-27 parking: paid garages, $29 surface lots before noon/free after, carpools free (KPCW/TownLift). Lift/trail counts best-available (OnTheSnow lists 349 runs, 7,300 acres). Trail map links the site; the official trail-map page URL did not surface in search. Offset Bier’s location may have changed. Not fetch-verified.',
     },
     'deer-valley': {
       officialWebsite: 'https://www.deervalley.com',
@@ -616,8 +606,6 @@ export const UTAH: RegionDataset = {
         ],
         distilleries: [{ name: 'High West Saloon', note: 'Park City distillery saloon, about 10 minutes from Snow Park.' }],
       },
-      notes:
-        'Skiers only: Deer Valley does not allow snowboarding. Opening Dec. 5 per KPCW/TownLift (Sept 2026). EAST VILLAGE: for 2026-27 the Hail Peak Express opens ~200 new acres and seven runs, bringing the resort to 209 runs, 32 lifts and ~4,500 acres; East Village lodges and the permanent skier-services building are not due until 2027-28. Snow Park base renovation continues. Ikon: 7 days with reservations. High-speed lift count is an estimate. Not fetch-verified.',
     },
     snowbasin: {
       officialWebsite: 'https://www.snowbasin.com',
@@ -645,8 +633,6 @@ export const UTAH: RegionDataset = {
         ],
         distilleries: [{ name: "Ogden's Own Distillery", note: 'Ogden-based distillery, about 30 minutes away.' }],
       },
-      notes:
-        'No 2026-27 opening date found. Passes: Ikon (7 days) and Mountain Collective (2 days). Stats (2,900 ft vertical, 3,000 acres, ~110 runs, 12 lifts incl. gondolas and Allen Peak tram) best-available from prior knowledge. Snowbasin has no evening dining; Earl’s Lodge closes early. Phone/address from prior knowledge. Not fetch-verified.',
     },
     'powder-mountain': {
       officialWebsite: 'https://powdermountain.com',
@@ -673,8 +659,6 @@ export const UTAH: RegionDataset = {
           { name: 'Talisman Brewing', note: 'Ogden craft brewery and taproom.' },
         ],
       },
-      notes:
-        'PASS: Powder Mountain accepts no multi-resort passes; its own season-pass page says Indy was no longer accepted after 2023-24; no Ikon/Mountain Collective deal found. Opening Dec. 11 per resort announcement. 2026-27: new DMI fixed-grip triple (~900 lift-served acres of expert terrain, opening when conditions allow), Sundown replaced with a high-speed quad, Doodle beginner lift; final season for Sunrise. ACREAGE is the softest number here: older listings say 2,800 lift-served acres (OnTheSnow) or 5,000 total; the resort claims 6,000+ public lift-served once the expansion is complete. 3,500 is a middle estimate for this season. Lift count/high-speed count approximate. Not fetch-verified.',
     },
     'nordic-valley': {
       officialWebsite: 'https://www.nordicvalley.ski',
@@ -696,8 +680,6 @@ export const UTAH: RegionDataset = {
       brews: {
         picks: [{ name: 'Roosters Brewing Co.', note: 'Brewpub on Ogden’s 25th Street, about 25 minutes over the pass.' }],
       },
-      notes:
-        'Pass: Power Pass (Mountain Capital Partners), with no Epic/Ikon/Mountain Collective/Indy affiliation found, so "independent" here. New skier-services building slated for 2026-27. Stats vary widely between sources: 450–500 acres, ~40 runs, 1,700 ft vertical (older listings say 960–1,000 ft and 140–300 acres); summit cited as 7,060–7,600 ft. Lift mix per Visit Ogden: one six-pack, one triple, two doubles, one surface; whether the six-pack is detachable could not be confirmed, so highSpeed is 0. Phone conflicts between sources (801-745-3511 vs 385-298-0155), left null. Night skiing offered. Not fetch-verified.',
     },
     sundance: {
       officialWebsite: 'https://www.sundanceresort.com',
@@ -720,8 +702,6 @@ export const UTAH: RegionDataset = {
       brews: {
         picks: [{ name: 'Owl Bar', note: 'Village bar built around a restored 1890s Wyoming bar Butch Cassidy drank at.' }],
       },
-      notes:
-        'No multi-resort pass found (Ski Utah’s Ikon, Indy and Mountain Collective lists omit it); Power Pass holders get partner days, so "independent". 2026-27: new Electric Horseman detachable quad (~1,850 ft per lap) and the Storyteller ridge run bring the total to ~605 acres; added-acre figures vary (68–105). OnTheSnow projects a Dec. 4 opening but that is third-party, so TBD here. Trail count and lift total approximate. Phone/address not confirmed from an official source this pass. Not fetch-verified.',
     },
     'brian-head': {
       officialWebsite: 'https://www.brianhead.com',
@@ -743,8 +723,6 @@ export const UTAH: RegionDataset = {
       brews: {
         picks: [{ name: 'Policy Kings Brewery', note: 'Cedar City taproom, about 45 minutes down the mountain.' }],
       },
-      notes:
-        'Opening Nov. 6 (the earliest in Utah) per Deseret News/Ski Utah Oct 2026; phased start around Navajo and Giant Steps. Pass: Power Pass (Mountain Capital Partners), with no Epic/Ikon/Indy found → "independent". Summit elevation is inconsistent across sources (10,920–11,307 ft); the lift-served 1,320 ft vertical is used. Lift count 8 (OnTheSnow: 4 high-speed quads, 2 triples, 2 surface). SR-143 between Panguitch Lake and Brian Head frequently closes in winter; approach from Parowan. Resort phone/street address not confirmed (Brian Head Lodge lists 435-677-9000). Not fetch-verified.',
     },
     'beaver-mountain': {
       officialWebsite: 'https://www.skithebeav.com',
@@ -770,8 +748,6 @@ export const UTAH: RegionDataset = {
           { name: 'Home Range Brewing', note: 'Main Street Logan taproom with bring-your-own food.' },
         ],
       },
-      notes:
-        'Indy Pass partner for 2026-27. With Eagle Point closed, Utah’s only full Indy partner this winter (POWDER). Family-owned since 1939. Stats vary: 828 acres (Ski Utah) vs 880 (OnTheSnow); 1,600–1,700 ft vertical; 4 chairs (3 triples, 1 double) plus 2 surface. Phone is from an older Frommer’s listing and may be dated; address per Engen Museum. Not fetch-verified.',
     },
     'cherry-peak': {
       officialWebsite: 'https://www.skicherrypeak.com',
@@ -790,8 +766,6 @@ export const UTAH: RegionDataset = {
           { name: 'Home Range Brewing', note: 'Main Street Logan taproom.' },
         ],
       },
-      notes:
-        'Indy: listed as an "Allied Resort" in OnTheSnow’s 2026-27 Indy guide, which is a looser tier than a full partner, so treat the Indy tag as indicative. Opening TBD (Deseret Oct 2026). Resort was listed for sale ($22.5M, July 2026) with operations continuing. Stats from that listing: 220+ acres, 29 runs, three triple chairs plus a conveyor, 1,265 ft vertical. Night skiing Mon–Sat to 9pm (Visit Utah); weekday day-session start time is approximate. OFFICIAL URL CAVEAT: skicherrypeak.com is the resort’s known domain but did not surface in this pass’s search results (search budget ran out); spot-check it. No grub picks: Richmond has little, and Logan picks weren’t verified. Not fetch-verified.',
     },
   },
 

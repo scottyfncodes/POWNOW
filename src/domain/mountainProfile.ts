@@ -32,7 +32,7 @@ export const TBD_DATE: SeasonDate = { date: null, status: 'tbd' };
  *
  * `imageUrl`/`pdfUrl` are only ever set when a specific, directly-linkable
  * official asset was found *and* could be confirmed as the current (or
- * near-current) season — see `data/mountainProfiles.ts`'s research notes.
+ * near-current) season — see docs/mountain-research-notes.md.
  * A resort whose only confirmed asset was several seasons stale gets
  * `officialUrl` alone rather than an outdated map presented as current:
  * the UI's honest "trail map unavailable to preview — view official" state
@@ -105,6 +105,4 @@ export interface MountainProfile {
   grub?: GrubInfo;
   /** Absent when breweries haven't been researched for this resort yet. */
   brews?: BrewsInfo;
-  /** Provenance/uncertainty notes — never shown as fact, only as a caveat for whoever maintains this data. */
-  notes?: string;
 }

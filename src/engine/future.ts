@@ -75,7 +75,9 @@ export async function projectRange(
     }),
   );
 
-  const bestBet = days.reduce<DayProjection | null>(
+  // A day with nothing open, or nothing the rider can make, is never the bet.
+  const real = days.filter(({ recommendation }) => !recommendation.noneConfirmedOpen && !recommendation.cannotMake);
+  const bestBet = real.reduce<DayProjection | null>(
     (best, day) => (best === null || day.adjustedScore > best.adjustedScore ? day : best),
     null,
   );

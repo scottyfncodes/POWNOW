@@ -37,7 +37,8 @@ function show(data: Recommendation, { date = TODAY, view = {}, settings = {} }: 
     onEditLocation: noop,
     sheetOpen: false,
     onOpenMountain: noop,
-    onOpenProfile: noop,
+    onOtherDay: noop,
+    todayIsOver: false,
   };
   render(<HomeScreen {...props} />);
   return { reload };

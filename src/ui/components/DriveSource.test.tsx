@@ -9,7 +9,7 @@ import { DepartureWhatIf } from './DepartureWhatIf';
 import { GetTherePanel } from './GetTherePanel';
 import { MountainCard } from './MountainCard';
 import { RecommendationCard } from './RecommendationCard';
-import { Timeline } from './Timeline';
+import { YourDay } from './YourDay';
 
 /** A plan timed on the route estimate, as the live registry produces it. */
 function estimatedPlan(): SkiDayPlan {
@@ -46,7 +46,7 @@ describe('an estimated drive is never shown as a verified one', () => {
     const { unmount } = render(<DepartureWhatIf plan={plan} />);
     if (plan.departureOptions.length > 1) expect(screen.getByText('Typical traffic')).toBeInTheDocument();
     unmount();
-    render(<Timeline events={plan.timeline} estimated />);
+    render(<YourDay plan={plan} />);
     expect(screen.getByText(/drive times: estimated/i)).toBeInTheDocument();
   });
 

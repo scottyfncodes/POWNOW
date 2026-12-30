@@ -1,65 +1,45 @@
-import { useMemo, useState } from 'react';
-import { MOUNTAINS } from '@/data/mountains';
+import { useMemo } from 'react';
 import type { RiderPreferences } from '@/config/weights';
+import { MOUNTAINS } from '@/data/mountains';
+import { type DateKey, monthDay, weekdayLong, weekdayShort } from '@/domain/dates';
 import type { Origin } from '@/domain/mountain';
-import {
-  addDays,
-  type DateKey,
-  dateRange,
-  formatDateLabel,
-  monthDay,
-  nextWeekday,
-  relativeDateLabel,
-  weekdayShort,
-} from '@/domain/dates';
-import { confidenceLabel } from '@/domain/provenance';
+import type { ConfidenceLevel } from '@/domain/provenance';
 import { at } from '@/domain/time';
-import { projectRange } from '@/engine/future';
+import { type DayProjection, projectRange } from '@/engine/future';
 import { RANGE_TRAFFIC_REASON, withoutLiveTraffic } from '@/providers/live/unavailable';
 import type { ProviderRegistry } from '@/providers/types';
-import { ScreenHeader } from '@/ui/components/ScreenHeader';
-import { useAsync } from '@/ui/hooks/useRecommendation';
-import type { ClockState } from '@/ui/hooks/useClock';
 import { Caveats } from '@/ui/components/Caveats';
-import { LoadingScreen } from './LoadingScreen';
+import { ScreenHeader } from '@/ui/components/ScreenHeader';
+import type { ClockState } from '@/ui/hooks/useClock';
+import { useAsync } from '@/ui/hooks/useRecommendation';
+import { planTier } from '@/ui/scoreTier';
+import { type DayRange, rangesFrom } from './dayRanges';
 import { ErrorScreen } from './ErrorScreen';
-import { PlanView } from './PlanView';
+import { LoadingScreen } from './LoadingScreen';
+
+const CONFIDENCE: Record<ConfidenceLevel, string> = { high: 'High confidence', medium: 'Medium confidence', low: 'Low confidence' };
 
 export interface LaterScreenProps {
   registry: ProviderRegistry;
   clock: ClockState;
   origin: Origin;
   preferences: RiderPreferences;
+  range: DayRange['key'];
+  onRangeChange: (range: DayRange['key']) => void;
+  /** That day's own ranking, on the page. */
+  onOpenDay: (date: DateKey) => void;
   onBack: () => void;
 }
 
-type Selection =
-  | { kind: 'single'; date: DateKey; label: string }
-  | { kind: 'range'; dates: DateKey[]; label: string };
-
-function presetsFor(today: DateKey): Selection[] {
-  const saturday = nextWeekday(today, 6, false);
-  const sunday = nextWeekday(today, 0, false);
-  return [
-    { kind: 'single', date: addDays(today, 1), label: 'Tomorrow' },
-    { kind: 'single', date: saturday, label: 'Saturday' },
-    { kind: 'single', date: sunday, label: 'Sunday' },
-    { kind: 'range', dates: [saturday, sunday], label: 'This weekend' },
-    { kind: 'range', dates: dateRange(addDays(today, 1), 7), label: 'Next 7 days' },
-    { kind: 'range', dates: dateRange(addDays(today, 1), 14), label: 'Next 2 weeks' },
-  ];
-}
-
 /**
- * LATER always means a future date or range. Same engine, same question, with
- * forecast uncertainty carried all the way to the surface.
+ * Several days compared: the best mountain on each, and which day to bet on.
+ * Same engine, same question, with the forecast uncertainty said out loud,
+ * so a projection never gets dressed as a promise. A day opens its own
+ * ranking on the page, the one place a day is ever ranked.
  */
-export function LaterScreen({ registry, clock, origin, preferences, onBack }: LaterScreenProps) {
-  const presets = useMemo(() => presetsFor(clock.today), [clock.today]);
-  const [selection, setSelection] = useState<Selection>(presets[1] as Selection);
-  const [openDate, setOpenDate] = useState<DateKey | null>(null);
-
-  const dates = selection.kind === 'single' ? [selection.date] : selection.dates;
+export function LaterScreen({ registry, clock, origin, preferences, range, onRangeChange, onOpenDay, onBack }: LaterScreenProps) {
+  const ranges = useMemo(() => rangesFrom(clock.today), [clock.today]);
+  const { dates, label } = ranges.find((candidate) => candidate.key === range) ?? ranges[0]!;
 
   // A range would spend a day's Google routing budget per day shown: it ranks on everything but live traffic.
   const rangeRegistry = useMemo(() => withoutLiveTraffic(registry, RANGE_TRAFFIC_REASON), [registry]);
@@ -78,174 +58,94 @@ export function LaterScreen({ registry, clock, origin, preferences, onBack }: La
     { minimumMs: 1400 },
   );
 
-  const header = (
-    <ScreenHeader
-      onBack={onBack}
-      title="LATER"
-      right={<span className="screenhead-date">{selection.label}</span>}
-    />
-  );
-
-  const picker = (
-    <div className="datepicker">
-      <div className="chiprow scroll-x" role="group" aria-label="When">
-        {presets.map((preset) => (
-          <button
-            key={preset.label}
-            type="button"
-            className={`pickchip${preset.label === selection.label ? ' is-active' : ''}`}
-            onClick={() => {
-              setSelection(preset);
-              setOpenDate(null);
-            }}
-            aria-pressed={preset.label === selection.label}
-          >
-            {preset.label}
-            {preset.kind === 'single' && (
-              <span className="pickchip-sub">{formatDateLabel(preset.date)}</span>
-            )}
-          </button>
-        ))}
-      </div>
-      <label className="datepicker-exact">
-        <span>Or pick a date</span>
-        <input
-          type="date"
-          min={addDays(clock.today, 1)}
-          max={addDays(clock.today, 60)}
-          value={selection.kind === 'single' && !presets.some((p) => p.label === selection.label) ? selection.date : ''}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (!value) return;
-            setSelection({ kind: 'single', date: value, label: formatDateLabel(value) });
-            setOpenDate(null);
-          }}
-        />
-      </label>
-    </div>
-  );
-
-  if (state.status === 'loading' || state.status === 'idle') {
-    return (
-      <div className="screen">
-        {header}
-        <div role="main" className="screen-body shell">
-          {picker}
-          <LoadingScreen label="Projecting the ski day" />
-        </div>
-      </div>
-    );
-  }
-
   if (state.status === 'error') {
     return <ErrorScreen message={state.message} onRetry={state.reload} onBack={onBack} />;
   }
 
-  const projection = state.data;
-  const focused =
-    openDate !== null
-      ? projection.days.find((day) => day.date === openDate)
-      : projection.days.length === 1
-        ? projection.days[0]
-        : undefined;
+  const projection = state.status === 'ready' ? state.data : null;
+  const bet = projection?.bestBet ?? null;
 
   return (
     <div className="screen">
-      {header}
-      <div role="main" className="screen-body shell stack">
-        {picker}
+      <ScreenHeader onBack={onBack} title="COMPARE DAYS" />
+      <div role="main" className="screen-body shell stack laterscreen">
+        <div className="daypicker scroll-x" role="group" aria-label="Which days">
+          {ranges.map((candidate) => (
+            <button
+              key={candidate.key}
+              type="button"
+              className={`filterchip${candidate.key === range ? ' is-active' : ''}`}
+              aria-pressed={candidate.key === range}
+              onClick={() => onRangeChange(candidate.key)}
+            >
+              {candidate.label}
+            </button>
+          ))}
+        </div>
 
-        {projection.days.length > 1 && (
-          <section className="panel" aria-labelledby="range-heading">
-            <header className="panel-head">
-              <h2 id="range-heading" className="section-title">
-                {selection.label}
-              </h2>
-            </header>
-
-            {projection.bestBet && (
-              <div className="bestbet">
-                <p className="eyebrow">Best bet</p>
-                <p className="bestbet-line">
-                  <strong>{relativeDateLabel(projection.bestBet.date, clock.today)}</strong> at{' '}
-                  <strong>{projection.bestBet.recommendation.best.mountain.shortName}</strong>
-                </p>
-                <p className="bestbet-note">
-                  {projection.bestBet.recommendation.best.score.score.toFixed(1)} projected ·{' '}
-                  {confidenceLabel(projection.bestBet.confidence)}
-                </p>
-              </div>
-            )}
-
-            <div className="scroll-x">
-            <table className="rangetable">
-              <caption className="visually-hidden">Projected best mountain by day</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Day</th>
-                  <th scope="col">Mountain</th>
-                  <th scope="col">Score</th>
-                  <th scope="col">Confidence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {projection.days.map((day) => {
-                  const best = day.recommendation.best;
-                  const isBet = projection.bestBet?.date === day.date;
-                  return (
-                    <tr key={day.date} className={isBet ? 'is-bet' : ''}>
-                      <th scope="row">
-                        <button
-                          type="button"
-                          className="rangetable-open"
-                          onClick={() => setOpenDate(day.date)}
-                        >
-                          <span className="rangetable-dow">{weekdayShort(day.date)}</span>
-                          <span className="rangetable-date">{monthDay(day.date)}</span>
-                        </button>
-                      </th>
-                      <td>{best.mountain.shortName}</td>
-                      <td className="numeral">{best.score.score.toFixed(1)}</td>
-                      <td>
-                        <span className={`confidence-dot is-${day.confidence}`} aria-hidden="true" />
-                        <span className="confidence-word">{day.confidence}</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            </div>
-            <p className="rangetable-note">
-              Further out, the forecast leans harder on pattern and history than on any single
-              model run. Confidence is ranked alongside the score: a 9.0 twelve days out does not
-              beat an 8.6 on Saturday.
-            </p>
-          </section>
-        )}
-
-        {focused ? (
-          <>
-            {projection.days.length > 1 && (
-              <div className="focusbar">
-                <p className="eyebrow">
-                  {relativeDateLabel(focused.date, clock.today)} · {formatDateLabel(focused.date)}
-                </p>
-                <button type="button" className="linkbutton" onClick={() => setOpenDate(null)}>
-                  Close
-                </button>
-              </div>
-            )}
-            <PlanView recommendation={focused.recommendation} projected />
-          </>
+        {!projection ? (
+          <LoadingScreen label="Projecting the ski days" />
         ) : (
-          projection.days.length > 1 && (
-            <p className="rangehint">Tap a day to see the whole projected ski day.</p>
-          )
+          <>
+            <section aria-labelledby="range-heading">
+              <h1 id="range-heading" className="visually-hidden">
+                {label}, compared
+              </h1>
+              {bet ? (
+                <p className="snowscreen-lead">
+                  {weekdayLong(bet.date)}, {monthDay(bet.date)} looks best: {bet.recommendation.best.mountain.name}.
+                </p>
+              ) : (
+                <p className="snowscreen-lead">No day here is worth calling yet.</p>
+              )}
+              {bet && (
+                <p className="laterscreen-sure">
+                  {bet.recommendation.best.score.score.toFixed(1)} projected, {bet.confidence} confidence.
+                </p>
+              )}
+            </section>
+            <ol className="dayrows" aria-label="Best mountain by day">
+              {projection.days.map((day) => (
+                <DayRow key={day.date} day={day} isBet={day === bet} onOpen={() => onOpenDay(day.date)} />
+              ))}
+            </ol>
+            <p className="snowscreen-note">
+              A projection, not a promise. The further out a day is, the more its score leans on pattern than on any one forecast, so the
+              pick weighs how sure each score is and not only how high.
+            </p>
+            <Caveats items={projection.caveats} />
+          </>
         )}
-
-        <Caveats items={projection.caveats} />
       </div>
     </div>
+  );
+}
+
+function DayRow({ day, isBet, onOpen }: { day: DayProjection; isBet: boolean; onOpen: () => void }) {
+  const { best, noneConfirmedOpen, cannotMake, comparison } = day.recommendation;
+  const tier = noneConfirmedOpen || cannotMake ? null : planTier(best);
+  return (
+    <li>
+      <button type="button" className={`dayrow${isBet ? ' is-bet' : ''}`} onClick={onOpen}>
+        <span className="dayrow-day">
+          <span className="dayrow-dow">{weekdayShort(day.date)}</span>
+          <span className="dayrow-date">{monthDay(day.date)}</span>
+        </span>
+        <span className="dayrow-pick">
+          <span className="dayrow-name">{tier ? best.mountain.name : 'No call'}</span>
+          <span className="dayrow-sure">{tier ? CONFIDENCE[day.confidence] : comparison}</span>
+        </span>
+        <span className={`snowrow-amount numeral ${tier ? `is-${tier}` : 'is-level-0'}`}>
+          {tier ? (
+            <>
+              {best.score.score.toFixed(1)}
+              <span className="visually-hidden"> out of 10</span>
+            </>
+          ) : (
+            '–'
+          )}
+        </span>
+      </button>
+    </li>
   );
 }

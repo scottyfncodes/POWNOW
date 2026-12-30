@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import App from '@/App';
 import { DEFAULT_WEIGHTS } from '@/config/weights';
 import { MOUNTAINS } from '@/data/mountains';
+import { loadSnowOutlooks } from '@/engine/snowOutlook';
 import { fetchJson } from '@/lib/http';
 import { createDemoRegistry } from '@/providers/demo';
 import { ORIGIN_STORAGE_KEY, PLACE_STORAGE_KEY } from '@/ui/hooks/useOrigin';
@@ -64,12 +65,15 @@ async function showMe() {
   await untilRanked();
 }
 
+/** On a mountain's page only once there is a day planned there. */
+const dayPlan = () => screen.getByRole('button', { name: /where this data came from/i });
+
 /** The whole flow: open the app, open the winner's day. */
 async function tapNow(registry?: ReturnType<typeof createDemoRegistry>) {
   render(registry ? <App registry={registry} /> : <App />);
   await untilRanked();
   await user().click(winner());
-  return waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
+  return waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
 }
 
 describe('one page', () => {
@@ -105,7 +109,7 @@ describe('one page', () => {
     expect(within(coming[0]!).getByText('Forecast')).toBeInTheDocument();
     expect(within(coming[0]!).getByRole('img', { name: /snow forecast, next 5 days/i })).toBeInTheDocument();
     await user().click(coming[0]!);
-    expect(window.location.hash).toMatch(/^#\/profile\//);
+    expect(window.location.hash).toMatch(/^#\/mountain\//);
   }, 20_000);
 
   it('covers every mountain: all of them, one state, or whatever you type, wherever it is', async () => {
@@ -128,16 +132,17 @@ describe('one page', () => {
     expect(search()).toHaveValue('');
   }, 20_000);
 
-  it('in the ranking, a mountain too far to rank says so and still opens its profile', async () => {
+  it('in the ranking, a mountain too far to rank says so and still opens its page', async () => {
     render(<App />);
     await untilRanked();
     await user().type(search(), 'purgatory');
     expect(rankedRows()).toHaveLength(1);
     expect(rankedRows()[0]!).toHaveTextContent('Too far from Denver for the day');
     await user().click(rankedRows()[0]!);
-    expect(window.location.hash).toBe('#/profile/purgatory');
+    expect(window.location.hash).toBe('#/mountain/purgatory');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Purgatory');
-    // Facts, not a verdict: no score anywhere on the profile.
+    expect(screen.getByText(/not in your ranking for today: it's too far from Denver/i)).toBeInTheDocument();
+    // Facts, not a verdict: no score anywhere on it.
     expect(screen.queryByText(/out of 10/i)).not.toBeInTheDocument();
   }, 15_000);
 
@@ -188,8 +193,14 @@ describe('one page', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('a profile makes a shareable card of the mountain and its snow coming', async () => {
-    window.history.replaceState(null, '', '/#/profile/wolf-creek');
+  it('any mountain makes a shareable card of itself and its snow coming, with or without a day there', async () => {
+    window.history.replaceState(null, '', '/#/mountain/wolf-creek');
+    const planned = render(<App />);
+    await user().click(await screen.findByRole('button', { name: 'Share the snow' }, { timeout: 12_000 }));
+    expect(screen.getByRole('dialog', { name: /share wolf creek/i })).toBeInTheDocument();
+    planned.unmount();
+
+    window.localStorage.removeItem(ORIGIN_STORAGE_KEY);
     render(<App />);
     const share = screen.getByRole('button', { name: 'Share' });
     await waitFor(() => expect(share).toBeEnabled(), { timeout: 12_000 });
@@ -202,28 +213,31 @@ describe('one page', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   }, 15_000);
 
-  it("a profile's Today's call opens the engine's day for it, and the two link back without looping", async () => {
-    render(<App />);
+  it('a mountain has one page: the snow list, the ranking and an old profile link all open it', async () => {
+    const first = render(<App />);
+    await untilRanked();
     await sortBy('Fallen');
     await user().type(search(), 'copper');
     await user().click(within(snowList()).getByRole('button', { name: /Copper Mountain/ }));
-    expect(window.location.hash).toBe('#/profile/copper');
-    // Today's conditions come before the facts that never change.
-    const today = screen.getByRole('heading', { name: /on the ground today/i });
-    const facts = screen.getByRole('heading', { name: /the mountain/i });
-    expect(today.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await user().click(screen.getByRole('button', { name: /^Today's call/ }));
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('COPPER'), {
-      timeout: 12_000,
-    });
     expect(window.location.hash).toBe('#/mountain/copper');
-    // Over to the profile again is a step back, not a new entry.
-    await user().click(screen.getByRole('button', { name: /full copper mountain profile/i }));
-    await waitFor(() => expect(window.location.hash).toBe('#/profile/copper'));
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
+    // The day, then the mountain: what never changes comes after the plan, on the same page.
+    const inOrder = [/your day/i, /when to leave/i, /the snow clock/i, /get there/i, /the alternatives/i, /^the mountain$/i].map((name) =>
+      screen.getByRole('heading', { name }),
+    );
+    for (const [index, heading] of inOrder.slice(1).entries()) {
+      expect(inOrder[index]!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
     await user().click(screen.getByRole('button', { name: /back to start/i }));
     await waitFor(() => expect(window.location.hash).toBe(''));
     expect(snowList()).toBeInTheDocument();
-  }, 20_000);
+    first.unmount();
+
+    window.history.replaceState(null, '', '/#/profile/copper');
+    render(<App />);
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('COPPER');
+  }, 25_000);
 
   it("the snow is about today, so the call it leads to is today's, whatever day was being ranked", async () => {
     render(<App />);
@@ -231,15 +245,42 @@ describe('one page', () => {
     await user().click(screen.getByRole('button', { name: 'Tomorrow' }));
     await sortBy('Fallen');
     await user().click(within(snowList()).getAllByRole('button')[0]!);
-    await user().click(screen.getByRole('button', { name: /^Today's call/ }));
-    await waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.queryByText(/^Projected$/)).not.toBeInTheDocument();
   }, 20_000);
+
+  it('when nothing is falling, says so and stops: no ranking of zeros, though a search still finds a mountain', async () => {
+    const demo = createDemoRegistry();
+    const registry = {
+      ...demo,
+      weather: Object.assign(Object.create(demo.weather) as typeof demo.weather, {
+        getSnowOutlooks: async (...[mountains, context]: Parameters<NonNullable<typeof demo.weather.getSnowOutlooks>>) => {
+          const all = await loadSnowOutlooks(demo, mountains, context);
+          return Object.fromEntries(
+            Object.entries(all).map(([id, entry]) => [
+              id,
+              entry.status === 'ok' && entry.data.recent
+                ? { ...entry, data: { ...entry.data, recent: { ...entry.data.recent, nowInPerHour: 0, next6hIn: 0 } } }
+                : entry,
+            ]),
+          );
+        },
+      }),
+    };
+    render(<App registry={registry} />);
+    await sortBy('Falling');
+    await waitFor(() => expect(screen.getByText(/^Nothing falling near Denver right now/)).toBeInTheDocument(), { timeout: 12_000 });
+    expect(screen.queryByRole('list', { name: /snow first/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/no mountain matches/i)).not.toBeInTheDocument();
+    await user().type(search(), 'crested');
+    expect(within(snowList()).getAllByRole('button').map(nameOf)).toEqual(['Crested Butte']);
+  }, 15_000);
 
   it('the map\'s "full day plan" lands on the same mountain screen', async () => {
     render(<App />);
     await sortBy('Fallen');
     await user().click(screen.getByRole('button', { name: 'Map' }));
+    await screen.findByRole('button', { name: /^Vail[ .].*Tap to view/i }, { timeout: 12_000 });
     for (const mountain of MOUNTAINS) {
       expect(screen.getByRole('button', { name: new RegExp(`^${mountain.name.replace(/[()]/g, '\\$&')}[ .].*Tap to view`, 'i') })).toBeInTheDocument();
     }
@@ -282,7 +323,7 @@ describe('GPS location flow', () => {
     expect(locationButton('Your location: Current location')).toHaveFocus();
     await untilRanked();
     await user().click(winner());
-    await waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getAllByText(/Leave your location/i).length).toBeGreaterThan(0);
 
     // Back to the page, and a city instead.
@@ -292,7 +333,7 @@ describe('GPS location flow', () => {
     await waitFor(() => expect(locationButton('Your location: Denver')).toBeInTheDocument());
     await untilRanked();
     await user().click(winner());
-    await waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getAllByText(/Leave Denver/i).length).toBeGreaterThan(0);
   }, 30_000);
 
@@ -314,7 +355,7 @@ describe('GPS location flow', () => {
     await waitFor(() => expect(locationButton('Your location: Boulder')).toBeInTheDocument());
     await untilRanked();
     await user().click(winner());
-    await waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getAllByText(/Leave Boulder/i).length).toBeGreaterThan(0);
   }, 20_000);
 });
@@ -338,9 +379,9 @@ describe('POW NOW', () => {
     await tapNow();
     expect(screen.getAllByText(/^Leave /).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Arrive').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Prime snow').length).toBeGreaterThan(0);
-    expect(screen.getByText('Head home')).toBeInTheDocument();
-    expect(screen.getByText('Home by')).toBeInTheDocument();
+    expect(screen.getAllByText(/prime snow/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/best time to head home/i)).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Your day' })).getByText('Home')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /the alternatives/i })).toBeInTheDocument();
   });
 
@@ -386,6 +427,8 @@ describe('POW NOW', () => {
   it('lets you compare alternatives and switch to one — the URL follows', async () => {
     await tapNow();
     const alternatives = screen.getByRole('heading', { name: /the alternatives/i }).closest('section')!;
+    // Three to weigh it against, and the ranking for the rest.
+    expect(alternatives.querySelectorAll('.alt')).toHaveLength(3);
     const first = within(alternatives).getAllByRole('button')[0]!;
     const name = first.querySelector('.alt-name')!.textContent!;
     expect(screen.getByRole('heading', { level: 1 }).textContent).not.toBe(name);
@@ -394,6 +437,9 @@ describe('POW NOW', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(name));
     expect(window.location.hash).toMatch(/^#\/mountain\//);
     expect(window.location.hash).not.toBe(hashBefore);
+    await user().click(screen.getByRole('button', { name: /^See all \d+ ranked$/ }));
+    expect(winner()).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
   });
 
   it('can take the score apart on request', async () => {
@@ -413,7 +459,7 @@ describe('POW NOW', () => {
     const callsAfterRanking = spy.mock.calls.length;
     expect(callsAfterRanking).toBeGreaterThan(0);
     await user().click(rankedRows()[0]!);
-    await waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
     expect(spy.mock.calls.length).toBe(callsAfterRanking);
   });
 });
@@ -431,34 +477,72 @@ describe('another day', () => {
     expect(screen.getByText(/CONFIDENCE/)).toBeInTheDocument();
   }, 20_000);
 
+  const openDays = async () => {
+    await user().click(screen.getByRole('button', { name: /choose another day|^Other day/ }));
+    return within(screen.getByRole('dialog', { name: 'Another day' }));
+  };
+
   it('takes any day up to two months out, and shows which one', async () => {
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Another day'), { target: { value: '2027-01-08' } });
+    let sheet = await openDays();
+    fireEvent.change(sheet.getByLabelText('Pick a date'), { target: { value: '2027-01-08' } });
+    await user().click(sheet.getByRole('button', { name: 'Show this day' }));
     await waitFor(() => expect(screen.getByText('BEST BET')).toBeInTheDocument(), { timeout: 12_000 });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getAllByText(/Fri, Jan 8/i).length).toBeGreaterThan(0);
     // Past the forecast's reach entirely: not accepted.
-    fireEvent.change(screen.getByLabelText('Another day'), { target: { value: '2027-06-01' } });
-    expect(screen.queryByText(/Jun 1/)).not.toBeInTheDocument();
+    sheet = await openDays();
+    fireEvent.change(sheet.getByLabelText('Pick a date'), { target: { value: '2027-06-01' } });
+    expect(sheet.getByRole('button', { name: 'Show this day' })).toBeDisabled();
   }, 20_000);
 
-  it('hands off to the range planner, which ranks a whole range and names a best bet with its confidence', async () => {
+  it('compares a stretch of days from the same place, bets on one, and opens any of them on the page', async () => {
     render(<App />);
-    await openRide();
-    await user().click(screen.getByRole('button', { name: /compare a whole range/i }));
-    await waitFor(() => expect(screen.getByText(/^Projected$/)).toBeInTheDocument(), {
-      timeout: 12_000,
-    });
-    expect(screen.getAllByText('FORECAST').length).toBeGreaterThan(0);
-    await user().click(screen.getByRole('button', { name: /next 7 days/i }));
-    await waitFor(() => expect(screen.getByText(/Best bet/i)).toBeInTheDocument(), {
-      timeout: 20_000,
-    });
-    const table = screen.getByRole('table', { name: /projected best mountain by day/i });
-    expect(within(table).getAllByRole('row').length).toBeGreaterThan(5);
-    expect(screen.getByText(/leans harder on pattern and history/i)).toBeInTheDocument();
-    await user().click(screen.getByRole('button', { name: /back to start/i }));
-    await waitFor(() => expect(window.location.hash).toBe(''));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const sheet = await openDays();
+    await user().click(sheet.getByRole('button', { name: 'Next 7 days' }));
+    expect(window.location.hash).toBe('#/later');
+    const list = await screen.findByRole('list', { name: /best mountain by day/i }, { timeout: 20_000 });
+    expect(within(list).getAllByRole('button')).toHaveLength(7);
+    expect(screen.getByText(/ looks best: /)).toBeInTheDocument();
+    expect(screen.getByText(/projected, (high|medium|low) confidence/)).toBeInTheDocument();
+    expect(screen.getByText(/a projection, not a promise/i)).toBeInTheDocument();
+    await user().click(within(list).getAllByRole('button')[2]!);
+    await waitFor(() => expect(screen.getByText(/ranked for Tuesday/)).toBeInTheDocument(), { timeout: 12_000 });
+    expect(window.location.hash).toBe('');
+  }, 30_000);
+});
+
+describe('when today is over', () => {
+  beforeEach(() => vi.setSystemTime(new Date(2026, 11, 12, 15, 0)));
+
+  it('opens on tomorrow and says why, instead of recommending a day nobody can have', async () => {
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("Too late to ski today. Here's tomorrow.")).toBeInTheDocument(), { timeout: 12_000 });
+    await untilRanked();
+    expect(screen.getByRole('button', { name: 'Tomorrow' })).toHaveAttribute('aria-pressed', 'true');
+    expect(winner().textContent).toMatch(/^BEST BET/);
+    expect(winner().textContent).toMatch(/Leave \d/);
+    // Its page is about the same day.
+    await user().click(winner());
+    await waitFor(() => expect(screen.getByText(/^Projected$/)).toBeInTheDocument(), { timeout: 12_000 });
+  }, 25_000);
+
+  it('asked for today, says it is too late: no pick, no score, and one tap to tomorrow', async () => {
+    render(<App />);
+    await untilRanked();
+    await user().click(screen.getByRole('button', { name: 'Today' }));
+    await waitFor(() => expect(screen.getByText(/^Too late to ski today\. The drive/)).toBeInTheDocument(), { timeout: 12_000 });
+    expect(screen.queryByRole('list', { name: 'The best day' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/out of 10|WORTH IT|SEND IT|LET'S RIDE/)).not.toBeInTheDocument();
+
+    // Nor does a mountain's own page dress it up.
+    await user().click(rankedRows().find((row) => /Too late for today/.test(row.textContent!))!);
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
+    expect(document.querySelector('.reccard-verdict')!.textContent).toBe('TOO LATE TODAY.');
+    expect(document.querySelector('.scoredial')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /the alternatives/i })).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'See tomorrow here' }));
+    await waitFor(() => expect(screen.getByText(/^Projected$/)).toBeInTheDocument(), { timeout: 12_000 });
   }, 30_000);
 });
 
@@ -509,9 +593,9 @@ describe('the ten-second test', () => {
     expect(q.getByRole('heading', { level: 1 }).textContent).toBeTruthy(); // where
     expect(q.getAllByText(/^Leave /).length).toBeGreaterThan(0); //          when to leave
     expect(q.getByText('Arrive')).toBeInTheDocument(); //                    when you arrive
-    expect(q.getByText('Prime snow')).toBeInTheDocument(); //                when it's best
-    expect(q.getByText('Head home')).toBeInTheDocument(); //                 when to bail
-    expect(q.getByText('Home by')).toBeInTheDocument(); //                   when you're back
+    expect(q.getByText(/prime snow/i)).toBeInTheDocument(); //               when it's best
+    expect(q.getByText(/best time to head home/i)).toBeInTheDocument(); //   when to bail
+    expect(q.getByText('Home')).toBeInTheDocument(); //                      when you're back
     expect(q.getByRole('heading', { name: /^why /i })).toBeInTheDocument(); // why this one
   });
 
@@ -581,7 +665,7 @@ describe('honest empty states', () => {
     await tapNow(createDemoRegistry({ traffic: { failFor: () => true } }));
     expect(screen.getByText(/we're not going to fake the drive/i)).toBeInTheDocument();
     expect(screen.getByText(/can't time this day/i)).toBeInTheDocument();
-    expect(screen.queryByText('Head home')).not.toBeInTheDocument();
+    expect(screen.queryByText(/head home/i)).not.toBeInTheDocument();
   });
 
   it('lowers confidence when the lift report is silent', async () => {
@@ -658,11 +742,11 @@ describe('navigation history', () => {
   it('opens straight onto a screen from a shared or bookmarked link', async () => {
     window.history.replaceState(null, '', '/#/later');
     render(<App />);
-    expect(screen.getByText('LATER')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText(/^Projected$/)).toBeInTheDocument(), { timeout: 12_000 });
-  });
+    expect(screen.getByText('COMPARE DAYS')).toBeInTheDocument();
+    await screen.findByRole('list', { name: /best mountain by day/i }, { timeout: 20_000 });
+  }, 25_000);
 
-  it('opens a mountain straight from its link, and a profile from a link ranks nothing', async () => {
+  it('opens a mountain straight from its link, and with no starting point ranks nothing', async () => {
     window.history.replaceState(null, '', '/#/mountain/vail');
     const first = render(<App />);
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('VAIL'), {
@@ -672,7 +756,8 @@ describe('navigation history', () => {
     await untilRanked();
     first.unmount();
 
-    window.history.replaceState(null, '', '/#/profile/vail');
+    window.localStorage.removeItem(ORIGIN_STORAGE_KEY);
+    window.history.replaceState(null, '', '/#/mountain/vail');
     const registry = createDemoRegistry();
     const operations = vi.spyOn(registry.mountain, 'getOperations');
     render(<App registry={registry} />);
@@ -818,11 +903,11 @@ describe('a first visit: nobody has said where they start', () => {
     render(<App />);
     expect(asked()).toBeInTheDocument();
     await typePlace('sacramento');
-    await waitFor(() => expect(screen.getByText(/full northstar.* profile/i)).toBeInTheDocument(), { timeout: 12_000 });
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getAllByText(/Leave Sacramento/i).length).toBeGreaterThan(0);
   }, 20_000);
 
-  it('asks before the range planner, and a profile says how to add the drive', async () => {
+  it('asks before comparing days, and shows a shared mountain in full while it asks', async () => {
     window.history.replaceState(null, '', '/#/later');
     const later = render(<App />);
     expect(asked()).toBeInTheDocument();
@@ -830,16 +915,16 @@ describe('a first visit: nobody has said where they start', () => {
 
     window.history.replaceState(null, '', '/#/profile/vail');
     render(<App />);
-    const gettingThere = within(screen.getByRole('region', { name: /getting there/i }));
-    await typePlace('boulder', gettingThere);
-    expect(await gettingThere.findByText('from Boulder')).toBeInTheDocument();
-    expect(gettingThere.getByText('Distance')).toBeInTheDocument();
+    expect(asked()).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /on the ground today/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^the mountain$/i })).toBeInTheDocument();
+    expect(screen.getByText(/reference & links/i)).toBeInTheDocument();
   }, 20_000);
 
   it('maps every mountain with no starting pin and no drive', async () => {
     window.history.replaceState(null, '', '/#/map');
     render(<App />);
-    await user().click(screen.getByRole('button', { name: /^Alta[ .].*Tap to view/i }));
+    await user().click(await screen.findByRole('button', { name: /^Alta[ .].*Tap to view/i }, { timeout: 12_000 }));
     const sheet = within(screen.getByRole('region', { name: /alta on the map/i }));
     expect(sheet.queryByText('Drive')).not.toBeInTheDocument();
     expect(sheet.getByText('Next 5 days')).toBeInTheDocument();
@@ -894,7 +979,7 @@ describe('your ride — the rider settings', () => {
       expect(mountain.textContent).toMatch(/On your Epic Pass/);
     }
     await user().click(winner());
-    await waitFor(() => expect(screen.getByText(/full .+ profile/i)).toBeInTheDocument(), { timeout: 12_000 });
+    await waitFor(() => expect(dayPlan()).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getAllByText(/On your Epic Pass/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Lift ticket.*\$/)).not.toBeInTheDocument();
   }, 20_000);

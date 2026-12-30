@@ -1,9 +1,9 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveEnvironment } from '@/config/env';
 import type { RiderPreferences } from '@/config/weights';
 import { MOUNTAINS } from '@/data/mountains';
 import { ORIGIN_STATE_LABELS } from '@/data/origins';
-import { type DateKey, relativeDateLabel } from '@/domain/dates';
+import { addDays, type DateKey, dayInWords } from '@/domain/dates';
 import { type Mountain, type Origin, PASS_LABELS, passCovering } from '@/domain/mountain';
 import type { Recommendation } from '@/domain/plan';
 import { mountainsInReach } from '@/engine/routing';
@@ -30,7 +30,10 @@ import type { RiderSettings } from '@/ui/hooks/usePreferences';
 import type { AsyncState } from '@/ui/hooks/useRecommendation';
 import type { HomeSort, HomeView } from './homeView';
 import { LoadingScreen } from './LoadingScreen';
-import { MapScreen } from './MapScreen';
+import { MapUnavailable } from './MapUnavailable';
+
+/** The map brings a map library with it: it is fetched when somebody asks for the map. */
+const MapScreen = lazy(() => import('./MapScreen').then((module) => ({ default: module.MapScreen })).catch(() => ({ default: MapUnavailable })));
 
 export interface HomeScreenProps {
   registry: ProviderRegistry;
@@ -51,12 +54,12 @@ export interface HomeScreenProps {
   onDateChange: (date: DateKey) => void;
   onEditRide: () => void;
   onEditLocation: () => void;
-  /** Your location or your ride is open over the page. */
+  onOtherDay: () => void;
+  /** A sheet is open over the page. */
   sheetOpen: boolean;
-  /** A mountain's whole day, as ranked. */
+  /** Set while the page has moved on to tomorrow by itself, because today is over. */
+  todayIsOver: boolean;
   onOpenMountain: (mountainId: string) => void;
-  /** A mountain on its own terms: snow, facts, logistics. */
-  onOpenProfile: (mountainId: string) => void;
 }
 
 const SORTS: { sort: HomeSort; label: string }[] = [
@@ -94,7 +97,7 @@ const matches = (mountain: Mountain, needle: string): boolean =>
  * opens its mountain.
  */
 export function HomeScreen(props: HomeScreenProps) {
-  const { registry, clock, view, onViewChange, snow, stations, origin, onOriginChange, preferences, date, sheetOpen, onOpenMountain, onOpenProfile } = props;
+  const { registry, clock, view, onViewChange, snow, stations, origin, onOriginChange, preferences, date, sheetOpen, onOpenMountain } = props;
   const [sourcesOpen, setSourcesOpen] = useState(false);
   // Closing a sheet puts the keyboard on the location button: the ranking, with its own Edit, is about to be replaced.
   const locationButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -170,19 +173,20 @@ export function HomeScreen(props: HomeScreenProps) {
   );
 
   const map = view.map && (
-    <MapScreen
-      embedded
-      snowPins={snowPins}
-      registry={registry}
-      snow={snow}
-      clock={clock}
-      date={mode ? clock.today : date}
-      origin={origin}
-      onOriginChange={onOriginChange}
-      preferences={preferences}
-      onOpenMountain={onOpenMountain}
-      onOpenProfile={onOpenProfile}
-    />
+    <Suspense fallback={<p className="shell homelist-empty" role="status">Loading the map…</p>}>
+      <MapScreen
+        embedded
+        snowPins={snowPins}
+        registry={registry}
+        snow={snow}
+        clock={clock}
+        date={mode ? clock.today : date}
+        origin={origin}
+        onOriginChange={onOriginChange}
+        preferences={preferences}
+        onOpenMountain={onOpenMountain}
+      />
+    </Suspense>
   );
 
   const nothingFound = (
@@ -237,6 +241,7 @@ export function HomeScreen(props: HomeScreenProps) {
             rows={snowRows}
             inView={inView}
             scope={view.map ? 'all' : scope}
+            searching={needle !== ''}
             from={from}
             near={near}
             loading={snowLoading}
@@ -246,7 +251,7 @@ export function HomeScreen(props: HomeScreenProps) {
             filters={filters}
             map={map}
             empty={nothingFound}
-            onOpen={onOpenProfile}
+            onOpen={onOpenMountain}
           />
         ) : !origin ? (
           <div className="shell homesection">
@@ -258,14 +263,13 @@ export function HomeScreen(props: HomeScreenProps) {
         ) : (
           <BestSection key="best" {...props} origin={origin} inView={inView} near={near} demo={demo} filters={filters} map={map} empty={nothingFound} />
         )}
-
-        <footer className="shell homefoot">
-          <button type="button" className="linkbutton" onClick={() => setSourcesOpen(true)} aria-haspopup="dialog">
-            Sources
-          </button>
-          <Byline />
-        </footer>
       </div>
+      <footer className="shell homefoot">
+        <button type="button" className="linkbutton" onClick={() => setSourcesOpen(true)} aria-haspopup="dialog">
+          Sources
+        </button>
+        <Byline />
+      </footer>
       {sourcesOpen && <SourcesSheet usingDemoData={registry.usingDemoData} onClose={() => setSourcesOpen(false)} />}
     </div>
   );
@@ -297,15 +301,15 @@ interface SectionParts {
  * closed, no lift reports, or no forecast) the lead says that, and no
  * mountain claims to have won.
  */
-function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, onOpenMountain, onOpenProfile, view, inView, near, demo, filters, map, empty, origin }: Omit<HomeScreenProps, 'origin'> & { origin: Origin } & SectionParts) {
+function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, onOtherDay, onOpenMountain, todayIsOver, view, inView, near, demo, filters, map, empty, origin }: Omit<HomeScreenProps, 'origin'> & { origin: Origin } & SectionParts) {
   const isToday = date === clock.today;
-  const dayLabel = relativeDateLabel(date, clock.today);
+  const dayLabel = dayInWords(date, clock.today);
   const recommendation = plans.status === 'ready' ? plans.data : null;
 
-  const days = <DayPicker today={clock.today} date={date} onChange={onDateChange} />;
+  const days = <DayPicker today={clock.today} date={date} onChange={onDateChange} onOther={onOtherDay} />;
   const ride = (
     <button type="button" className="homeridelink" onClick={onEditRide} aria-haspopup="dialog">
-      {summarizeSettings(settings)} <span className="homeridelink-edit">Edit</span>
+      <span className="homeridelink-summary">{summarizeSettings(settings)}</span> <span className="homeridelink-edit">Edit</span>
     </button>
   );
 
@@ -329,7 +333,10 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
   }
 
   const ranked = recommendation.all;
-  const nothingToCall = recommendation.noneConfirmedOpen;
+  const { cannotMake } = recommendation;
+  const nothingToCall = recommendation.noneConfirmedOpen || cannotMake !== null;
+  // Said before anything else, and only when the page isn't simply the ranking it was asked for.
+  const lead = nothingToCall ? recommendation.comparison : todayIsOver ? "Too late to ski today. Here's tomorrow." : null;
   const narrowedToPasses = settings.onlyMyPasses && settings.passes.length > 0 && ranked.every((plan) => plan.passCoverage !== null);
   // Live traffic is a rider's choice, offered only where a proxy with the key can answer it.
   const environment = resolveEnvironment();
@@ -338,7 +345,7 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
   // The winner has its card; in a plain ranking it isn't also a row. A search or a wider scope lists everything it covers.
   const searching = view.query.trim() !== '';
   const plain = view.scope === 'near' && !searching;
-  const rows = ranked.map((plan, index) => ({ plan, rank: index + 1 })).filter(({ plan, rank }) => (plain ? rank > 1 : inView(plan.mountain)));
+  const rows = ranked.map((plan, index) => ({ plan, rank: index + 1 })).filter(({ plan, rank }) => (plain ? rank > 1 || cannotMake !== null : inView(plan.mountain)));
   const inRanking = new Set(ranked.map((plan) => plan.mountain.id));
   const left = plain
     ? []
@@ -352,21 +359,22 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
     <>
       <div className="shell homesection">
         {days}
-        <div>
-          <p className="picks-lead" aria-live="polite">
-            {nothingToCall ? (
-              recommendation.comparison
-            ) : (
-              <>
-                {ranked.length === 1 ? 'One mountain' : `${ranked.length} mountains`} within reach of{' '}
-                {recommendation.origin.id === 'gps' ? 'you' : recommendation.origin.shortName}, ranked for {dayLabel.toLowerCase()}.
-              </>
-            )}
-            {narrowedToPasses && ' Only mountains on your pass, as you asked.'}
-            {!isToday && ' A projection, not a promise. Open a mountain to see how sure each call is.'}
+        {ride}
+        {lead && (
+          <p className="picks-lead is-news" role="status">
+            {lead}
           </p>
-          {ride}
-        </div>
+        )}
+        {cannotMake === 'too-late' && isToday && (
+          <button type="button" className="button picks-retry" onClick={() => onDateChange(addDays(date, 1))}>
+            See tomorrow
+          </button>
+        )}
+        {cannotMake === 'too-far' && (
+          <button type="button" className="button picks-retry" onClick={onEditRide}>
+            Change how far you'll drive
+          </button>
+        )}
         {/* A forecast outage passes: the useful action is to ask again. */}
         {recommendation.noCallCause === 'weather' && (
           <button type="button" className="button picks-retry" onClick={plans.reload}>
@@ -374,7 +382,7 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
           </button>
         )}
         {demo}
-        {!map && (
+        {!map && !cannotMake && (
           <ul className="homebest" aria-label="The best day">
             <MountainCard
               plan={recommendation.best}
@@ -391,6 +399,14 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
             )}
           </ul>
         )}
+        {!nothingToCall && (
+          <p className="picks-count">
+            {ranked.length === 1 ? 'One mountain' : `${ranked.length} mountains`} within reach of{' '}
+            {recommendation.origin.id === 'gps' ? 'you' : recommendation.origin.shortName}, ranked for {dayLabel}.
+            {narrowedToPasses && ' Only mountains on your pass, as you asked.'}
+            {!isToday && ' A projection, not a promise. Open a mountain to see how sure each call is.'}
+          </p>
+        )}
         {filters}
       </div>
       {map || (
@@ -401,7 +417,7 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
                 <RankedRow key={plan.mountain.id} plan={plan} rank={rank} onOpen={() => onOpenMountain(plan.mountain.id)} />
               ))}
               {left.map((mountain) => (
-                <UnrankedRow key={mountain.id} mountain={mountain} reason={whyLeft(mountain)} onOpen={() => onOpenProfile(mountain.id)} />
+                <UnrankedRow key={mountain.id} mountain={mountain} reason={whyLeft(mountain)} onOpen={() => onOpenMountain(mountain.id)} />
               ))}
             </ol>
           ) : (
@@ -419,8 +435,9 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
 }
 
 /** Where the snow is. It answers first, the most by name over that mountain, and then ranks the rest. */
-function SnowSection({ mode, rows: all, inView, scope, from, near, loading, failed, clock, demo, filters, map, empty, onOpen }: SectionParts & {
+function SnowSection({ mode, rows: all, inView, scope, searching, from, near, loading, failed, clock, demo, filters, map, empty, onOpen }: SectionParts & {
   mode: SnowMode;
+  searching: boolean;
   rows: SnowRow[];
   scope: string;
   from: string;
@@ -431,12 +448,18 @@ function SnowSection({ mode, rows: all, inView, scope, from, near, loading, fail
 }) {
   // The answer is about the place chosen; a search only finds a row in the list under it.
   const scoped = all.filter(({ mountain }) => (scope === 'near' ? near.has(mountain.id) : scope === 'all' || mountain.state === scope));
-  const rows = all.filter((row) => inView(row.mountain));
+  // "Where is it snowing" has no use for a list of everywhere it isn't. A search still finds any of them, and a mountain with no number still says why.
+  const calm = (row: SnowRow) => mode === 'falling' && !loading && !searching && row.value !== null && row.value <= 0;
+  const found = all.filter((row) => inView(row.mountain));
+  const rows = found.filter((row) => !calm(row));
+  const rest = found.length - rows.length;
   const place = scope === 'near' ? `near ${from}` : scope === 'all' ? 'on any mountain' : `in ${ORIGIN_STATE_LABELS[scope]}`;
 
   // The mountain the answer names stands behind it. The map needs the room more than the picture does.
   const windowRef = useRef<HTMLDivElement | null>(null);
   const leader = !map && !loading && scoped[0]?.value ? scoped[0] : null;
+  // Its room is held while the snow loads, so the list below never jumps out from under a thumb.
+  const scene = leader !== null || (loading && !map);
   const history = leader?.outlook?.status === 'ok' ? leader.outlook.data : null;
   const moment = useMemo(
     () => (leader ? outlookMoment(leader.mountain, clock.today, clock.now, history) : null),
@@ -446,12 +469,12 @@ function SnowSection({ mode, rows: all, inView, scope, from, near, loading, fail
   return (
     <>
       <div className="shell homesection">
-        <div className={`snowhero${leader ? ' has-scene' : ''}`}>
+        <div className={`snowhero${scene ? ' has-scene' : ''}`}>
           {leader && moment && <MountainScene mountain={leader.mountain} moment={moment} windowRef={windowRef} className="snowhero-scene" />}
           <p className="snowscreen-lead" aria-live="polite">
             {loading ? 'Checking the snow…' : failed ? "Couldn't reach the snow forecast. Try again in a moment." : leadFor(mode, scoped, place)}
           </p>
-          {leader && <div ref={windowRef} className="snowhero-window" />}
+          {scene && <div ref={windowRef} className="snowhero-window" />}
         </div>
         {demo}
         {filters}
@@ -472,8 +495,9 @@ function SnowSection({ mode, rows: all, inView, scope, from, near, loading, fail
               ))}
             </ol>
           ) : (
-            empty
+            found.length === 0 && empty
           )}
+          {rest > 0 && rows.length > 0 && <p className="picks-count snowlist-rest">Nothing falling on the other {rest}.</p>}
         </div>
       )}
       <p className="shell snowscreen-note">

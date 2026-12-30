@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { tierFor } from '@/ui/scoreTier';
 import { useReducedMotion } from '@/ui/hooks/useReducedMotion';
 
 export interface ScoreDialProps {
@@ -35,7 +36,7 @@ export function ScoreDial({ score, size = 'lg', label }: ScoreDialProps) {
   }, [score, reduced]);
 
   return (
-    <div className={`scoredial scoredial-${size}`}>
+    <div className={`scoredial scoredial-${size} is-${tierFor(score)}`}>
       <span className="scoredial-value numeral" aria-hidden="true">
         {shown.toFixed(1)}
       </span>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MOUNTAINS } from '@/data/mountains';
+import { PARKING_INFO } from '@/data/parkingInfo';
 import { MOUNTAIN_PROFILES, mountainProfileFor } from '@/data/mountainProfiles';
 
 const HTTPS_ABSOLUTE = /^https:\/\/[^\s]+$/;
@@ -19,6 +20,11 @@ describe('mountain profiles — data integrity', () => {
     for (const mountain of MOUNTAINS) {
       expect(mountainProfileFor(mountain.id), `missing profile for ${mountain.id}`).not.toBeNull();
     }
+  });
+
+  it('carries nothing written for whoever maintains the data: a rider reads every string in it', () => {
+    const shipped = JSON.stringify([MOUNTAIN_PROFILES, PARKING_INFO]);
+    expect(shipped).not.toMatch(/fetch-verified|this environment|this file|as of research|search budget|"notes":"/i);
   });
 
   it('never carries a profile for a mountain that does not exist', () => {

@@ -1,10 +1,9 @@
 import { useMemo, useRef } from 'react';
 import { PASS_LABELS } from '@/domain/mountain';
-import type { SkiDayPlan } from '@/domain/plan';
-import { SNOW_STATE_LABEL } from '@/engine/snowState';
+import { cannotMakeIt, type SkiDayPlan } from '@/domain/plan';
 import { formatPrice, savingsVsWindow } from '@/domain/pricing';
-import { formatClock, formatDuration, formatWindowLabel } from '@/domain/time';
 import { planMoment } from '@/scene/conditions';
+import { planTier } from '@/ui/scoreTier';
 import { BasePeakConditions } from './BasePeakConditions';
 import { ConfidencePill, DataBadge } from './DataBadge';
 import { MountainScene } from './MountainScene';
@@ -13,8 +12,7 @@ import { RiskNotice } from './RiskNotice';
 import { ScoreDial } from './ScoreDial';
 import { SnowpackPanel } from './SnowpackPanel';
 import { SnowTimeline } from './SnowTimeline';
-import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
-import { EstimateTag, isEstimatedDrive } from '@/ui/components/DriveSource';
+import { YourDay } from './YourDay';
 
 export interface RecommendationCardProps {
   plan: SkiDayPlan;
@@ -27,6 +25,9 @@ export interface RecommendationCardProps {
   generatedAt?: string;
   /** Present for today's plan: re-runs the recommendation. */
   onRefresh?: () => void;
+  /** Present when today is over here: the same mountain, tomorrow. */
+  onSeeTomorrow?: () => void;
+  onShareSnow?: () => void;
   /** The current minute, so the age line ticks. */
   nowTick?: number;
 }
@@ -56,7 +57,7 @@ function projectionNote(
 /**
  * The answer, in the order a half-awake skier asks for it:
  *
- *   where · how good · when to leave · when you're on snow · when to bail · why
+ *   where · how good · what could ruin it · when to leave, ski and bail · why
  *
  * Everything on this card earns its place by answering one of those. The
  * verdict outranks the decimal — a number is only decision support, and
@@ -69,10 +70,11 @@ export function RecommendationCard({
   onCompare,
   generatedAt,
   onRefresh,
+  onSeeTomorrow,
+  onShareSnow,
   nowTick,
 }: RecommendationCardProps) {
-  const { departure, snowClock } = plan;
-  const ret = plan.return;
+  const outOfReach = cannotMakeIt(plan);
   const ticket = plan.ticket;
   const offSeason = plan.offSeasonMessage;
   const allSourcesUnavailable =
@@ -98,10 +100,10 @@ export function RecommendationCard({
           )}
         </div>
         <div ref={windowRef} className="reccard-window" />
-        <p className="reccard-verdict" role={offSeason ? 'status' : undefined}>
+        <p className={`reccard-verdict${planTier(plan) ? '' : ' is-no'}`} role={offSeason ? 'status' : undefined}>
           {offSeason ? offSeason.line : plan.verdict}
         </p>
-        {!offSeason && !plan.noCall && (
+        {planTier(plan) && (
           <div className="reccard-scorewrap">
             <ScoreDial score={plan.score.score} label={`${plan.mountain.name} day score`} />
             <p className="reccard-scorelabel">Day score</p>
@@ -109,11 +111,16 @@ export function RecommendationCard({
         )}
       </div>
 
-      <p className="reccard-headline">{offSeason ? offSeason.detail : (plan.noCall ?? plan.headline)}</p>
+      <p className="reccard-headline">{offSeason ? offSeason.detail : (plan.noCall ?? (outOfReach ? plan.timingNote : plan.headline))}</p>
+      {onSeeTomorrow && (
+        <button type="button" className="button reccard-tomorrow" onClick={onSeeTomorrow}>
+          See tomorrow here
+        </button>
+      )}
 
       <div className="reccard-badges">
         <DataBadge provenance={plan.provenance} allSourcesUnavailable={allSourcesUnavailable} />
-        {!offSeason && <ConfidencePill level={plan.score.confidence} />}
+        {planTier(plan) && <ConfidencePill level={plan.score.confidence} />}
       </div>
 
       {projected && !offSeason && (
@@ -122,11 +129,17 @@ export function RecommendationCard({
         </p>
       )}
 
+      {/* What could ruin it, then the day itself, then why this one and the snow behind it. */}
       {!offSeason && <RiskNotice risks={plan.score.risks} className="reccard-risks" />}
 
-      {/* Decision first: the risk, then why, then when, then the snow behind it. */}
+      {offSeason || outOfReach ? null : plan.departure && plan.return ? (
+        <YourDay plan={plan} />
+      ) : (
+        <p className="reccard-notiming">We can't time this day. See the notes below.</p>
+      )}
+
       <div className="reccard-why">
-        <h2 className="eyebrow">Why {plan.mountain.shortName}</h2>
+        <h2 className="eyebrow">{outOfReach ? 'Conditions there' : `Why ${plan.mountain.shortName}`}</h2>
         {offSeason ? (
           <p className="reccard-whyline">
             {plan.baseConditions
@@ -135,7 +148,7 @@ export function RecommendationCard({
           </p>
         ) : (
           <>
-            {why && <p className="reccard-whyline">{why}</p>}
+            {why && !outOfReach && <p className="reccard-whyline">{why}</p>}
             <ul className="reccard-reasons">
               {plan.reasons.map((reason) => (
                 <li key={reason}>{reason}</li>
@@ -149,57 +162,6 @@ export function RecommendationCard({
           </button>
         )}
       </div>
-
-      {offSeason ? null : departure && ret ? (
-        <>
-          <dl className="reccard-times">
-            <div className="reccard-time">
-              <dt>Leave {plan.origin.shortName}</dt>
-              <dd className="numeral">{formatClock(departure.departure)}</dd>
-              <p className="faint">
-                {formatDuration(departure.driveMinutes)} drive{isEstimatedDrive(plan) && <EstimateTag />}
-              </p>
-            </div>
-            <div className="reccard-time">
-              <dt>Arrive</dt>
-              <dd className="numeral">{formatClock(departure.arrival)}</dd>
-              <p className="faint">First turn {formatClock(departure.firstTurn)}</p>
-            </div>
-            <div className={`reccard-time is-wide${plan.snowState === 'prime' ? ' is-prime' : ''}`}>
-              <dt>{SNOW_STATE_LABEL[plan.snowState]}</dt>
-              <dd className="numeral">
-                {snowClock.prime ? formatWindowLabel(snowClock.prime.start, snowClock.prime.end) : '–'}
-              </dd>
-              <p className="faint">
-                {plan.snowState === 'unavailable'
-                  ? 'No weather feed to time the snow'
-                  : departure.primeCaptured > 0
-                    ? `${formatDuration(departure.primeCaptured)} of the best window is yours`
-                    : 'You miss the best window at this departure'}
-              </p>
-            </div>
-            <div className="reccard-time">
-              <dt>Head home</dt>
-              <dd className="numeral">{formatClock(ret.departure)}</dd>
-              <p className="faint">{formatDuration(ret.mountainMinutes)} on the hill</p>
-            </div>
-            <div className="reccard-time">
-              <dt>Home by</dt>
-              <dd className="numeral">{formatClock(ret.homeArrival)}</dd>
-              <p className="faint">
-                {formatDuration(ret.driveMinutes)} back{isEstimatedDrive(plan) && <EstimateTag />}
-              </p>
-            </div>
-          </dl>
-          {usesGoogleRouting(plan) && <GoogleMapsAttribution />}
-        </>
-      ) : (
-        <p className="reccard-notiming">
-          {plan.timingIssue === 'too-late' || plan.timingIssue === 'too-far'
-            ? plan.timingNote
-            : "We can't time this day. See the notes below."}
-        </p>
-      )}
 
       {!offSeason && plan.passCoverage && (
         <p className="reccard-ticket is-pass">
@@ -245,7 +207,7 @@ export function RecommendationCard({
         <SnowTimeline history={plan.snowHistory} />
       </div>
 
-      <PlanActions plan={plan} generatedAt={generatedAt} onRefresh={onRefresh} nowTick={nowTick} />
+      <PlanActions plan={plan} generatedAt={generatedAt} onRefresh={onRefresh} onShareSnow={onShareSnow} nowTick={nowTick} />
     </section>
   );
 }

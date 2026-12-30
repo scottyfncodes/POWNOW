@@ -70,7 +70,7 @@ export function SnowClockPanel({ clock, snowState, firstTurn, leaveAt, now, goog
 
       <SnowClockChart clock={clock} snowState={snowState} firstTurn={firstTurn} leaveAt={leaveAt} now={now} />
 
-      <ol className="hourstrip scroll-x" aria-label="Hour by hour">
+      <ol className="hourstrip scroll-x" tabIndex={0} aria-label="Hour by hour">
         {hours.map((point) => (
           <li
             key={point.minute}

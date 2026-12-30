@@ -15,7 +15,7 @@ import { MAP_TRAFFIC_REASON, withoutLiveTraffic } from '@/providers/live/unavail
 import type { ProviderRegistry } from '@/providers/types';
 import type { ClockState } from '@/ui/hooks/useClock';
 import { useAsync } from '@/ui/hooks/useRecommendation';
-import { tierFor } from '@/ui/scoreTier';
+import { planTier, tierFor } from '@/ui/scoreTier';
 import { MountainMap, type MapRoutePreview, type MountainMarkerInfo, type SnowPin } from '@/ui/components/MountainMap';
 import { MountainProfile } from '@/ui/components/MountainProfile';
 import { NavigateLinks } from '@/ui/components/NavigateLinks';
@@ -38,8 +38,6 @@ export interface MapScreenProps {
   preferences?: RiderPreferences;
   /** Leave the map for the mountain's whole day on its own screen. */
   onOpenMountain: (mountainId: string) => void;
-  /** Leave the map for the mountain's own profile — facts and logistics, no ranking. */
-  onOpenProfile?: (mountainId: string) => void;
   /**
    * Inside the page: no header, intro or origin picker of its own (the page
    * has them). With `snowPins`, the pins show snow instead of the score tier.
@@ -49,7 +47,7 @@ export interface MapScreenProps {
 }
 
 /**
- * The browsing path: MAP → SELECT MOUNTAIN → MOUNTAIN PROFILE, with the map
+ * The browsing path: MAP → SELECT MOUNTAIN → ITS PAGE, with the map
  * staying visible the whole time, and one tap more for the mountain's whole
  * day on its own screen.
  *
@@ -74,7 +72,6 @@ export function MapScreen({
   onOriginChange,
   preferences,
   onOpenMountain,
-  onOpenProfile,
   embedded = false,
   snowPins,
 }: MapScreenProps) {
@@ -99,7 +96,7 @@ export function MapScreen({
         preferences: preferences ?? DEFAULT_PREFERENCES,
       });
       // No BEST NOW pin on a day ahead, a day nobody can call, or a mountain that isn't open.
-      const pinless = date !== clock.today || recommendation.best.noCall || recommendation.noneConfirmedOpen;
+      const pinless = date !== clock.today || recommendation.best.noCall || recommendation.noneConfirmedOpen || recommendation.cannotMake !== null;
       return { all: recommendation.all, bestId: pinless ? '' : recommendation.best.mountain.id };
     },
     // `clock.now` is read inside but deliberately not a dependency: the
@@ -118,7 +115,7 @@ export function MapScreen({
     for (const plan of plans) {
       info[plan.mountain.id] = {
         score: plan.score.score,
-        tier: plan.offSeasonMessage || plan.noCall ? null : tierFor(plan.score.score),
+        tier: planTier(plan),
         freshSnowIn: plan.freshSnowIn,
         driveMinutes: plan.departure?.driveMinutes ?? null,
       };
@@ -193,7 +190,7 @@ export function MapScreen({
       <div className="mapscreen-top shell" role="region" aria-label="Map options">
         <p className="mapscreen-intro">
           Every mountain{origin && `, relative to ${origin.id === 'gps' ? 'your location' : origin.shortName}`}.{' '}
-          {liveTraffic ? "Tap one for today's snow and its profile." : "Tap one for the drive, today's snow and its profile."}
+          {liveTraffic ? "Tap one for today's snow and its day." : "Tap one for the drive, today's snow and its day."}
         </p>
 
         <OriginPicker onChange={onOriginChange} />
@@ -247,7 +244,7 @@ export function MapScreen({
                       {selectedPlan && !selectedPlan.offSeasonMessage ? selectedPlan.verdict : selectedMountain.region}
                     </span>
                   </div>
-                  {selectedPlan && !selectedPlan.offSeasonMessage && !selectedPlan.noCall && (
+                  {selectedPlan && planTier(selectedPlan) && (
                     <span className={`mapscreen-peek-score is-${tierFor(selectedPlan.score.score)}`}>
                       <span className="numeral">{selectedPlan.score.score.toFixed(1)}</span>
                       <span className="visually-hidden"> out of 10</span>
@@ -288,11 +285,6 @@ export function MapScreen({
                   </div>
                 </dl>
                 <div className="mapscreen-peek-actions">
-                  {onOpenProfile && (
-                    <button type="button" className="button button-quiet" onClick={() => onOpenProfile(selectedMountain.id)}>
-                      Profile
-                    </button>
-                  )}
                   <button type="button" className="button mapscreen-fullplan" onClick={() => onOpenMountain(selectedMountain.id)}>
                     Full day plan<span className="visually-hidden"> for {selectedMountain.name}</span>{' '}
                     <span aria-hidden="true">→</span>
