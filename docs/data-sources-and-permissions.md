@@ -226,8 +226,10 @@ chat, an issue or a commit):
 6. In Vercel, Settings, Environment Variables, replace `GOOGLE_ROUTES_API_KEY`
    for **Production** only, then redeploy.
 
-The app notices by itself: the breaker ends at midnight Pacific, the next tap
-sends a single call, and one good answer turns the feature back on.
+The app notices by itself. A new key is not held to the old key's refusal, and
+the same key is tried again after midnight Pacific. Either way the next tap
+sends a single call, and one good answer turns the feature back on. A used-up
+quota is the project's, so it still waits for midnight.
 
 ### US Census Bureau geocoder (street addresses)
 

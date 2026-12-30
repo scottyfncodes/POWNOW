@@ -694,6 +694,8 @@ const PROBE_LEASE_MS = 30 * MINUTE;
 const PROBATION_MS = 7 * 24 * 60 * MINUTE;
 const PROBATION_FLAG = '__probation';
 const PROBE_FLAG = '__probe';
+/** Tells one key from the next in the shared store without being one: a short one-way digest. */
+const KEY_ID = createHash('sha256').update(API_KEY).digest('hex').slice(0, 12);
 
 /** Until when a refusal stops every call: midnight Pacific (a few minutes after, for quota). */
 export function breakerUntilMs(kind, nowMs = Date.now()) {
@@ -769,7 +771,8 @@ async function secondOpinion() {
 async function openBreaker() {
   if (breakerMemo && breakerMemo.until > Date.now()) return breakerMemo.failure;
   const shared = await routesStore.getBreaker();
-  if (shared) {
+  // A refused key says nothing about its replacement. Probation still allows the new one a single call to prove itself.
+  if (shared && !(STANDING_REFUSALS.has(shared.failure.kind) && shared.keyId !== KEY_ID)) {
     breakerMemo = { until: shared.until, failure: shared.failure };
     return shared.failure;
   }
@@ -783,7 +786,7 @@ async function tripBreaker(failure) {
   breakerMemo = { until, failure };
   console.warn(`[google-routes] circuit breaker open until ${new Date(until).toISOString()}: ${failure.kind}`);
   try {
-    await routesStore.setBreaker(until, failure);
+    await routesStore.setBreaker(until, failure, KEY_ID);
     if (STANDING_REFUSALS.has(failure.kind)) await routesStore.setFlag(PROBATION_FLAG, { failure }, Date.now() + PROBATION_MS);
   } catch (error) {
     warnStore('breaker write', error);

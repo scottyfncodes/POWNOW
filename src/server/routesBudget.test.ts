@@ -362,6 +362,49 @@ describe('when Google refuses, and when the day turns over', () => {
     expect(fixed.json.drives.every(Boolean)).toBe(true);
   });
 
+  it("a new key is not held to the old key's refusal: one call tests it at once, and a used-up quota still waits", async () => {
+    at(AT_0530);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const denied = { status: 403, payload: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'The caller does not have permission' } } };
+    const check = { routes: DESTINATIONS.slice(0, 1).map((destination) => ({ origin: DENVER, destination, timeZone: 'America/Denver' })) };
+    const { createMemoryStore } = await import('../../server/routesStore.mjs');
+    let refusal: GoogleAnswer = denied;
+    let refusing = true;
+    const google = stubGoogle((_, n) => (refusing ? refusal : route(5400 + n)));
+    const deployed = async (store: Store, key: string) => {
+      const server = await coldInstance({ GOOGLE_ROUTES_API_KEY: key });
+      server.configureRoutesForTest({ store });
+      return { offered: async () => (await call(server, 'GET', '/api/live-check')).json.available, tap: (ip: string) => call(server, 'POST', '/api/live-check', check, { 'x-forwarded-for': ip }) };
+    };
+
+    const store: Store = createMemoryStore();
+    expect((await (await deployed(store, 'old-key')).tap('203.0.113.1')).status).toBe(502);
+    expect(JSON.stringify(await store.getBreaker())).not.toContain('old-key');
+    // The same key, on another instance: still closed.
+    expect(await (await deployed(store, 'old-key')).offered()).toBe(false);
+    // Replaced, but no better: one call finds out, and closes it again for the new key too.
+    const sent = google.calls;
+    const second = await deployed(store, 'new-key');
+    expect(await second.offered()).toBe(true);
+    expect((await second.tap('203.0.113.2')).status).toBe(502);
+    expect(google.calls).toBe(sent + 1);
+    expect(await (await deployed(store, 'new-key')).offered()).toBe(false);
+
+    // Quota belongs to the project, which a new key may share.
+    refusal = quota;
+    const spent: Store = createMemoryStore();
+    expect((await (await deployed(spent, 'old-key')).tap('203.0.113.3')).status).toBe(502);
+    expect(await (await deployed(spent, 'new-key')).offered()).toBe(false);
+
+    // Replaced with one that works: answered on the first tap.
+    refusal = denied;
+    const mended: Store = createMemoryStore();
+    await (await deployed(mended, 'old-key')).tap('203.0.113.4');
+    refusing = false;
+    expect((await (await deployed(mended, 'good-key')).tap('203.0.113.5')).status).toBe(200);
+  });
+
   it('starts a fresh budget at midnight Pacific, not at midnight in Denver', async () => {
     const server = await coldInstance({ ROUTES_DAILY_BUDGET: '40', ROUTES_PLAN_BUDGET: '0' });
     const google = stubGoogle();
