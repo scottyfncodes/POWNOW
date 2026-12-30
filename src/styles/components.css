@@ -5456,3 +5456,184 @@
 .livecheck-gmaps {
   padding-top: 4px;
 }
+
+/* ============================================================ heading home */
+
+/* On the home page: one quiet line for whoever is already up there. */
+.atmountain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 0 0;
+  text-align: left;
+  font-size: 14px;
+  color: var(--ink-dim);
+}
+.atmountain-ask {
+  font-weight: 700;
+  color: var(--ice);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.leavescreen {
+  max-width: 620px;
+  padding-top: 10px;
+}
+
+.leavetrip {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+.leave-headline {
+  margin: 6px 0 0;
+  font-size: clamp(32px, 9.4vw, 46px);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.leave-headline.is-stop {
+  color: var(--stop);
+}
+
+.leave-detail {
+  margin: 12px 0 0;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+.leave-detail .outlookleg-source {
+  margin-top: 4px;
+}
+
+.leavetimes {
+  margin: 20px 0 0;
+  border-top: 1px solid var(--line);
+}
+.leavetimes-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.leavetimes-row dd {
+  margin: 0;
+  text-align: right;
+}
+.leavetimes-label,
+.leavetimes-drive {
+  display: block;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+.leavetimes-when,
+.leavetimes-home {
+  display: block;
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink-dim);
+}
+.leavetimes-home {
+  margin: 0 0 2px;
+}
+.leavetimes-drive .srctag {
+  display: block;
+  margin-left: 0;
+}
+.leavetimes-row.is-lead .leavetimes-label {
+  color: var(--ice);
+}
+.leavetimes-row.is-lead :is(.leavetimes-when, .leavetimes-home) {
+  color: var(--ink);
+}
+
+.leave-range,
+.leave-foot {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+.leave-foot {
+  margin: 22px 0 28px;
+}
+
+.leave-agency {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  margin-top: 18px;
+}
+
+.leave-concerns {
+  margin-top: 26px;
+}
+.leave-concerns ul {
+  display: grid;
+  gap: 12px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+.leave-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 8px 0 0;
+}
+.leave-pages a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ice);
+}
+
+.leaveask {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 460px;
+  padding-top: 14px;
+}
+.leaveask-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.leaveask-mountain {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.leaveask-name {
+  font-size: 16px;
+  font-weight: 800;
+}
+.leaveask-where {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--ink-faint);
+}

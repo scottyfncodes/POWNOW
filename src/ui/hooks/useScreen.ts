@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type Screen = 'home' | 'setup' | 'location' | 'days' | 'mountain' | 'later';
+export type Screen = 'home' | 'setup' | 'location' | 'days' | 'mountain' | 'leave' | 'later';
 
 /** Sheets over the page: it stays where it was underneath. */
 export const isSheet = (screen: Screen): boolean => screen === 'setup' || screen === 'location' || screen === 'days';
 
 /** The screens that carry a mountain id in their URL. */
-const takesMountain = (screen: Screen): boolean => screen === 'mountain';
+const takesMountain = (screen: Screen): boolean => screen === 'mountain' || screen === 'leave';
 
 /** Where the app is: a screen, plus the one parameter a screen can carry (which mountain). */
 export interface Route {
@@ -34,6 +34,9 @@ export const routeFromHash = (hash: string): Route => {
       return { screen: 'days', mountainId: null };
     case 'later':
       return { screen: 'later', mountainId: null };
+    // Already up there: which mountain is asked when the link doesn't say.
+    case 'leave':
+      return { screen: 'leave', mountainId: param || null };
     case 'mountain':
     // A mountain has one page. Links shared while it had a second still open it.
     case 'profile':
@@ -47,7 +50,7 @@ export const routeFromHash = (hash: string): Route => {
 
 export const hashFor = (route: Route): string => {
   if (route.screen === HOME.screen) return '';
-  if (takesMountain(route.screen)) return `#/${route.screen}/${route.mountainId ?? ''}`;
+  if (takesMountain(route.screen) && route.mountainId) return `#/${route.screen}/${route.mountainId}`;
   return `#/${route.screen}`;
 };
 

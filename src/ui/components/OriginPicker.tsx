@@ -5,6 +5,8 @@ import { type PlaceMatch, canFindAddresses, findPlaces } from '@/lib/places';
 
 export interface OriginPickerProps {
   onChange: (origin: Origin) => void;
+  /** Asked about somewhere the rider isn't, so where they are is no answer. */
+  byAddress?: boolean;
 }
 
 type State =
@@ -33,7 +35,7 @@ const locationProblem = (error: GeolocationPositionError): string => {
  * or ZIP. The browser is only asked for a location on tap, and the exact point
  * is the start; neither answer is ever moved to the nearest city.
  */
-export function OriginPicker({ onChange }: OriginPickerProps) {
+export function OriginPicker({ onChange, byAddress = false }: OriginPickerProps) {
   const [state, setState] = useState<State>({ status: 'idle' });
   const [query, setQuery] = useState('');
   const inputId = useId();
@@ -82,9 +84,11 @@ export function OriginPicker({ onChange }: OriginPickerProps) {
 
   return (
     <div className="originpicker">
-      <button type="button" className="originpicker-locate" onClick={locate} disabled={busy} aria-busy={state.status === 'locating'}>
-        {state.status === 'locating' ? 'Finding your location…' : 'Use my current location'}
-      </button>
+      {!byAddress && (
+        <button type="button" className="originpicker-locate" onClick={locate} disabled={busy} aria-busy={state.status === 'locating'}>
+          {state.status === 'locating' ? 'Finding your location…' : 'Use my current location'}
+        </button>
+      )}
       {problem?.from === 'gps' && (
         <p className="originpicker-problem" role="alert">
           {problem.message}
@@ -93,7 +97,7 @@ export function OriginPicker({ onChange }: OriginPickerProps) {
 
       <form className="originpicker-address" onSubmit={search} noValidate>
         <label className="originpicker-label" htmlFor={inputId}>
-          {addresses ? 'Or set an address' : 'Or set a city'}
+          {byAddress ? (addresses ? 'Home address, town or ZIP' : 'Home city') : addresses ? 'Or set an address' : 'Or set a city'}
         </label>
         <div className="originpicker-field">
           <input

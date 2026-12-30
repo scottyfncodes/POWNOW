@@ -63,6 +63,10 @@ then the mountain itself, down to Grub & Brews. It is built from the same
 Where there is no day to plan (nobody has said where they start, or the ranking
 left it out) the same page says so and shows today's conditions and the facts.
 
+**I'm at the mountain**, at the top of the page in every state, asks when to
+leave for whoever is already up there, plan or no plan (`#/leave`,
+`#/leave/vail`). See "When should I leave?".
+
 Today is the real call. Any other day is a projection, and the cards and the
 plan say so, with how sure each call is. Weighing several days at once?
 **Other**, at the end of the row of days, picks any date or compares a weekend,
@@ -242,7 +246,7 @@ function. Endpoints:
 | Endpoint | Upstream | Cache |
 |---|---|---|
 | `GET /api/weather?kind=forecast&span=near&points=...` | Open-Meteo, one shared copy per forecast point (`server/weather.mjs`) | 1 hour (today to day 5), 2 hours (days 6 to 14), in memory and Neon `weather_cache`; a stale copy up to 6 hours old when Open-Meteo fails |
-| `POST /api/live-check` | Google Routes, only when a rider taps "Check live traffic": at most 3 calls, from the Today budget | Never cached (Google's terms) |
+| `POST /api/live-check` | Google Routes, only when a rider taps "Check live traffic" (up) or "Check live traffic home" (back): at most 3 calls, from the Today budget | Never cached (Google's terms) |
 | `POST /api/travel-curves` | Google Routes: one whole ranking, bought from the daily budget all or nothing. Kept for development; no screen calls it | Never cached (Google's terms) |
 | `GET /api/road-conditions` | CDOT `roadConditions` + `incidents`, normalized to one event list | 5 min, one statewide fetch serves every corridor |
 | `GET /api/travel-times` | CDOT `destinations`: measured highway times, normalized to named stretches in minutes | 2 min |
@@ -636,6 +640,22 @@ See `docs/data-sources-and-permissions.md`, "The travel outlook".
 
 When the pick has less snow than a close rival and won on the round trip, the
 card says so: "4 inches less than Vail, about 45 minutes less driving."
+
+### When should I leave?
+
+`engine/headHome.ts` needs a mountain, a home and the clock, and no plan. It
+walks the drive home in quarter hours to 9 PM, marks the departures that are
+slow (15 minutes over the quickest still to come) or a high risk in the return
+outlook, and answers in one line: "Leave by 1:45 or wait until 6:15." Leaving
+now, the best window and the window to avoid each carry a home-arrival range,
+an allowance we chose (`config/headHome.ts`), not a measured error. A live tag
+covers only the highway an agency is timing; the rest is still estimated, and
+the tag says so.
+
+A closed highway or a warning not to travel is the whole answer: no time is
+offered. A location is asked for only on tap, used on the device to find the
+mountain, and dropped. "Check live traffic home" is the rider's choice: now and
+at most two later times, the later ones labelled as Google's predictions.
 
 ### Scoring
 

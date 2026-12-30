@@ -1,3 +1,5 @@
+import { headHome } from './headHome';
+import { testInputs } from '@/test/fixtures';
 import { describe, expect, it } from 'vitest';
 import { CORRIDOR_PROFILES } from '@/data/corridorProfiles';
 import { I70_MOUNTAIN } from '@/data/corridorProfiles/i70Mountain';
@@ -144,6 +146,7 @@ describe('another corridor is another config', () => {
     id: 'fixture-pass',
     highway: 'X-9',
     agency: 'XDOT',
+    morePages: [],
     agencyPage: { name: 'X Roads', url: 'https://example.test/' },
     directionLabel: { ascending: 'Northbound', descending: 'Southbound' },
     feedRoute: { ascending: 'X-9N', descending: 'X-9S' },
@@ -187,5 +190,16 @@ describe('another corridor is another config', () => {
     const nowMs = Date.parse('2027-01-30T14:00:00Z');
     const segments = [{ id: '1', name: 'Town to Summit Road', route: 'X-9N', fromMarker: 0, toMarker: 38, minutes: 70, updatedAt: new Date(nowMs).toISOString() }];
     expect(readingFor(leg, 'x9', segments, { date: SATURDAY, now: at(7), nowMs, checkedAt: '' })).toMatchObject({ directionLabel: 'Northbound', agency: 'XDOT', segmentMiles: 38 });
+  });
+
+  it('and answers "when should I leave" there, from its own rush home', async () => {
+    const rush = { bottleneckId: 'gap', starts: at(13), fullFrom: at(14), fullUntil: at(16), ends: at(17), delayMinutes: 40, timing: 'estimate', size: 'estimate', sources: [] } as const;
+    const profile = { ...FIXTURE, days: { ...FIXTURE.days, saturday: { ascending: [], descending: [rush] } } } as CorridorProfile;
+    const context = { date: SATURDAY, today: SATURDAY, now: at(12), horizonDays: 0 };
+    const curve = await new EstimateTrafficProvider([profile]).getTravelCurve(route, 'return', context);
+    if (curve.status !== 'ok') throw new Error('no estimate');
+    const call = headHome(testInputs({ date: SATURDAY, inbound: curve.data }), at(12));
+    if (call.status !== 'answer') throw new Error(call.status);
+    expect(call.headline).toBe('Leave by 12:45 or wait until 4:30.');
   });
 });
