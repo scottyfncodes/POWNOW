@@ -1,0 +1,46 @@
+name: Check I-70 times
+
+# How far off POW NOW's I-70 times were, on the mornings and afternoons that
+# matter. Compares CDOT's measured times (through the live site) with what the
+# app predicts, and writes only the app's own error to the run's summary.
+# CDOT's times are never written anywhere: docs/checking-i70.md.
+on:
+  schedule:
+    # Mountain standard time: 5:23 a.m. for the drive up, 12:38 p.m. for the drive home.
+    # Every day of ski season; the script stops at once on a day with no ski rush.
+    - cron: '23 12 * 11,12,1-4 *'
+    - cron: '38 19 * 11,12,1-4 *'
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: How long to watch, in hours (5.5 at most)
+        default: '3'
+
+concurrency:
+  group: check-i70
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - if: github.event_name == 'schedule'
+        run: npm run check:i70 -- --hours 5.5 --busy-days
+
+      - if: github.event_name == 'workflow_dispatch'
+        env:
+          HOURS: ${{ inputs.hours }}
+        run: npm run check:i70 -- --hours "$HOURS"

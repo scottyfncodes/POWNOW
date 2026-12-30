@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b --pretty",
     "server": "node server/index.mjs",
+    "check:i70": "node scripts/check-i70.mjs",
     "db:migrate": "node scripts/db-migrate.mjs"
   },
   "dependencies": {

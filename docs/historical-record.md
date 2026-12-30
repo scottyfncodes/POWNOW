@@ -116,8 +116,33 @@ the time CDOT gives, so the usual-delay estimates can one day be checked
 against real weekends. It is off. Until `CORRIDOR_HISTORY_ENABLED` is exactly
 `true` the job answers `{"status":"off"}` and never opens the database.
 
-1. Confirm CDOT's terms allow storing travel times (the terms accepted with
-   the data.cotrip.org key).
+It stays off until both questions below have an answer. Until then
+`docs/checking-i70.md` checks the estimates against live times and keeps none.
+
+**What to ask CDOT** (the contact on data.cotrip.org, naming the API key's
+account):
+
+- May an app store the `destinations` travel times it reads, and for how long?
+- May it publish averages or error figures worked out from them?
+- Is there attribution or a rate limit that applies to stored data?
+
+**What it would cost on Neon** (prices from neon.com/docs/introduction/plans,
+read December 30, 2026). The database is 0.25 CU and sleeps after 5 idle
+minutes. Each run wakes it for about that long:
+
+| | Compute a month | Free plan (100 CU-hours) | Launch ($0.106 a CU-hour) |
+|---|---|---|---|
+| Today, without it | about 10 CU-hours (39 h awake, December 1 to 29) | fits | about $1 |
+| Every 15 minutes, all day, as built | adds about 65 | about 75 used | adds about $7 |
+| Every 15 minutes, 5 a.m. to 9 p.m., Friday to Monday | adds about 25 | about 35 used | adds about $3 |
+
+Storage is not the issue: about 40 I-70 stretches every 15 minutes is roughly
+120,000 rows a month, some tens of megabytes, against 1 GB free. The risk on the
+free plan is the compute cap: at 100 CU-hours the database stops until the next
+month, and the forecast record and the Google call budget stop with it. The
+busy-days schedule is the one to choose, and needs a change to the job first.
+
+1. Get CDOT's answers above in writing.
 2. Run `npm run db:migrate`, which adds `corridor_travel_times`.
 3. Set `CORRIDOR_HISTORY_ENABLED=true` for Production only, and redeploy.
 4. Check `history_runs` for `corridor-times` with status `ok`.
