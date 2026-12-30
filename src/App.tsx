@@ -106,9 +106,9 @@ export default function App({ registry: injected }: AppProps = {}) {
   const date = picked ?? (todayIsOver ? addDays(clock.today, 1) : clock.today);
   const isToday = date === clock.today;
 
-  // Asked for by the first screen that needs them, then kept: comparing
-  // days, or a mountain before anyone has said where they start, costs no ranking, and coming back to the
-  // page never waits for one it already had.
+  // Asked for by the first screen that needs them, then kept: comparing days,
+  // or a mountain before anyone has said where they start, costs no ranking,
+  // and coming back to the page never waits for one it already had.
   const wants = route.screen === 'home' || isSheet(route.screen) || (route.screen === 'mountain' && origin !== null);
   const [started, setStarted] = useState(wants);
   if (wants && !started) setStarted(true);
@@ -196,7 +196,7 @@ export default function App({ registry: injected }: AppProps = {}) {
   const openMountain = (mountainId: string) => {
     // Only the ranked list is about the chosen day. The snow is about now, and so is the call it leads to.
     if (view.sort !== 'best') setChosenDate(null);
-      navigate('mountain', mountainId);
+    navigate('mountain', mountainId);
   };
 
   const goHome = () => {

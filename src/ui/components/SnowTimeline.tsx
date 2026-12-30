@@ -30,7 +30,7 @@ export function SnowTimeline({ history }: SnowTimelineProps) {
         </div>
       </div>
 
-      <ol className="snowtimeline-bars scroll-x" aria-label="Five-day snowfall history and forecast">
+      <ol className="snowtimeline-bars scroll-x" tabIndex={0} aria-label="Five-day snowfall history and forecast">
         {history.past.map((day) => (
           <Bar key={day.date} day={day} max={max} />
         ))}

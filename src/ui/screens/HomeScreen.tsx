@@ -174,18 +174,18 @@ export function HomeScreen(props: HomeScreenProps) {
 
   const map = view.map && (
     <Suspense fallback={<p className="shell homelist-empty" role="status">Loading the map…</p>}>
-    <MapScreen
-      embedded
-      snowPins={snowPins}
-      registry={registry}
-      snow={snow}
-      clock={clock}
-      date={mode ? clock.today : date}
-      origin={origin}
-      onOriginChange={onOriginChange}
-      preferences={preferences}
-      onOpenMountain={onOpenMountain}
-    />
+      <MapScreen
+        embedded
+        snowPins={snowPins}
+        registry={registry}
+        snow={snow}
+        clock={clock}
+        date={mode ? clock.today : date}
+        origin={origin}
+        onOriginChange={onOriginChange}
+        preferences={preferences}
+        onOpenMountain={onOpenMountain}
+      />
     </Suspense>
   );
 
@@ -263,14 +263,13 @@ export function HomeScreen(props: HomeScreenProps) {
         ) : (
           <BestSection key="best" {...props} origin={origin} inView={inView} near={near} demo={demo} filters={filters} map={map} empty={nothingFound} />
         )}
-
-        <footer className="shell homefoot">
-          <button type="button" className="linkbutton" onClick={() => setSourcesOpen(true)} aria-haspopup="dialog">
-            Sources
-          </button>
-          <Byline />
-        </footer>
       </div>
+      <footer className="shell homefoot">
+        <button type="button" className="linkbutton" onClick={() => setSourcesOpen(true)} aria-haspopup="dialog">
+          Sources
+        </button>
+        <Byline />
+      </footer>
       {sourcesOpen && <SourcesSheet usingDemoData={registry.usingDemoData} onClose={() => setSourcesOpen(false)} />}
     </div>
   );
@@ -459,6 +458,8 @@ function SnowSection({ mode, rows: all, inView, scope, searching, from, near, lo
   // The mountain the answer names stands behind it. The map needs the room more than the picture does.
   const windowRef = useRef<HTMLDivElement | null>(null);
   const leader = !map && !loading && scoped[0]?.value ? scoped[0] : null;
+  // Its room is held while the snow loads, so the list below never jumps out from under a thumb.
+  const scene = leader !== null || (loading && !map);
   const history = leader?.outlook?.status === 'ok' ? leader.outlook.data : null;
   const moment = useMemo(
     () => (leader ? outlookMoment(leader.mountain, clock.today, clock.now, history) : null),
@@ -468,12 +469,12 @@ function SnowSection({ mode, rows: all, inView, scope, searching, from, near, lo
   return (
     <>
       <div className="shell homesection">
-        <div className={`snowhero${leader ? ' has-scene' : ''}`}>
+        <div className={`snowhero${scene ? ' has-scene' : ''}`}>
           {leader && moment && <MountainScene mountain={leader.mountain} moment={moment} windowRef={windowRef} className="snowhero-scene" />}
           <p className="snowscreen-lead" aria-live="polite">
             {loading ? 'Checking the snow…' : failed ? "Couldn't reach the snow forecast. Try again in a moment." : leadFor(mode, scoped, place)}
           </p>
-          {leader && <div ref={windowRef} className="snowhero-window" />}
+          {scene && <div ref={windowRef} className="snowhero-window" />}
         </div>
         {demo}
         {filters}

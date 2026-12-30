@@ -65,7 +65,7 @@ export function ReturnPlanner({ plan, now }: ReturnPlannerProps) {
         label={`Drive home to ${plan.origin.shortName} by the time you leave the mountain`}
       />
 
-      <div className="ladder-scroll scroll-x">
+      <div className="ladder-scroll scroll-x" role="region" aria-label="Stay or go, time by time" tabIndex={0}>
       <table className="ladder">
         <caption className="visually-hidden">Stay or go: leaving later versus the sweet spot</caption>
         <thead>
