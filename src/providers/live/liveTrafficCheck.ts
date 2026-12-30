@@ -27,6 +27,19 @@ export const LIVE_CHECK_NOTES = {
   off: "Live traffic isn't available on this server.",
 } as const;
 
+/**
+ * Whether a check could get an answer right now. Google has refused this app for weeks at a time, and a button that
+ * can only fail costs more trust than no button. No answer to this counts as no.
+ */
+export async function liveTrafficAvailable(apiBaseUrl: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/live-check`);
+    return response.ok && ((await response.json()) as { available?: unknown }).available === true;
+  } catch {
+    return false;
+  }
+}
+
 interface LiveCheckAnswer {
   drives?: ({ durationMinutes?: number; departure?: string | null } | null)[];
   checkedAt?: string;

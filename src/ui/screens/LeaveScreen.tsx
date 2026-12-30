@@ -16,6 +16,7 @@ import { ScreenHeader } from '@/ui/components/ScreenHeader';
 import { StartAsk } from '@/ui/components/StartAsk';
 import { signalSource } from '@/ui/components/TravelOutlook';
 import type { ClockState } from '@/ui/hooks/useClock';
+import { useLiveTraffic } from '@/ui/hooks/useLiveTraffic';
 import { useAsync } from '@/ui/hooks/useRecommendation';
 import { LoadingScreen } from './LoadingScreen';
 
@@ -204,6 +205,7 @@ function Answer({ mountain, home, registry, clock, onChange }: { mountain: Mount
 function Call({ answer, inputs, mountain }: { answer: HeadHome; inputs: DayInputs; mountain: Mountain }) {
   const pages = roadPages(inputs);
   const environment = resolveEnvironment();
+  const liveTraffic = useLiveTraffic();
   if (answer.status === 'closed' || answer.status === 'warned') {
     const [agency] = pages;
     const where = answer.status === 'closed' ? closureOf(inputs, answer.road) : null;
@@ -281,7 +283,6 @@ function Call({ answer, inputs, mountain }: { answer: HeadHome; inputs: DayInput
   const route = inputs.routes.find((candidate) => candidate.id === inbound);
   // An agency times part of the drive. The rest is still our estimate, and the tag says both.
   const tag = (time: HomeTime) => (time.basis === 'live' ? `Live ${reading?.highway ?? 'highway'}, rest estimated` : EVIDENCE_LABEL.typical);
-  const checkable = environment.dataMode === 'live' && environment.proxyConfigured;
   return (
     <>
       <h1 className="leave-headline">{answer.headline}</h1>
@@ -296,7 +297,7 @@ function Call({ answer, inputs, mountain }: { answer: HeadHome; inputs: DayInput
         {avoid && <Time label="Avoid" when={spanOf(avoid.from, avoid.until)} time={avoid.worst} tag={tag(avoid.worst)} drive={`if you leave at ${formatClock(avoid.worst.departure)}`} />}
       </dl>
       <p className="leave-range">Arrivals are ranges we allow for, wider when nothing is timing the road. They can still be wrong.</p>
-      {checkable && (
+      {liveTraffic && (
         <LiveTrafficHome apiBaseUrl={environment.trafficApiBaseUrl} mountain={route?.destinationPoint ?? mountain.coordinates} home={route?.originPoint ?? inputs.origin.coordinates} later={answer.later} />
       )}
       {concerns}

@@ -90,6 +90,8 @@ const RATE_LIMIT_PER_MINUTE = Number(process.env.RATE_LIMIT_PER_MINUTE ?? 90);
 const PLACES_PER_MINUTE = 20;
 
 const ROUTES_ENDPOINT = 'https://routes.googleapis.com/directions/v2:computeRoutes';
+/** Asked only by `secondOpinion`, when Google refuses the key without saying why. */
+const GEOCODING_ENDPOINT = 'https://maps.googleapis.com/maps/api/geocode/json';
 const COTRIP_ENDPOINT = process.env.COTRIP_BASE_URL ?? 'https://data.cotrip.org/api/v1';
 const SNOTEL_ENDPOINT = process.env.SNOTEL_BASE_URL ?? NRCS_AWDB_ENDPOINT;
 const REQUEST_TIMEOUT_MS = 6000;
@@ -720,6 +722,50 @@ async function withGoogleSlot(run) {
   }
 }
 
+/*
+ * "The caller does not have permission", with no reason and no details, is all Google said of every call from
+ * November 29, 2026 on. Two cheap questions with the same key narrow it down: is a plain route, without
+ * traffic, refused too (then it is the key's project, not the traffic tier), and what does the older Geocoding
+ * API say, which answers a refused key in a sentence that names the cause. Asked only when an unexplained refusal opens the breaker, so
+ * at most about once a day, and only ever written to the server log.
+ */
+const SECOND_OPINION_MS = 4_000;
+async function secondOpinion() {
+  const said = async (run) => {
+    try {
+      return redactForLog(await run(), [API_KEY]);
+    } catch (error) {
+      return error instanceof Error && error.name === 'AbortError' ? 'timed out' : 'no answer';
+    }
+  };
+  const [plainRoute, geocoding] = await Promise.all([
+    said(async () => {
+      const response = await fetchWithTimeout(
+        ROUTES_ENDPOINT,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': API_KEY, 'X-Goog-FieldMask': 'routes.duration' },
+          body: JSON.stringify({
+            origin: { location: { latLng: { latitude: 39.74, longitude: -104.99 } } },
+            destination: { location: { latLng: { latitude: 39.5, longitude: -106.15 } } },
+            travelMode: 'DRIVE',
+            routingPreference: 'TRAFFIC_UNAWARE',
+          }),
+        },
+        SECOND_OPINION_MS,
+      );
+      const { error } = await response.json();
+      return error ? `${response.status} ${error.status}: ${error.message}` : 'answered';
+    }),
+    said(async () => {
+      const response = await fetchWithTimeout(`${GEOCODING_ENDPOINT}?latlng=39.74,-104.99&key=${encodeURIComponent(API_KEY)}`, {}, SECOND_OPINION_MS);
+      const { status, error_message: message } = await response.json();
+      return message ? `${status}: ${message}` : String(status);
+    }),
+  ]);
+  console.warn(`[google-routes] second opinion: ${JSON.stringify({ plainRoute, geocoding })}`);
+}
+
 async function openBreaker() {
   if (breakerMemo && breakerMemo.until > Date.now()) return breakerMemo.failure;
   const shared = await routesStore.getBreaker();
@@ -741,6 +787,18 @@ async function tripBreaker(failure) {
     if (STANDING_REFUSALS.has(failure.kind)) await routesStore.setFlag(PROBATION_FLAG, { failure }, Date.now() + PROBATION_MS);
   } catch (error) {
     warnStore('breaker write', error);
+  }
+  if (failure.kind === 'permission_denied' && !failure.reason) await secondOpinion();
+}
+
+/** Whether a tap on "Check live traffic" could get an answer: false while Google is refusing us, or with nothing to spend. */
+export async function liveCheckAvailable() {
+  if (!API_KEY || ROUTES.budget.today === 0 || (ROUTES.serverless && !routesStore.shared)) return false;
+  try {
+    return (await openBreaker()) === null;
+  } catch (error) {
+    warnStore('breaker read', error);
+    return false;
   }
 }
 
@@ -2066,6 +2124,12 @@ async function handle(req, res) {
     } catch {
       sendJson(req, res, 502, { error: 'Address lookup is not answering.' });
     }
+    return;
+  }
+
+  // Asked before the button is drawn, so nobody is offered a check that can only fail. Spends nothing.
+  if (req.method === 'GET' && url.pathname === '/api/live-check') {
+    sendJson(req, res, 200, { available: await liveCheckAvailable() }, cdnCache(120));
     return;
   }
 

@@ -171,6 +171,7 @@ export interface LiveCheckRoute {
   timeZone?: string;
 }
 export function liveCheckDeparture(route: LiveCheckRoute, nowMs?: number): string | null;
+export function liveCheckAvailable(): Promise<boolean>;
 export function buildLiveCheck(
   routes: LiveCheckRoute[],
   options?: { nowMs?: number },

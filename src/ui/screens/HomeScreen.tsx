@@ -26,6 +26,7 @@ import { ScreenHeader } from '@/ui/components/ScreenHeader';
 import { SourcesSheet } from '@/ui/components/SourcesSheet';
 import { StartAsk } from '@/ui/components/StartAsk';
 import type { ClockState } from '@/ui/hooks/useClock';
+import { useLiveTraffic } from '@/ui/hooks/useLiveTraffic';
 import type { RiderSettings } from '@/ui/hooks/usePreferences';
 import type { AsyncState } from '@/ui/hooks/useRecommendation';
 import type { HomeSort, HomeView } from './homeView';
@@ -346,7 +347,7 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
   const narrowedToPasses = settings.onlyMyPasses && settings.passes.length > 0 && ranked.every((plan) => plan.passCoverage !== null);
   // Live traffic is a rider's choice, offered only where a proxy with the key can answer it.
   const environment = resolveEnvironment();
-  const liveCheck = isToday && environment.dataMode === 'live' && environment.proxyConfigured;
+  const liveCheck = useLiveTraffic() && isToday;
 
   // The winner has its card; in a plain ranking it isn't also a row. A search or a wider scope lists everything it covers.
   const searching = view.query.trim() !== '';

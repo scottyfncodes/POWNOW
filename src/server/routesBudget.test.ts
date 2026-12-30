@@ -46,12 +46,20 @@ const route = (seconds: number): GoogleAnswer => ({ status: 200, payload: { rout
 
 /** A Google that counts every call, how many run at once, and answers with `answer`. */
 function stubGoogle(answer: (body: { destination: { location: { latLng: { latitude: number } } } }, n: number) => GoogleAnswer = (_, n) => route(5400 + n * 60)) {
-  const state = { calls: 0, active: 0, maxActive: 0, bodies: [] as Record<string, any>[] };
+  const state = { calls: 0, active: 0, maxActive: 0, bodies: [] as Record<string, any>[], secondOpinions: 0 };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('https://maps.googleapis.com/maps/api/geocode/')) {
+        return new Response(JSON.stringify({ status: 'REQUEST_DENIED', error_message: `This API project is not authorized. ${new URL(url).searchParams.get('key')}` }));
+      }
       if (!String(url).includes('routes.googleapis.com')) throw new Error(`unexpected request to ${url}`);
       const body = JSON.parse(String(init?.body));
+      if (body.routingPreference === 'TRAFFIC_UNAWARE') {
+        state.secondOpinions += 1;
+        const { status, payload } = answer(body, 0);
+        return new Response(JSON.stringify(payload), { status });
+      }
       state.bodies.push(body);
       state.calls += 1;
       const n = state.calls;
@@ -327,9 +335,18 @@ describe('when Google refuses, and when the day turns over', () => {
     expect(JSON.stringify(first.json)).not.toContain('projects/123');
     const logged = () => warn.mock.calls.map((args) => String(args[0]));
     expect(logged().some((line) => line.includes('live-check failed') && line.includes('routes.googleapis.com') && line.includes('projects/123'))).toBe(true);
+    // Google gave no reason, so the key was asked about once more, two other ways, and never written down.
+    expect(google.secondOpinions).toBe(1);
+    const opinion = logged().find((line) => line.includes('second opinion'));
+    expect(opinion).toContain('403 PERMISSION_DENIED: The caller does not have permission');
+    expect(opinion).toContain('REQUEST_DENIED: This API project is not authorized. [redacted]');
+    // And nobody is offered a check that can only fail, until the day it might not.
+    const offered = async () => (await call(server, 'GET', '/api/live-check')).json.available;
+    expect(await offered()).toBe(false);
 
     // The next Pacific day: the breaker is over, and one call, not three, asks whether it is fixed.
     vi.setSystemTime(Date.parse('2026-12-05T15:00:00Z'));
+    expect(await offered()).toBe(true);
     const sent = google.calls;
     const probe = await call(server, 'POST', '/api/live-check', check, { 'x-forwarded-for': '203.0.113.2' });
     expect(probe.status).toBe(502);
@@ -520,6 +537,7 @@ describe('Check live traffic: only when a rider asks, from the same budget, neve
     preview.configureRoutesForTest({ store: { ...createMemoryStore(), shared: true } as never });
     google = stubGoogle();
     expect((await call(preview, 'POST', '/api/live-check', check(1), rider)).json.upstream.kind).toBe('daily_budget_reached');
+    expect((await call(preview, 'GET', '/api/live-check')).json).toEqual({ available: false });
     expect(google.calls).toBe(0);
 
     const broken = await coldInstance();
@@ -556,6 +574,8 @@ describe('Check live traffic: only when a rider asks, from the same budget, neve
     const next = await call(server, 'POST', '/api/live-check', check(1), { 'x-forwarded-for': '198.51.100.20' });
     expect(next.json.upstream.circuitOpen).toBe(true);
     expect(google.calls).toBe(2);
+    // A quota refusal already says why: no second opinion.
+    expect(google.secondOpinions).toBe(0);
   });
 });
 
