@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '@/config/weights';
@@ -94,11 +94,17 @@ describe("Best day: today's winner", () => {
     expect(within(screen.getByRole('list', { name: /best day first/i })).getAllByRole('button')[0]).toHaveTextContent('Watch out: Wind hold risk');
   });
 
-  it('offers the live traffic check under it in live mode', () => {
+  it.each([
+    ['offers the live traffic check under it when one could be answered', { available: true }, 1],
+    ['does not offer a check Google would refuse', { available: false }, 0],
+  ])('%s', async (_, answer, buttons) => {
     vi.stubEnv('VITE_DATA_MODE', 'live');
     vi.stubEnv('VITE_API_BASE_URL', '/');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(answer))));
     show(field());
-    expect(screen.getByRole('button', { name: 'Check live traffic' })).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.queryAllByRole('button', { name: 'Check live traffic' })).toHaveLength(buttons);
+    vi.unstubAllGlobals();
   });
 
   it('does not offer it on demo data', () => {

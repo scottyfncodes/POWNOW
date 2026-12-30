@@ -247,6 +247,7 @@ function. Endpoints:
 |---|---|---|
 | `GET /api/weather?kind=forecast&span=near&points=...` | Open-Meteo, one shared copy per forecast point (`server/weather.mjs`) | 1 hour (today to day 5), 2 hours (days 6 to 14), in memory and Neon `weather_cache`; a stale copy up to 6 hours old when Open-Meteo fails |
 | `POST /api/live-check` | Google Routes, only when a rider taps "Check live traffic" (up) or "Check live traffic home" (back): at most 3 calls, from the Today budget | Never cached (Google's terms) |
+| `GET /api/live-check` | Nothing: says whether a check could be answered now, so the button is only drawn when it could | 2 min |
 | `POST /api/travel-curves` | Google Routes: one whole ranking, bought from the daily budget all or nothing. Kept for development; no screen calls it | Never cached (Google's terms) |
 | `GET /api/road-conditions` | CDOT `roadConditions` + `incidents`, normalized to one event list | 5 min, one statewide fetch serves every corridor |
 | `GET /api/travel-times` | CDOT `destinations`: measured highway times, normalized to named stretches in minutes | 2 min |

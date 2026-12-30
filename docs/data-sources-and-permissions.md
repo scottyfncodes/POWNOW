@@ -186,6 +186,49 @@ known; and CDOT's own published update intervals, which could not be found.
 - Unresolved: whether aggregate statistics derived from Google responses count
   as caching. No Google-derived validation runs until this is settled.
 
+#### Google is refusing Production's key (open since November 29, 2026)
+
+What is known:
+
+- Every call gets `403 PERMISSION_DENIED`, "The caller does not have
+  permission", with no reason and no details. Google documents no cause for
+  exactly that answer.
+- It is not a missing, invalid, deleted or restricted key, a disabled API or
+  switched-off billing: each of those has its own reason code, and the missing
+  and invalid ones were tried against Google and compared (PR #66, and again December 29).
+- So Google recognises the key and refuses the project or identity behind it.
+  Likely causes, none confirmed: a project that is suspended or in trouble
+  with billing; a "Maps Demo Key", whose daily limit Google may set to zero
+  without notice; or a key tied to a service account without a role.
+- Production's key was last saved on September 9 and Preview's on September
+  29. If a newer key was made then, Production never got it.
+
+What the server does about it: the refusal opens the breaker, and `secondOpinion`
+(`server/index.mjs`) asks Google twice more with the same key, a route without
+traffic and one old-style geocode, and logs both answers with the key removed.
+Search the Vercel log for `second opinion`. That happens at most about once a day. While Google is
+refusing, `GET /api/live-check` says so and the app does not draw the live
+traffic buttons.
+
+What the owner does, in Google Cloud and Vercel only (a key never goes in a
+chat, an issue or a commit):
+
+1. In Google Cloud, choose the project the key belongs to. If the page shows a
+   suspension, a billing warning or a demo project, that is the cause.
+2. Under Billing, link an active billing account to the project.
+3. Under APIs & Services, Library, enable **Routes API**.
+4. Under APIs & Services, Credentials, create a new API key in that project.
+   API restrictions: Routes API only. Application restrictions: none, since
+   Vercel's addresses change; the restriction to one API and the quota are what
+   protect it. Leave it unlinked from any service account.
+5. Under Routes API, Quotas, set ComputeRoutes requests per day to 200. The
+   app's own ceiling is 190.
+6. In Vercel, Settings, Environment Variables, replace `GOOGLE_ROUTES_API_KEY`
+   for **Production** only, then redeploy.
+
+The app notices by itself: the breaker ends at midnight Pacific, the next tap
+sends a single call, and one good answer turns the feature back on.
+
 ### US Census Bureau geocoder (street addresses)
 
 - A free public service of a US federal agency, no key
