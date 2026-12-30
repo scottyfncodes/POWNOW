@@ -27,6 +27,7 @@ export interface RecommendationCardProps {
   onRefresh?: () => void;
   /** Present when today is over here: the same mountain, tomorrow. */
   onSeeTomorrow?: () => void;
+  /** The mountain's snow as a picture to send, when there is a forecast to draw. */
   onShareSnow?: () => void;
   /** The current minute, so the age line ticks. */
   nowTick?: number;
@@ -137,6 +138,7 @@ export function RecommendationCard({
       ) : (
         <p className="reccard-notiming">We can't time this day. See the notes below.</p>
       )}
+      <PlanActions plan={plan} generatedAt={generatedAt} onRefresh={onRefresh} nowTick={nowTick} />
 
       <div className="reccard-why">
         <h2 className="eyebrow">{outOfReach ? 'Conditions there' : `Why ${plan.mountain.shortName}`}</h2>
@@ -205,9 +207,12 @@ export function RecommendationCard({
           demo={plan.provenance.source === 'demo'}
         />
         <SnowTimeline history={plan.snowHistory} />
+        {onShareSnow && (
+          <button type="button" className="linkbutton" onClick={onShareSnow} aria-haspopup="dialog">
+            Share the snow
+          </button>
+        )}
       </div>
-
-      <PlanActions plan={plan} generatedAt={generatedAt} onRefresh={onRefresh} onShareSnow={onShareSnow} nowTick={nowTick} />
     </section>
   );
 }

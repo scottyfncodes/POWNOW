@@ -372,7 +372,7 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  padding: max(10px, env(safe-area-inset-top)) 0 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 0 10px;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
@@ -995,23 +995,25 @@
 /* ========================================================= plan actions */
 
 .planactions {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+  margin-top: 6px;
 }
 
+/* One row of equals, however many there are. */
 .planactions-buttons {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
 .planactions-button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   text-decoration: none;
+  white-space: nowrap;
   min-height: 44px;
-  padding: 8px 16px;
+  padding: 0 6px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--surface-2);
@@ -1020,14 +1022,12 @@
   font-weight: 700;
 }
 
-.planactions-button.is-quiet {
-  background: transparent;
-  color: var(--ink-dim);
-}
-
 .planactions-meta {
-  min-height: 18px;
-  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
   font-size: 12px;
   color: var(--ink-faint);
 }
@@ -2063,6 +2063,8 @@
 }
 
 .daypicker .filterchip {
+  /* The row ends where the sort above it ends; a long date still scrolls. */
+  flex: 1 0 auto;
   padding: 0 10px;
 }
 
@@ -2723,17 +2725,23 @@
 
 .dayssheet-date {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
 .dayssheet-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   font-size: 15px;
   font-weight: 700;
 }
 
 .dayssheet-field input {
+  /* As a native control, iOS sizes this itself: too wide for the sheet and too short to tap. */
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
   width: 100%;
   min-height: 52px;
   padding: 0 14px;
@@ -2744,6 +2752,10 @@
   font: inherit;
   /* Under 16px, iOS zooms in on focus and stays there. */
   font-size: 16px;
+}
+
+.dayssheet-field input::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 .dayssheet-heading {
@@ -2759,10 +2771,16 @@
 }
 
 .dayssheet-ranges {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   padding-bottom: max(22px, var(--safe-b));
+}
+
+.dayssheet-ranges .button {
+  padding: 0 4px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .confidence-word {
@@ -4032,7 +4050,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: max(14px, env(safe-area-inset-top)) 16px 12px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
@@ -5143,6 +5161,17 @@
    no longer fit on a line. Names and labels take the family's narrow cut and
    tiles give back some padding, so nothing runs past the edge of the screen. */
 @media (max-width: 359px) {
+  .daypicker,
+  .dayssheet-ranges {
+    gap: 4px;
+  }
+
+  .daypicker .filterchip,
+  .dayssheet-ranges .button {
+    padding-inline: 4px;
+    font-stretch: 84%;
+  }
+
   .mcard-name,
   .reccard-name {
     font-stretch: 84%;

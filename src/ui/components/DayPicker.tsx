@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { addDays, type DateKey, formatDateLabel, fromDateKey, nextWeekday, weekdayShort } from '@/domain/dates';
+import { addDays, type DateKey, formatDateLabel, nextWeekday, weekdayShort } from '@/domain/dates';
 
 export interface DayPickerProps {
   today: DateKey;
@@ -10,13 +10,13 @@ export interface DayPickerProps {
   onOther: () => void;
 }
 
-/** Today, tomorrow and the weekend, without naming the same day twice. */
+/** Today, tomorrow and the weekend, without naming the same day twice. All within the week, so a weekday's name is enough. */
 function presetsFor(today: DateKey): { date: DateKey; label: string }[] {
   const tomorrow = addDays(today, 1);
   const weekend = [nextWeekday(today, 6, true), nextWeekday(today, 0, true)]
     .sort()
     .filter((date) => date !== today && date !== tomorrow)
-    .map((date) => ({ date, label: `${weekdayShort(date)} ${fromDateKey(date).getDate()}` }));
+    .map((date) => ({ date, label: weekdayShort(date) }));
   return [{ date: today, label: 'Today' }, { date: tomorrow, label: 'Tomorrow' }, ...weekend];
 }
 
