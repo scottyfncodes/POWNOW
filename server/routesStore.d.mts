@@ -6,7 +6,7 @@ export interface RoutesStore {
   settle(day: string, pool: string, counts: { unsent?: number; refund?: number }): Promise<void>;
   used(day: string, pool: string): Promise<{ used: number; attempts: number }>;
   getBreaker(): Promise<{ failure: unknown; until: number } | null>;
-  setBreaker(untilMs: number, failure: unknown): Promise<void>;
+  setBreaker(untilMs: number, failure: unknown, keyId?: string | null): Promise<void>;
   getFlag(name: string): Promise<any>;
   setFlag(name: string, value: unknown, untilMs: number): Promise<void>;
   clearFlag(name: string): Promise<void>;

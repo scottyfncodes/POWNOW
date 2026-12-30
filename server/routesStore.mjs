@@ -55,8 +55,8 @@ export function createMemoryStore() {
       const entry = flags.get(BREAKER_KEY);
       return live(entry) ? { ...entry.value, until: entry.expiresAt } : null;
     },
-    async setBreaker(untilMs, failure) {
-      flags.set(BREAKER_KEY, { value: { failure }, expiresAt: untilMs });
+    async setBreaker(untilMs, failure, keyId = null) {
+      flags.set(BREAKER_KEY, { value: { failure, keyId }, expiresAt: untilMs });
     },
     async getFlag(name) {
       const entry = flags.get(name);
@@ -137,11 +137,11 @@ export function createNeonStore(databaseUrl, { sql = neon(databaseUrl), scope } 
       const rows = await sql.query('SELECT value, expires_at FROM routes_cache WHERE key = $1 AND expires_at > now()', [breakerKey]);
       return rows[0] ? { ...rows[0].value, until: new Date(rows[0].expires_at).getTime() } : null;
     },
-    async setBreaker(untilMs, failure) {
+    async setBreaker(untilMs, failure, keyId = null) {
       await sql.query(
         `INSERT INTO routes_cache (key, value, expires_at) VALUES ($1, $2, $3)
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at`,
-        [breakerKey, JSON.stringify({ failure }), new Date(untilMs).toISOString()],
+        [breakerKey, JSON.stringify({ failure, keyId }), new Date(untilMs).toISOString()],
       );
     },
     /** A small named value for this scope (the recovery probation), or null once expired. */
