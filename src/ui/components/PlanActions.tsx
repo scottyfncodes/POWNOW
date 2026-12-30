@@ -9,19 +9,17 @@ export interface PlanActionsProps {
   generatedAt?: string;
   /** Present for today's plan: re-runs the recommendation. */
   onRefresh?: () => void;
-  /** The mountain's snow as a picture to send, when there is a forecast to draw. */
-  onShareSnow?: () => void;
   /** The current minute, so "updated N min ago" ticks without a re-fetch. */
   nowTick?: number;
 }
 
 /**
- * What you do with the answer: send it to the people you're skiing with, put
- * the alarm on the calendar, hand the destination to a navigation app, or
- * ask again. Also where the plan admits its
- * age — a recommendation computed at 5:02 should say so at 6:40.
+ * What you do with your day, right under it: send it to the people you're
+ * skiing with, put the alarm on the calendar, or hand the destination to a
+ * navigation app. Below them the plan admits its age and offers to ask again:
+ * a recommendation computed at 5:02 should say so at 6:40.
  */
-export function PlanActions({ plan, generatedAt, onRefresh, onShareSnow, nowTick }: PlanActionsProps) {
+export function PlanActions({ plan, generatedAt, onRefresh, nowTick }: PlanActionsProps) {
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,17 +45,12 @@ export function PlanActions({ plan, generatedAt, onRefresh, onShareSnow, nowTick
   return (
     <div className="planactions">
       <div className="planactions-buttons">
-        <button type="button" className="planactions-button" onClick={share}>
-          Share plan
+        <button type="button" className="planactions-button" onClick={share} aria-label="Share plan">
+          Share
         </button>
-        {onShareSnow && (
-          <button type="button" className="planactions-button" onClick={onShareSnow} aria-haspopup="dialog">
-            Share the snow
-          </button>
-        )}
         {canCalendar && (
-          <button type="button" className="planactions-button" onClick={calendar}>
-            Add to calendar
+          <button type="button" className="planactions-button" onClick={calendar} aria-label="Add to calendar">
+            Calendar
           </button>
         )}
         <a
@@ -69,15 +62,15 @@ export function PlanActions({ plan, generatedAt, onRefresh, onShareSnow, nowTick
         >
           Navigate ↗
         </a>
+      </div>
+      <div className="planactions-meta">
+        <p aria-live="polite">{status ?? (generatedAt ? `Updated ${relativeAge(generatedAt, nowTick)}` : '')}</p>
         {onRefresh && (
-          <button type="button" className="planactions-button is-quiet" onClick={onRefresh}>
+          <button type="button" className="linkbutton" onClick={onRefresh}>
             Refresh
           </button>
         )}
       </div>
-      <p className="planactions-meta" aria-live="polite">
-        {status ?? (generatedAt ? `Updated ${relativeAge(generatedAt, nowTick)}` : '')}
-      </p>
     </div>
   );
 }

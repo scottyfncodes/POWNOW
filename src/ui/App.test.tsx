@@ -465,6 +465,13 @@ describe('POW NOW', () => {
 });
 
 describe('another day', () => {
+  it('offers today, tomorrow and the weekend by name, and nothing that reads like a count', () => {
+    vi.setSystemTime(new Date(2026, 11, 29, 6, 30));
+    render(<App />);
+    const chips = within(screen.getByRole('group', { name: 'Which day' })).getAllByRole('button').map((chip) => chip.firstChild!.textContent);
+    expect(chips).toEqual(['Today', 'Tomorrow', 'Sat', 'Sun', 'Other']);
+  });
+
   it('ranks a future day as a projection, and says so on the page and the plan', async () => {
     render(<App />);
     await untilRanked();
@@ -1005,7 +1012,11 @@ describe('your ride — the rider settings', () => {
 describe('what you do with the answer', () => {
   it('offers share, calendar and refresh on today\'s card, and reports the plan\'s age', async () => {
     await tapNow();
-    expect(screen.getByRole('button', { name: /share plan/i })).toBeInTheDocument();
+    // Right under the day they act on, ahead of the reasons.
+    const share = screen.getByRole('button', { name: /share plan/i });
+    const why = screen.getByRole('heading', { name: /^why /i });
+    expect(share.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(share.parentElement!.children).toHaveLength(3);
     expect(screen.getByRole('button', { name: /add to calendar/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^refresh$/i })).toBeInTheDocument();
     expect(screen.getByText(/Updated just now/)).toBeInTheDocument();
