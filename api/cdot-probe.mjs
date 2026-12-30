@@ -12,11 +12,26 @@ const held = new Map();
 
 const redact = (text) => text.split(KEY).join('[key]').split(encodeURIComponent(KEY)).join('[key]');
 
-async function read(name) {
-  const copy = held.get(name);
+/** Pages: `next-offset` comes back as a Python bytes literal (b'...'), so both spellings are tried on request. */
+async function read(name, { page = 1, mode = 'strip', limit = 0 } = {}) {
+  let offset = '';
+  let seen = null;
+  for (let at = 1; at <= page; at += 1) {
+    seen = await readPage(name, offset, limit);
+    if (at === page) break;
+    const next = seen.nextOffset;
+    if (!next || next === 'None') return { ...seen, body: { features: [] }, ended: at };
+    offset = mode === 'strip' ? next.replace(/^b'|'$/g, '') : next;
+  }
+  return seen;
+}
+
+async function readPage(name, offset, limit) {
+  const id = `${name}|${offset}|${limit}`;
+  const copy = held.get(id);
   if (copy && Date.now() - copy.at < HOLD_MS) return copy.value;
   const value = (async () => {
-    const response = await fetch(`${BASE}/${name}?apiKey=${encodeURIComponent(KEY)}`, { signal: AbortSignal.timeout(20_000) });
+    const response = await fetch(`${BASE}/${name}?apiKey=${encodeURIComponent(KEY)}${limit ? `&limit=${limit}` : ''}${offset ? `&offset=${encodeURIComponent(offset)}` : ''}`, { signal: AbortSignal.timeout(20_000) });
     const text = await response.text();
     let body = null;
     try {
@@ -26,7 +41,7 @@ async function read(name) {
     }
     return { status: response.status, bytes: text.length, readAt: new Date().toISOString(), nextOffset: response.headers.get('next-offset'), headerNames: [...response.headers.keys()], body };
   })();
-  held.set(name, { at: Date.now(), value });
+  held.set(id, { at: Date.now(), value });
   return value;
 }
 
@@ -59,7 +74,11 @@ export default async function handler(req, res) {
   };
   if (req.method !== 'GET' || Date.now() > EXPIRES_AT || !KEY || !FEEDS.has(feed)) return send(404, { error: 'Not found.' });
   try {
-    const { body, ...about } = await read(feed);
+    const { body, ...about } = await read(feed, {
+      page: Math.min(6, Math.max(1, Number(query.get('page')) || 1)),
+      mode: query.get('mode') === 'raw' ? 'raw' : 'strip',
+      limit: Math.min(1000, Math.max(0, Number(query.get('limit')) || 0)),
+    });
     const features = Array.isArray(body?.features) ? body.features : [];
     const wanted = (query.get('match') ?? '').toLowerCase().slice(0, 60);
     const chosen = wanted ? features.filter((feature) => JSON.stringify(feature?.properties ?? {}).toLowerCase().includes(wanted)) : features;
