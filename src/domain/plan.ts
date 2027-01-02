@@ -175,6 +175,8 @@ export interface DepartureOption {
   score: number;
   /** True when this is the recommended departure. */
   recommended: boolean;
+  /** Why leaving at this time leaves too little skiing for the drive, or null. */
+  notWorthIt: string | null;
   /** Sleep cost relative to the earliest evaluated departure, minutes. */
   extraSleep: Minutes;
 }

@@ -420,7 +420,7 @@ describe('POW NOW', () => {
     expect(screen.getByRole('button', { name: /back to the sweet spot/i })).toBeInTheDocument();
     const panel = screen.getByRole('heading', { name: /when to leave/i }).closest('section')!;
     expect(
-      within(panel).getByText(/costs you|worth the alarm|a little later/i),
+      within(panel).getByText(/costs you|worth the alarm|a little later|^not worth the drive at/i),
     ).toBeInTheDocument();
   });
 

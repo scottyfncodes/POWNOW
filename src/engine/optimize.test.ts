@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFERENCES, OPTIMIZER_CONFIG } from '@/config/weights';
+import { DEFAULT_PREFERENCES, LATE_START, OPTIMIZER_CONFIG } from '@/config/weights';
 import { at } from '@/domain/time';
 import { sampleCurve } from '@/lib/curve';
 import { testInputs, testOperations, testTravel, testWeather } from '@/test/fixtures';
 import { optimizeDay } from './optimize';
+import { tooMuchRoad } from './picks';
+import { buildPlan } from './plan';
 import { buildSnowClock } from './snowClock';
 import type { DayInputs } from './inputs';
 
@@ -145,6 +147,52 @@ describe('morning departure optimisation', () => {
     );
     const best = departureOptions.find((o) => o.recommended)!;
     for (const option of departureOptions) expect(option.score).toBeLessThanOrEqual(best.score);
+  });
+});
+
+describe('a late start', () => {
+  /** January 2, 2027 at Winter Park: old firm snow, a gale that dies at noon, and a road that empties by then. */
+  const windyMorning = () => {
+    const weather = testWeather({ daysSinceStorm: 7 });
+    const gusts = (minute: number) => sampleCurve([{ minute: at(9), value: 70 }, { minute: at(11), value: 62 }, { minute: at(14), value: 15 }], minute);
+    const hourly = weather.hourly.map((hour) => ({ ...hour, windGustMph: gusts(hour.minute), windMph: gusts(hour.minute) * 0.6 }));
+    const clears = (minute: number) => sampleCurve([{ minute: at(8), value: 1 }, { minute: at(11, 30), value: 0 }], minute);
+    return {
+      ...testInputs({
+        weather: { ...weather, hourly },
+        outbound: testTravel({ direction: 'outbound', duration: (minute) => 82 + 20 * clears(minute), congestion: (minute) => 0.7 * clears(minute) }),
+        inbound: testTravel({ direction: 'return', duration: () => 116 }),
+      }),
+      now: at(7, 30),
+    };
+  };
+
+  it('is never advised because the afternoon is nicer: the morning is skiing too', () => {
+    const { clock, departure } = run(windyMorning());
+    expect(departure!.firstTurn - clock.open).toBeLessThanOrEqual(LATE_START.graceMinutes + 30);
+  });
+
+  it('is said on the score, and only past the first hour', () => {
+    const early = buildPlan({ ...testInputs(), now: at(7) }).score.penalties;
+    const late = buildPlan({ ...testInputs(), now: at(10) }).score.penalties;
+    expect(early.some((penalty) => penalty.label.startsWith('First turn'))).toBe(false);
+    expect(late.find((penalty) => penalty.label.startsWith('First turn'))).toMatchObject({ label: 'First turn 3h32 after the lifts open' });
+  });
+
+  it('at any hour, a day is worth its drive or says it is not, and so is every time in its window', () => {
+    const verdicts = [7, 8, 9, 10, 11, 12].map((hour) => {
+      const plan = buildPlan({ ...testInputs(), now: at(hour) });
+      if (!plan.departure || !plan.return) return 'none';
+      const road = tooMuchRoad(plan.return.mountainMinutes, plan.departure.driveMinutes + plan.return.driveMinutes, DEFAULT_PREFERENCES.sleepVsSend);
+      expect(plan.notWorthIt).toBe(road);
+      if (road !== null) return 'not worth it';
+      const inWindow = plan.departureOptions.filter((option) => option.departure >= plan.leaveWindow!.from && option.departure <= plan.leaveWindow!.to);
+      expect(inWindow.every((option) => option.notWorthIt === null)).toBe(true);
+      return 'go';
+    });
+    expect(verdicts[0]).toBe('go');
+    expect(verdicts).toContain('not worth it');
+    expect(verdicts.lastIndexOf('go')).toBeLessThan(verdicts.indexOf('not worth it'));
   });
 });
 

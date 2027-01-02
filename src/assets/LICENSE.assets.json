@@ -1,0 +1,8 @@
+{
+  "google-maps-logo-white.svg": {
+    "license": "LicenseRef-Google-Maps-Platform-Attribution",
+    "attribution": "Google Maps",
+    "source": "https://developers.google.com/maps/documentation/routes/policies",
+    "notes": "Google's trademark, not ours and not open. Google's Routes policies ask for this logo beside drive times that came from Google, and that is the only place it may appear: unmodified, 16 to 19 px tall, with its clear space (GoogleMapsAttribution.tsx)."
+  }
+}

@@ -73,8 +73,21 @@ January 1, 2027, 8 to 10 stretches each. Typical miss, in minutes:
 - **"Same as now" beat POW NOW on those afternoons** because the pattern it
   faded toward was too big. The 90 minute fade stays until it is checked
   against the corrected pattern.
-- **Not checked yet:** a morning drive up (GitHub started every morning run 5
-  to 7 hours late), an ordinary Saturday or Sunday, and a storm.
+- **Not checked yet:** an ordinary Saturday or Sunday, and a storm.
+
+Saturday January 2, 2027, the first morning drive up, 7:46 to 9:16 a.m., 8
+stretches, 56 checks. Typical miss: usual pattern 8.9 minutes, POW NOW 30
+minutes ahead 2.4, 60 minutes ahead 4.3, an empty road 3.4.
+
+- **The westbound rush did not come.** In its usual hours the pattern said 19
+  minutes too long, while an empty road was within 3. Nothing came unexpected.
+- **Nothing is changed for it.** One holiday Saturday is one day, it began after
+  the earliest rush hours, and snow was old. Weekend sizes wait for ordinary
+  Saturdays and Sundays.
+
+GitHub starts the morning run 5 to 7 hours late, after the drive up is over. On
+weekend mornings in January 2027 it is also started by hand at 5:14 a.m. with
+"Run workflow", which starts at once.
 
 Every drive time on the card is therefore shown as a span (`driveRange` in
 `engine/plan.ts`): the short end keeps a quarter of the expected delay, the

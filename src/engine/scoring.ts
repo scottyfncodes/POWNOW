@@ -1,4 +1,4 @@
-import { DEFAULT_WEIGHTS, type RiderPreferences, type ScoringWeights } from '@/config/weights';
+import { DEFAULT_WEIGHTS, LATE_START, type RiderPreferences, type ScoringWeights } from '@/config/weights';
 import { type RoadCondition, runsOpenLabel } from '@/domain/conditions';
 import type {
   DayScore,
@@ -138,6 +138,11 @@ export function scoreDay(input: ScoreInput): DayScore {
         points: Math.min(25, Math.round(overrun * 0.12 * 10) / 10),
       });
     }
+  }
+  if (departure) {
+    const late = departure.firstTurn - clock.open;
+    const points = Math.round(Math.max(0, late - LATE_START.graceMinutes) * LATE_START.pointsPerMinute * 10) / 10;
+    if (points > 0) penalties.push({ label: `First turn ${formatDuration(late)} after the lifts open`, points });
   }
   // Before any ceiling: ceilings are flat, so comparing plans on them alone would tie.
   const uncapped = clamp(weighted - penalties.reduce((sum, p) => sum + p.points, 0), 0, 100);

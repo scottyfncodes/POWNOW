@@ -11,6 +11,7 @@ import type { DepartureOption, HomeOption, ReturnOption, SnowClock, TimingIssue,
 import { clamp, formatDuration, minuteRange, overlapMinutes, type MinuteOfDay } from '@/domain/time';
 import type { DayInputs } from './inputs';
 import { createQualityIntegral, untrackedAt } from './snowClock';
+import { tooMuchRoad } from './picks';
 import { riskCeiling, scoreDay } from './scoring';
 import { travelAt, trafficLightFor } from './travel';
 import { windowAround } from './windows';
@@ -190,6 +191,8 @@ export function optimizeDay(
     trafficLight: trafficLightFor(candidate.congestionBack),
   });
 
+  const roadRulesOut = (candidate: Candidate) => tooMuchRoad(candidate.mountainMinutes, candidate.driveOut + candidate.driveBack, preferences.sleepVsSend);
+
   const toDeparture = (candidate: Candidate): DepartureOption => ({
     departure: Math.round(candidate.departure),
     arrival: Math.round(candidate.arrival),
@@ -202,6 +205,7 @@ export function optimizeDay(
     qualityMinutes: Math.round(candidate.skiQualityMinutes),
     score: 0,
     recommended: false,
+    notWorthIt: roadRulesOut(candidate),
     extraSleep: Math.round(candidate.departure - gridStart),
   });
 
@@ -247,14 +251,17 @@ export function optimizeDay(
   const returnCandidates = candidates
     .filter((candidate) => Math.round(candidate.departure) === bestDepartureOption.departure)
     .sort((a, b) => a.leaveMountain - b.leaveMountain);
+  // Going home early to beat the traffic is no good if it leaves a day that wasn't worth the drive up.
+  const worthStayingFor = returnCandidates.filter((candidate) => roadRulesOut(candidate) === null);
 
   const bestReturnCandidate =
-    returnCandidates.reduce<{ candidate: Candidate; score: number } | null>((top, candidate) => {
+    (worthStayingFor.length > 0 ? worthStayingFor : returnCandidates).reduce<{ candidate: Candidate; score: number } | null>((top, candidate) => {
       const score = rate(bestDepartureOption, toReturn(candidate, candidate)).choose;
       return top === null || score > top.score ? { candidate, score } : top;
     }, null)?.candidate ?? (returnCandidates[0] as Candidate | undefined);
 
   if (!bestReturnCandidate) return whyNoTiming(inputs, outbound, departureGrid, preferences);
+  bestDepartureOption.notWorthIt = roadRulesOut(bestReturnCandidate);
 
   const chooseReturn = new Map<ReturnOption, number>();
   const returnOptions = returnCandidates.map((candidate) => {
@@ -267,12 +274,14 @@ export function optimizeDay(
   });
 
   const ret = returnOptions.find((option) => option.recommended) ?? returnOptions[0] ?? null;
+  // A time to leave is only offered while the day it leaves is still worth the drive.
+  const worthLeavingAt = departureOptions.filter((option) => option === bestDepartureOption || option.notWorthIt === null);
   return {
     departure: bestDepartureOption,
     departureOptions,
     ret,
     returnOptions,
-    leaveWindow: windowAround(departureOptions, bestDepartureOption, (option) => chooseScore.get(option) ?? option.score, (option) => option.departure < bestDepartureOption.departure),
+    leaveWindow: windowAround(worthLeavingAt, bestDepartureOption, (option) => chooseScore.get(option) ?? option.score, (option) => option.departure < bestDepartureOption.departure),
     homeWindow: ret && windowAround(returnOptions, ret, (option) => chooseReturn.get(option) ?? option.score, (option) => option.mountainMinutes >= WINDOW.leastSkiMinutes && option.homeArrival <= Math.max(preferences.latestHomeArrival, ret.homeArrival)),
     unavailableReason: null,
     timingIssue: null,

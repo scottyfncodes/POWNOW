@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { SkiDayPlan } from '@/domain/plan';
 import { buildPlan } from '@/engine/plan';
@@ -49,6 +49,14 @@ describe('an estimated drive is never shown as a verified one', () => {
     unmount();
     render(<YourDay plan={plan} />);
     expect(screen.getByText(/drive times: estimated/i)).toBeInTheDocument();
+  });
+
+  it('says when a later start stops being worth the drive, and why at that time', () => {
+    const plan = estimatedPlan();
+    render(<DepartureWhatIf plan={plan} />);
+    expect(screen.getByText(/not worth the drive after \d+:\d\d [AP]M/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: String(plan.departureOptions.length - 1) } });
+    expect(screen.getByText(/^Not worth the drive at .* of driving for .* on snow\.$/)).toBeInTheDocument();
   });
 
   it('shows ESTIMATE, never LIVE, in the data sources and the day badge', () => {
