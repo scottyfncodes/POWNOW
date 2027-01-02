@@ -34,13 +34,14 @@ const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws
 const { look, quietDay, report } = await vite.ssrLoadModule('/src/validation/corridorCheck.ts');
 
 const samples = [];
+const conditions = [];
 const looks = { tried: 0, failed: 0, noRoadReport: 0 };
 let done = false;
 
 async function finish(code = 0) {
   if (done) return;
   done = true;
-  const text = report(samples, looks);
+  const text = report(samples, looks, conditions);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
   await vite.close();
@@ -68,6 +69,7 @@ for (;;) {
     // A stretch CDOT has not republished since the last look is the same measurement.
     const fresh = seen.samples.filter((sample) => !samples.some((old) => old.stretch === sample.stretch && old.leg === sample.leg && old.atMs === sample.atMs));
     samples.push(...fresh);
+    conditions.push(seen.conditions);
     if (!seen.roadReport) looks.noRoadReport += 1;
     console.error(`look ${looks.tried}: ${fresh.length} new measurements`);
   }

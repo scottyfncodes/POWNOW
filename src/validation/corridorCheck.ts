@@ -6,12 +6,17 @@ import type { DateKey } from '@/domain/dates';
 import type { AccessRoute } from '@/domain/mountain';
 import type { RoadStatus } from '@/domain/road';
 import { formatClock, HOUR, type MinuteOfDay, type Minutes } from '@/domain/time';
-import { trafficDay } from '@/domain/trafficDay';
+import { trafficDay, type TrafficDayKind } from '@/domain/trafficDay';
 import { corridorLeg, READING_FADE_MINUTES, readingFor, readingWeight, stretchOf } from '@/engine/corridor';
+import { hourAt, recentSnowIn } from '@/engine/driveWeather';
 import { makeContext } from '@/engine/inputs';
 import { localClock } from '@/history/recommendationSnapshot';
 import { CdotTravelTimesProvider } from '@/providers/live/cdotTravelTimes';
-import { CotripRoadProvider } from '@/providers/live/cotripRoad';
+import { CotripRoadProvider, eventMatches, isFullClosure, type RoadEvent, type RoadEventsResponse } from '@/providers/live/cotripRoad';
+import { cachedJson } from '@/providers/live/fetchCache';
+import { NwsAlertsProvider } from '@/providers/live/nwsAlerts';
+import { OpenMeteoWeatherProvider } from '@/providers/live/openMeteoWeather';
+import type { ProviderContext } from '@/providers/types';
 
 /**
  * How close POW NOW's highway times come to what CDOT measures (docs/checking-i70.md).
@@ -54,6 +59,38 @@ export interface Sample {
   snow: boolean;
 }
 
+/** An incident on the watched highway, reduced to what a count needs. `key` tells two apart and is never printed. */
+export interface Incident {
+  key: string;
+  kind: 'crash' | 'closure' | 'lane closure' | 'express lane open';
+  legs: readonly Leg[];
+}
+
+/** What surrounded one look at the road. Null means that source did not answer, which is not "nothing happening". */
+export interface Conditions {
+  minute: MinuteOfDay;
+  incidents: Incident[] | null;
+  /** Forecast for this hour, the worst of the corridor's weather points: inches over the last 3 hours, and gusts. */
+  weather: { snowIn: number; gustMph: number } | null;
+  /** Names of the NWS alerts in force along the corridor. */
+  alerts: string[] | null;
+}
+
+/** C-470 to Vail, the highway the watched stretches cover. */
+const WATCHED = { routeName: 'I-70', markers: [176, 260] as [number, number] };
+
+export function incidentsIn(events: readonly RoadEvent[]): Incident[] {
+  return events.flatMap((event): Incident[] => {
+    if (event.kind !== 'incident' || !eventMatches(event, WATCHED)) return [];
+    const type = event.type ?? '';
+    const lanes = (event.laneImpacts ?? []).some((impact) => impact.closedLaneTypes?.some((lane) => /\blanes?\b/i.test(lane) && !/shoulder/i.test(lane)));
+    const kind = isFullClosure(event) ? 'closure' : /crash/i.test(type) ? 'crash' : /^mexl open/i.test(type) ? 'express lane open' : lanes ? 'lane closure' : null;
+    if (!kind) return [];
+    const way = event.direction?.toLowerCase() ?? '';
+    return [{ key: [type, event.startMarker, event.startTime].join('|'), kind, legs: way.startsWith('w') ? ['outbound'] : way.startsWith('e') ? ['return'] : LEGS }];
+  });
+}
+
 const routes: { route: AccessRoute; leg: Leg }[] = TRIPS.flatMap((id) => {
   const route = MOUNTAINS.find((mountain) => mountain.id === id)?.accessRoutes.find((candidate) => candidate.originId === 'denver');
   return route ? LEGS.map((leg) => ({ route, leg })) : [];
@@ -80,7 +117,7 @@ export function sampleOf(reading: CorridorReading, leg: Leg, road: RoadStatus | 
 export const quietDay = (nowMs: number): boolean => ['weekday', 'holiday-quiet'].includes(trafficDay(localClock(nowMs, 'America/Denver').today).kind);
 
 /** One look at the road, through the same proxy and providers the app uses. */
-export async function look(apiBaseUrl: string, nowMs: number): Promise<{ samples: Sample[]; roadReport: boolean } | { failed: string }> {
+export async function look(apiBaseUrl: string, nowMs: number): Promise<{ samples: Sample[]; roadReport: boolean; conditions: Conditions } | { failed: string }> {
   const { today: date, now: minute } = localClock(nowMs, 'America/Denver');
   const context = makeContext(date, date, minute);
   const times = await new CdotTravelTimesProvider({ apiBaseUrl }).getSegments(context);
@@ -96,7 +133,28 @@ export async function look(apiBaseUrl: string, nowMs: number): Promise<{ samples
     if (status.status !== 'ok') roadReport = false;
     seen.set(reading.segment.id, sampleOf(reading, leg, status.status === 'ok' ? status.data : null, date, minute));
   }
-  return { samples: [...seen.values()], roadReport };
+  return { samples: [...seen.values()], roadReport, conditions: await conditionsAt(apiBaseUrl, context, minute) };
+}
+
+/** Each source fails alone: a missing forecast must not cost the morning its measurements. */
+async function conditionsAt(apiBaseUrl: string, context: ProviderContext, minute: MinuteOfDay): Promise<Conditions> {
+  const points = CORRIDOR_PROFILES.find((profile) => profile.highway === WATCHED.routeName)?.weatherPoints ?? [];
+  const nws = new NwsAlertsProvider();
+  const [roads, weather, alerts] = await Promise.all([
+    // The same request the road report above just made, answered from its cache.
+    cachedJson<RoadEventsResponse>(`${apiBaseUrl}/api/road-conditions`, { timeoutMs: 10_000, ttlMs: 5 * 60_000 }).catch(() => null),
+    new OpenMeteoWeatherProvider({ apiBaseUrl }).getDriveWeather(points, context).catch(() => null),
+    Promise.all(points.map((place) => nws.getAlertsAt(place.point, context).catch(() => null))),
+  ]);
+  const hours = weather?.status === 'ok' ? Object.values(weather.data).filter((place) => hourAt(place, minute)) : [];
+  const heard = alerts.flatMap((answer) => (answer?.status === 'ok' ? [answer.data] : []));
+  return {
+    minute,
+    incidents: roads?.value.events && roads.value.feeds?.incidents !== false ? incidentsIn(roads.value.events) : null,
+    weather: hours.length ? { snowIn: Math.max(...hours.map((place) => recentSnowIn(place, minute) ?? 0)), gustMph: Math.max(...hours.map((place) => hourAt(place, minute)!.gustMph)) } : null,
+    // A point that did not answer could hold the one alert that matters.
+    alerts: heard.length === points.length ? [...new Set(heard.flat().map((alert) => alert.event))].sort() : null,
+  };
 }
 
 /* ------------------------------------------------------------------ scoring */
@@ -158,14 +216,65 @@ const signed = (value: number) => (Math.abs(value) < 0.05 ? '0.0' : `${value > 0
 const row = (cells: string[]) => `| ${cells.join(' | ')} |`;
 const statCells = (stats: ErrorStats | null) => (stats ? [`${stats.checks}`, `${one(stats.off)} min`, `${signed(stats.bias)} min`, `${stats.worst} min`, `${Math.round(stats.close * 100)}%`] : ['0', 'no data', '', '', '']);
 
+const DAY_NAMES: Record<TrafficDayKind, string> = {
+  weekday: 'an ordinary weekday', friday: 'an ordinary Friday', saturday: 'an ordinary Saturday', sunday: 'an ordinary Sunday', getaway: 'a getaway day',
+  holiday: 'a holiday weekend day', 'holiday-midweek': 'a weekday in a holiday period', 'holiday-return': 'a holiday return day', 'holiday-quiet': 'the holiday itself',
+};
+/** Gusts from here are worth naming beside a slow road. */
+const WINDY_MPH = 35;
+const WAYS: Record<Leg, string> = { outbound: 'Westbound', return: 'Eastbound' };
+const hourOf = (minute: MinuteOfDay) => Math.floor(minute / HOUR) * HOUR;
+
+/** What was reported and forecast around these samples and looks, in a few words. */
+function surroundings(leg: Leg, samples: readonly Sample[], looks: readonly Conditions[]): string {
+  const incidents = new Map(looks.flatMap((seen) => seen.incidents ?? []).filter((incident) => incident.legs.includes(leg)).map((incident) => [incident.key, incident.kind]));
+  const count = (kind: Incident['kind']) => [...incidents.values()].filter((other) => other === kind).length;
+  const weather = looks.flatMap((seen) => seen.weather ?? []);
+  const snow = Math.max(0, ...weather.map((seen) => seen.snowIn));
+  const gust = Math.max(0, ...weather.map((seen) => seen.gustMph));
+  const notes = [
+    samples.some((sample) => sample.snow) && 'snow or traction law reported',
+    ...(['crash', 'closure', 'lane closure'] as const).map((kind) => count(kind) > 0 && `${kind} reported: ${count(kind)}`),
+    count('express lane open') > 0 && 'express lane open',
+    snow >= 0.1 && `${one(snow)} in of snow forecast`,
+    gust >= WINDY_MPH && `gusts to ${Math.round(gust)} mph forecast`,
+    looks.every((seen) => seen.incidents === null) && 'incidents unknown',
+    weather.length === 0 && 'weather unknown',
+  ].filter(Boolean);
+  return notes.join(', ') || 'nothing notable';
+}
+
+/** Hour by hour and by direction: whether the surge came, how wrong the app was, and what was going on. */
+function hourRows(samples: readonly Sample[], conditions: readonly Conditions[]): string[] {
+  const ahead = forecastsFor(samples, HORIZONS[0]!);
+  return LEGS.flatMap((leg) =>
+    [...new Set(samples.filter((sample) => sample.leg === leg).map((sample) => hourOf(sample.minute)))].sort((a, b) => a - b).map((hour) => {
+      const inHour = (sample: Sample) => sample.leg === leg && hourOf(sample.minute) === hour;
+      const own = samples.filter(inHour);
+      const pattern = errorOf(own.map((sample) => ({ said: sample.pattern, measured: sample.measured })))!;
+      const forecast = errorOf(ahead.filter(({ sample }) => inHour(sample)).map(({ sample, forecast: said }) => ({ said, measured: sample.measured })));
+      const share = (minutesOf: (sample: Sample) => Minutes) => `${own.filter((sample) => isSlow(minutesOf(sample), sample)).length} of ${own.length}`;
+      return row([WAYS[leg], formatClock(hour), share((sample) => sample.pattern), share((sample) => sample.measured), `${signed(pattern.bias)} min`, forecast ? `${one(forecast.off)} min` : 'no data', surroundings(leg, own, conditions.filter((seen) => hourOf(seen.minute) === hour))]);
+    }),
+  );
+}
+
 /** Markdown. Aggregates only: a reader learns how wrong POW NOW was, not what CDOT published. */
-export function report(samples: readonly Sample[], looks: { tried: number; failed: number; noRoadReport: number }): string {
+export function report(samples: readonly Sample[], looks: { tried: number; failed: number; noRoadReport: number }, conditions: readonly Conditions[] = []): string {
   const days = [...new Set(samples.map((sample) => sample.date))].sort();
   const lines = [`# I-70 predictions against CDOT's measured times`, ''];
   if (samples.length === 0) return [...lines, `No measured times in ${looks.tried} looks (${looks.failed} failed). Nothing was checked.`].join('\n');
   const minutes = samples.map((sample) => sample.minute);
   lines.push(
     `${days.join(', ')}, between ${formatClock(Math.min(...minutes))} and ${formatClock(Math.max(...minutes))} Mountain. ${samples.length} measurements of ${new Set(samples.map((sample) => sample.stretch)).size} stretches. ${looks.tried - looks.failed} of ${looks.tried} looks answered${looks.noRoadReport ? `, ${looks.noRoadReport} without a road report` : ''}.`,
+    '',
+    ...days.map((day) => {
+      const { kind, holiday } = trafficDay(day);
+      return `${day}: ${DAY_NAMES[kind]}${holiday ? ` (${holiday})` : ''}.`;
+    }),
+    conditions.length === 0 || conditions.some((seen) => seen.alerts === null)
+      ? 'Weather alerts: not known for the whole time.'
+      : `Weather alerts along the way: ${[...new Set(conditions.flatMap((seen) => seen.alerts ?? []))].sort().join(', ') || 'none'}.`,
     '',
     'Measured is an observation by CDOT of a highway stretch, never a door to door drive. "Over" above zero means POW NOW said longer than it was.',
     '',
@@ -205,6 +314,14 @@ export function report(samples: readonly Sample[], looks: { tried: number; faile
     `- Came unexpected: ${calls.missed} (${when(calls.missedHours)})`,
     `- Expected and did not come: ${calls.falseAlarm} (${when(calls.falseHours)})`,
     `- Quiet as expected: ${calls.quiet}`,
+    '',
+    '## Hour by hour',
+    '',
+    'Counts are checks that were, or were expected to be, slow. Roads and incidents are as CDOT reported them. Snow and wind are forecasts for the highest points, not measurements. Something happening in the same hour is not proof it was the cause.',
+    '',
+    row(['Way', 'Hour', 'Surge expected', 'Surge came', 'Usual pattern over', `Miss ${HORIZONS[0]} min ahead`, 'Around it']),
+    row(Array(7).fill('---')),
+    ...hourRows(samples, conditions),
     '',
     'One day is one day. Change `src/data/corridorProfiles/i70Mountain.ts` only when several of the same kind of day agree.',
   );
