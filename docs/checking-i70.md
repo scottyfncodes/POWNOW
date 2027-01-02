@@ -24,7 +24,19 @@ minutes: overall, in the usual rush hours, with snow or a traction law
 reported, and with a closure reported. Then whether the rush came when the
 pattern says it does, by hour and direction.
 
-Those are POW NOW's errors. CDOT's own times are held in memory, never written
+Each report also names the kind of day and any holiday, and sets every hour
+beside what was going on:
+
+| Beside each hour | Kind | From |
+|---|---|---|
+| Snow or a traction law, crashes, closures, shut lanes, the express lane open | Reported by CDOT, as counts only | the road report the app already reads |
+| Snow over the last 3 hours and gusts, at the worst of the corridor's high points | **Forecast**, never a measurement | Open-Meteo, through `/api/weather` |
+| Winter storm and other warnings | Issued by the NWS | `api.weather.gov` |
+
+A source that does not answer is written as unknown, never as quiet. Two things
+in the same hour are not proof that one caused the other.
+
+The travel errors are POW NOW's own. CDOT's own times are held in memory, never written
 to a file, a log or the summary, and end with the run.
 
 ## Running it
@@ -38,7 +50,8 @@ to a file, a log or the summary, and end with the run.
 - **Now:** Actions, "Check I-70 times", Run workflow. Or
   `npm run check:i70 -- --hours 3`. Stopping it early still prints the report.
 - **Cost:** none on GitHub for a public repository. On the live site, two
-  requests every 15 minutes, answered from the caches riders share.
+  CDOT requests and one for weather every 15 minutes, answered from the caches
+  riders share.
 
 ## Using it
 
@@ -82,12 +95,14 @@ minutes ahead 2.4, 60 minutes ahead 4.3, an empty road 3.4.
 - **The westbound rush did not come.** In its usual hours the pattern said 19
   minutes too long, while an empty road was within 3. Nothing came unexpected.
 - **Nothing is changed for it.** One holiday Saturday is one day, it began after
-  the earliest rush hours, and no new snow had fallen for a week. Weekend sizes wait for ordinary
-  Saturdays and Sundays.
+  the earliest rush hours, and no new snow had fallen for a week. Weekend
+  sizes wait for ordinary Saturdays and Sundays.
 
 GitHub starts the morning run 5 to 7 hours late, after the drive up is over.
-"Run workflow" starts at once, so a weekend morning has to be started that way,
-by 5:15 a.m., until the schedule itself is fixed.
+"Run workflow" starts at once, so for January 2027 a Claude scheduled task
+starts a 5.5 hour run at 5:14 a.m. every Saturday and Sunday. It only observes:
+the whole month is summarised on January 31, and nothing is changed before that
+on the strength of one day.
 
 Every drive time on the card is therefore shown as a span (`driveRange` in
 `engine/plan.ts`): the short end keeps a quarter of the expected delay, the
