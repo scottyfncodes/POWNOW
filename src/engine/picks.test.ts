@@ -3,7 +3,7 @@ import { cannotMakeIt, type SkiDayPlan } from '@/domain/plan';
 import { at } from '@/domain/time';
 import { testInputs, testParking, testTravel, testWeather } from '@/test/fixtures';
 import { buildPlan, driveRange } from './plan';
-import { driveNotWorthIt, otherPicks, stayHomeReason, tradeWords } from './picks';
+import { driveNotWorthIt, otherPicks, stayHomeReason, tooMuchRoad, tradeWords } from './picks';
 
 const base = buildPlan(testInputs({ weather: testWeather({ overnightSnowIn: 2 }) }));
 
@@ -74,9 +74,16 @@ describe('staying home', () => {
   });
 
   it('lets a rider who sends it drive further for the same snow', () => {
-    const { departure, return: home, outlook } = day('far', { up: 175, back: 175, skiing: 200 });
+    const { departure, return: home, outlook } = day('far', { up: 330, back: 330, skiing: 360 });
     expect(driveNotWorthIt(departure, home, outlook, 0.6)).not.toBeNull();
     expect(driveNotWorthIt(departure, home, outlook, 1)).toBeNull();
+  });
+
+  it('asks a short day to last at least as long as its drive, whoever is driving', () => {
+    for (const sleepVsSend of [0, 0.6, 1]) {
+      expect(tooMuchRoad(134, 198, sleepVsSend)).toBe('3h18 of driving for 2h14 on snow.');
+      expect(tooMuchRoad(134, 130, sleepVsSend)).toBeNull();
+    }
   });
 
   it('leaves a day nobody can make to the line that says so', () => {

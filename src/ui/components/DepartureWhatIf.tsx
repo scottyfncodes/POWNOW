@@ -31,6 +31,9 @@ export function DepartureWhatIf({ plan }: { plan: SkiDayPlan }) {
   const recommended = options[recommendedIndex] as DepartureOption;
   const primeDelta = selected.primeCaptured - recommended.primeCaptured;
   const light = trafficLightFor(selected.congestion);
+  // Five-minute times, like the window beside it. Null when every time is worth it, or none is.
+  const lastWorthIt = options.filter((option) => option.notWorthIt === null).at(-1);
+  const tooLateAfter = lastWorthIt && lastWorthIt !== options.at(-1) ? Math.floor(lastWorthIt.departure / 5) * 5 : null;
   // With no weather feed, "prime snow" and the score are stand-ins; show the drive, not them.
   const snowKnown = plan.snowState !== 'unavailable';
 
@@ -42,6 +45,7 @@ export function DepartureWhatIf({ plan }: { plan: SkiDayPlan }) {
         </h2>
         <p className="panel-head-note">
           Best window <strong>{plan.leaveWindow ? windowLabel(plan.leaveWindow) : formatClock(recommended.departure)}</strong>
+          {tooLateAfter !== null && `, not worth the drive after ${formatClock(tooLateAfter)}`}
         </p>
       </header>
 
@@ -108,9 +112,11 @@ export function DepartureWhatIf({ plan }: { plan: SkiDayPlan }) {
       </div>
 
       <p className="whatif-verdict">
-        {snowKnown
-          ? departureVerdict(selected, recommended)
-          : `Without snow data, this is about the drive: ${formatDuration(selected.driveMinutes)} leaving at ${formatClock(selected.departure)}.`}
+        {selected.notWorthIt
+          ? `Not worth the drive at ${formatClock(selected.departure)}: ${selected.notWorthIt}`
+          : snowKnown
+            ? departureVerdict(selected, recommended)
+            : `Without snow data, this is about the drive: ${formatDuration(selected.driveMinutes)} leaving at ${formatClock(selected.departure)}.`}
       </p>
       {usesGoogleRouting(plan) && <GoogleMapsAttribution />}
     </section>

@@ -640,6 +640,14 @@ Selection is two-stage: the utility function narrows the field, and the
 **published score makes the final call**, so the app can never recommend 4:54am
 while displaying a better number next to 5:30am.
 
+Good snow late in the day is never a reason to skip the day. The score reads
+wind, crowds and the best window over the hours skied, so a first turn more than
+an hour after the lifts open costs points by name (`LATE_START`). And a trip has
+to earn its drive: a short day must last at least as long as the driving, a full
+day can carry more (`WORTH_THE_DRIVE`, `tooMuchRoad`). Past that point a time is
+never offered, "When to leave" says when it comes, and the day reads **Not worth
+the drive** however good the snow.
+
 ### Travel outlook
 
 Each plan carries one read of its own round trip, up and home: Favorable,

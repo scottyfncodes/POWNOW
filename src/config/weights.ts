@@ -156,10 +156,34 @@ export const OPTIMIZER_CONFIG = {
    */
   firstTracksValuePerMinute: 0.22,
   firstTracksMaxMinutes: 60,
-  /** Shortest ski day worth driving for. */
+  /** The shortest time on snow that is looked at. Whether it is worth its drive is `WORTH_THE_DRIVE`'s to say. */
   minSkiMinutes: 90,
   /** How long after last chair we're willing to wait out traffic. */
   maxWaitAfterLastChair: 120,
 } as const;
 
 export type OptimizerConfig = typeof OPTIMIZER_CONFIG;
+
+/**
+ * What a late first turn takes off the day. Wind, crowds and the best window are all read over the hours skied, so
+ * skipping a poor morning used to cost next to nothing: two hours of skiing for one point out of a hundred, and a
+ * small gain in the afternoon wind could send someone off at noon. Our own choices.
+ */
+export const LATE_START = {
+  /** Turning up this long after the lifts open is an ordinary day, and on a firm morning a wise one. */
+  graceMinutes: 60,
+  /** Points out of 100 for each minute after that: a quarter of a point on the card for each hour. */
+  pointsPerMinute: 0.04,
+} as const;
+
+/**
+ * How much driving a day on snow can carry, as minutes in the car for each minute skied. A short day has to last at
+ * least as long as its drive. A full day earns more, from 1.25 for the rider who would rather sleep to 2 for the one
+ * who always sends it, and the days in between are read off the line that joins the two. Our own choices.
+ */
+export const WORTH_THE_DRIVE = {
+  shortDayMinutes: 180,
+  fullDayMinutes: 360,
+  shortDayRatio: 1,
+  fullDayRatio: { sleep: 1.25, send: 2 },
+} as const;

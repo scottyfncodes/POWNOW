@@ -1,6 +1,7 @@
+import { WORTH_THE_DRIVE } from '@/config/weights';
 import { type OutlookState, outlookTitle, type TravelOutlook } from '@/domain/outlook';
 import { cannotMakeIt, type OtherPick, type Recommendation, type SkiDayPlan, tierFor } from '@/domain/plan';
-import { formatDuration, type Minutes } from '@/domain/time';
+import { formatDuration, lerp, type Minutes } from '@/domain/time';
 
 /**
  * What sits either side of the pick: the day with better snow, and the day that asks less. And the answer no
@@ -16,11 +17,6 @@ const MORE_SNOW_POINTS = 8;
 const MOST_EXTRA_DRIVING: Minutes = 90;
 /** A day shorter than this is easy and not worth the gas. */
 const LEAST_SKIING: Minutes = 150;
-/**
- * How many minutes in the car a minute on snow is worth before the drive is the day: 1.25 for the rider who would
- * rather sleep, 2 for the one who always sends it, 1.7 in between.
- */
-const drivingPerSkiMinute = (sleepVsSend: number): number => 1.25 + 0.75 * sleepVsSend;
 /** What a rough road costs the day, in minutes of driving, when two days are compared for ease. */
 const ROAD_EFFORT: Record<OutlookState, Minutes> = { favorable: 0, unknown: 5, elevated: 10, high: 25, avoid: 120 };
 
@@ -44,14 +40,19 @@ const snowPoints = (plan: SkiDayPlan): number | null => {
   return factor && !factor.imputed ? factor.value : null;
 };
 
+/** Why this much skiing does not justify this much driving, however good the snow, or null. */
+export function tooMuchRoad(skiing: Minutes, driving: Minutes, sleepVsSend: number): string | null {
+  const { shortDayMinutes, fullDayMinutes, shortDayRatio, fullDayRatio } = WORTH_THE_DRIVE;
+  const full = lerp(fullDayRatio.sleep, fullDayRatio.send, sleepVsSend);
+  const ratio = lerp(shortDayRatio, full, (skiing - shortDayMinutes) / (fullDayMinutes - shortDayMinutes));
+  return driving > skiing * ratio ? `${formatDuration(driving)} of driving for ${formatDuration(skiing)} on snow.` : null;
+}
+
 /** Why the drive rules a day out on its own, whatever the mountain scores, or null. */
 export function driveNotWorthIt(up: SkiDayPlan['departure'], home: SkiDayPlan['return'], outlook: TravelOutlook, sleepVsSend: number): string | null {
   if (!up || !home) return null;
   if (outlook.state === 'avoid') return outlook.because.text;
-  const driving = up.driveMinutes + home.driveMinutes;
-  return driving > home.mountainMinutes * drivingPerSkiMinute(sleepVsSend)
-    ? `${formatDuration(driving)} of driving for ${formatDuration(home.mountainMinutes)} on snow.`
-    : null;
+  return tooMuchRoad(home.mountainMinutes, up.driveMinutes + home.driveMinutes, sleepVsSend);
 }
 
 const worthGoing = (plan: SkiDayPlan): boolean => plan.departure !== null && plan.notWorthIt === null && tierFor(plan.score.score) !== 'skip';
