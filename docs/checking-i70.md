@@ -82,12 +82,12 @@ minutes ahead 2.4, 60 minutes ahead 4.3, an empty road 3.4.
 - **The westbound rush did not come.** In its usual hours the pattern said 19
   minutes too long, while an empty road was within 3. Nothing came unexpected.
 - **Nothing is changed for it.** One holiday Saturday is one day, it began after
-  the earliest rush hours, and snow was old. Weekend sizes wait for ordinary
+  the earliest rush hours, and no new snow had fallen for a week. Weekend sizes wait for ordinary
   Saturdays and Sundays.
 
-GitHub starts the morning run 5 to 7 hours late, after the drive up is over. On
-weekend mornings in January 2027 it is also started by hand at 5:14 a.m. with
-"Run workflow", which starts at once.
+GitHub starts the morning run 5 to 7 hours late, after the drive up is over.
+"Run workflow" starts at once, so a weekend morning has to be started that way,
+by 5:15 a.m., until the schedule itself is fixed.
 
 Every drive time on the card is therefore shown as a span (`driveRange` in
 `engine/plan.ts`): the short end keeps a quarter of the expected delay, the
