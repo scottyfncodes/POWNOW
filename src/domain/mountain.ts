@@ -11,20 +11,32 @@ export interface GeoPoint {
  */
 export type PassAffiliation = 'epic' | 'ikon' | 'mountain-collective' | 'indy' | 'independent';
 
-/** The passes a rider can say they hold. `independent` is a mountain fact, not a pass anyone owns. */
-export const HOLDABLE_PASSES: readonly PassAffiliation[] = ['epic', 'ikon', 'mountain-collective', 'indy'];
+/**
+ * A pass a rider can hold. Two of a network's products cover different mountains and dates, so "Epic" alone does
+ * not say whether today is free (`data/passes.ts`). `epic` and `ikon` are the full passes, and the ids every saved
+ * setting already uses.
+ */
+export type PassProduct = 'epic' | 'epic-local' | 'keystone-plus' | 'ikon' | 'ikon-base' | 'ikon-session' | 'mountain-collective' | 'indy';
 
-export const PASS_LABELS: Record<PassAffiliation, string> = {
+/** The passes a rider can say they hold, by family. In an exclusive one a rider holds at most one version. */
+export const PASS_FAMILIES: readonly { name: string; passes: readonly PassProduct[]; exclusive: boolean }[] = [
+  { name: 'Epic passes', passes: ['epic', 'epic-local', 'keystone-plus'], exclusive: true },
+  { name: 'Ikon passes', passes: ['ikon', 'ikon-base', 'ikon-session'], exclusive: true },
+  { name: 'Other passes', passes: ['mountain-collective', 'indy'], exclusive: false },
+];
+export const HOLDABLE_PASSES: readonly PassProduct[] = PASS_FAMILIES.flatMap((family) => family.passes);
+
+export const PASS_LABELS: Record<PassAffiliation | PassProduct, string> = {
   epic: 'Epic Pass',
+  'epic-local': 'Epic Local Pass',
+  'keystone-plus': 'Keystone Plus Pass',
   ikon: 'Ikon Pass',
+  'ikon-base': 'Ikon Base Pass',
+  'ikon-session': 'Ikon Session Pass',
   'mountain-collective': 'Mountain Collective',
   indy: 'Indy Pass',
   independent: 'Independent',
 };
-
-/** The first of the rider's passes that this mountain honors, or null. */
-export const passCovering = (mountain: Pick<Mountain, 'passAffiliations'>, passes: readonly PassAffiliation[]): PassAffiliation | null =>
-  passes.find((pass) => mountain.passAffiliations.includes(pass)) ?? null;
 
 export interface Elevations {
   baseFt: number;

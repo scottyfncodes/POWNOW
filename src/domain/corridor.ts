@@ -94,6 +94,8 @@ export interface CorridorProfile {
   freeFlowMph: number;
   /** Points along the highway, in marker order. */
   nodes: readonly CorridorNode[];
+  /** Stretches other fast roads run straight to, low marker first. Anywhere else it is reached over mountain roads. */
+  openApproaches: readonly (readonly [number, number])[];
   bottlenecks: readonly Bottleneck[];
   weatherPoints: readonly DriveWeatherPoint[];
   uses: readonly CorridorUse[];

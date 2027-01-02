@@ -34,7 +34,12 @@ export function windowAround<T extends Timed>(options: readonly T[], best: T, wo
 
 function noteFor<T extends Timed>(options: readonly T[], best: T, first: number, last: number, wouldDo: (option: T) => boolean): TravelWindow['note'] {
   // Planned into the rush: the nearest way out that saves most of what there is to save.
-  const elsewhere = options.filter((option, index) => (index < first || index > last) && wouldDo(option));
+  const elsewhere = options.filter(
+    (option, index) =>
+      (index < first || index > last) &&
+      wouldDo(option) &&
+      Math.abs(option.departure - best.departure) <= (best.driveMinutes - option.driveMinutes) * WINDOW.movedPerMinuteSaved,
+  );
   const most = Math.max(0, ...elsewhere.map((option) => best.driveMinutes - option.driveMinutes));
   if (most >= WINDOW.worthMovingMinutes) {
     const out = elsewhere

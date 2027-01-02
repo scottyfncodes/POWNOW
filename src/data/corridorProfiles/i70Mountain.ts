@@ -158,6 +158,13 @@ const DAYS: Record<keyof CorridorProfile['days'], RushProfile> = {
     descending: morningUp({ floyd: 15, idaho: 5, georgetown: 2, tunnel: 2, pass: 1 }, 'ejmt2022', 'holidays2025'),
     ascending: afternoonDown([at(13), at(15), at(18), at(19, 30)], { pass: 1, tunnel: 7, georgetown: 8, idaho: 9, floyd: 5 }, 'holidays2025', 'feb2025'),
   },
+  // Checked against CDOT's measured times on Wednesday December 30, Thursday December 31, 2026 and Friday January 1, 2027
+  // (docs/checking-i70.md): in the usual rush hours home the size above said 18, 26 and 9 minutes too much. The morning
+  // drive up has not been checked on a day like these, so it keeps its size.
+  'holiday-midweek': {
+    descending: morningUp({ floyd: 15, idaho: 5, georgetown: 2, tunnel: 2, pass: 1 }, 'ejmt2022', 'holidays2025'),
+    ascending: afternoonDown([at(13), at(15), at(18), at(19, 30)], { pass: 0, tunnel: 3, georgetown: 3, idaho: 3, floyd: 2 }, 'holidays2025', 'feb2025'),
+  },
   // presidents2020 (Monday) and thanksgiving2025 (Saturday and Sunday): the heaviest eastbound days.
   'holiday-return': {
     descending: morningUp({ floyd: 6, idaho: 1, georgetown: 1, tunnel: 0, pass: 0 }, 'feb2014', 'peis2010'),
@@ -203,6 +210,8 @@ export const I70_MOUNTAIN: CorridorProfile = {
     { marker: 260, name: 'C-470', point: { lat: 39.71, lon: -105.193 } },
     { marker: 274, name: 'I-25', point: { lat: 39.78, lon: -104.99 } },
   ],
+  // Grand Junction at one end; C-470, US-6 and I-25 at the other.
+  openApproaches: [[31, 49], [259, 274]],
   bottlenecks: BOTTLENECKS,
   weatherPoints: WEATHER_POINTS,
   uses: [

@@ -7,11 +7,14 @@ import {
 } from '@/config/weights';
 import type { DateKey } from '@/domain/dates';
 import { resortSourceFor } from '@/data/resortSources';
-import { type Mountain, type Origin, passCovering } from '@/domain/mountain';
+import { passCovering, passOn } from '@/data/passes';
+import { parkingRuleOn } from '@/domain/parking';
+import type { Mountain, Origin } from '@/domain/mountain';
 import { NON_SKIABLE_STATES } from '@/domain/mountainStatus';
 import {
   cannotMakeIt,
   type DataSourceStatus,
+  type DriveRange,
   type HighwayRead,
   type HomeOption,
   type NoCallCause,
@@ -40,6 +43,7 @@ import { buildOffSeasonMessage } from './offSeasonMessages';
 import { classifyOperationalState, noCallReason } from './operationalState';
 import { homewardOptions, optimizeDay } from './optimize';
 import { travelOutlook } from './outlook';
+import { driveNotWorthIt, otherPicks, stayHomeReason } from './picks';
 import { mountainsInReach } from './routing';
 import { scoreDay } from './scoring';
 import { buildSnowClock, resolveOperations, resolveWeather } from './snowClock';
@@ -101,6 +105,9 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
   // With no weather feed the clock's "best window" is shaped by neutral
   // stand-in values, not snow. Timing still runs on it, but nothing shown to
   // a person may name a snow window the data never described.
+  const pass = passOn(inputs.mountain, preferences.passes, inputs.date);
+  const outlook = travelOutlook(inputs, optimized.departure, optimized.ret);
+  const notWorthIt = driveNotWorthIt(optimized.departure, optimized.ret, outlook, preferences.sleepVsSend);
   const shownClock = snowState === 'unavailable' ? { ...snowClock, prime: null } : snowClock;
 
   return {
@@ -125,7 +132,10 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     noCallCause,
     ticket: inputs.ticket.status === 'ok' ? inputs.ticket.data : null,
     ticketPurchaseUrl: resortSourceFor(inputs.mountain.id).officialPurchaseUrl,
-    passCoverage: passCovering(inputs.mountain, preferences.passes),
+    passCoverage: pass?.covers ? pass.pass : null,
+    passNote: pass?.note ?? null,
+    passMatters: pass?.matters ?? false,
+    parkingRule: inputs.parking.status === 'ok' ? parkingRuleOn(inputs.parking.data, inputs.date, optimized.departure?.arrival ?? null) : null,
     alerts: inputs.alerts.status === 'ok' ? inputs.alerts.data : [],
     parking: inputs.parking,
     dataSources: buildDataSources(inputs),
@@ -138,19 +148,27 @@ export function buildPlan(inputs: DayInputs, options: PlanOptions = {}): SkiDayP
     returnOptions: optimized.returnOptions,
     homeWindow: optimized.homeWindow,
     homeOptions: homewardOptions(inputs, snowClock, preferences),
+    driveRange:
+      travelBasis === 'estimate' && optimized.departure && optimized.ret
+        ? {
+            outbound: driveRange(optimized.departure.driveMinutes, freeFlowOf(inputs, inputs.outbound)),
+            return: driveRange(optimized.ret.driveMinutes, freeFlowOf(inputs, inputs.inbound)),
+          }
+        : null,
     routeDistanceMiles: routeDistanceMiles(inputs),
     routeLabel: routeLabel(inputs),
     routeEnds: routeEnds(inputs),
     timeline: buildTimeline(inputs, shownClock, snowState, optimized.departure, optimized.ret),
     headline: headlineFor(inputs, snowClock, score),
-    verdict: noCall ? NO_CALL_VERDICT : (timingVerdict(optimized.timingIssue, inputs.isToday) ?? verdictFor(score.score, hasSnow)),
+    verdict: noCall ? NO_CALL_VERDICT : (timingVerdict(optimized.timingIssue, inputs.isToday) ?? (notWorthIt ? verdictFor(0, hasSnow) : verdictFor(score.score, hasSnow))),
+    notWorthIt,
     reasons: reasonsFor(inputs, snowClock, score),
     tradeoffs: [],
     provenance: planProvenance(inputs),
     travelBasis,
     highway: highwayOf(inputs, optimized.departure?.departure ?? null, optimized.ret?.departure ?? null),
     ...roadReportOf(inputs),
-    outlook: travelOutlook(inputs, optimized.departure, optimized.ret),
+    outlook,
     caveats,
   };
 }
@@ -160,6 +178,24 @@ const BASIS_RANK: Record<TravelBasis, number> = { traffic: 0, estimate: 1, none:
 
 /** Said on every plan timed on the route estimate, so no drive time reads as verified. */
 export const ESTIMATE_CAVEAT = 'Drive times are estimated from the route, typical ski traffic and any road report, not live traffic.';
+
+/** The free-flow time of the route a curve was drawn for. */
+const freeFlowOf = (inputs: DayInputs, curve: DayInputs['outbound']): number | null =>
+  curve.status === 'ok' ? (inputs.routes.find((route) => route.id === curve.data.routeId)?.freeFlowMinutes ?? null) : null;
+
+/**
+ * An estimated drive as a span. The usual rush is the uncertain part: checked against CDOT over three holiday
+ * afternoons it came at full size on none of them (`docs/checking-i70.md`), and a storm can make it far worse.
+ * So the short end keeps a quarter of the delay and the long end has half as much again, with a tenth of the
+ * empty-road time as the least it can be off by. To the nearest five minutes, which is all the precision there is.
+ */
+export function driveRange(minutes: number, freeFlow: number | null): DriveRange {
+  const empty = Math.min(minutes, freeFlow ?? minutes);
+  const delay = minutes - empty;
+  const five = (value: number) => Math.round(value / 5) * 5;
+  const from = five(empty + delay * 0.25);
+  return { from, to: Math.max(from + 5, five(minutes + Math.max(empty * 0.1, delay * 0.5))) };
+}
 
 /** Reasons for a missing road report that the app wrote for riders; any other reason reads as a generic outage. */
 const RIDER_ROAD_NOTES = /not connected yet|switched off|does not report|no state road report|right-now fact|did not answer/i;
@@ -422,7 +458,7 @@ export async function recommend(
   // pass they hold. If that leaves nothing, the filter is ignored rather
   // than answering with an error — a rider with an Epic Pass in Durango
   // still deserves an answer, just not one that pretends Purgatory is free.
-  const onPass = reachable.filter((mountain) => passCovering(mountain, preferences.passes) !== null);
+  const onPass = reachable.filter((mountain) => passCovering(mountain, preferences.passes, options.date) !== null);
   const candidates = preferences.onlyMyPasses && preferences.passes.length > 0 && onPass.length > 0 ? onPass : reachable;
 
   const inputs = await Promise.all(
@@ -436,12 +472,14 @@ export async function recommend(
     // since its score is built on neutral stand-ins; and a day that can't be
     // driven (past the rider's drive limit, too late to ski, no route) never
     // outranks one that can; and a mountain never outranks another on weaker
-    // drive data (a traffic curve, then the route estimate).
+    // drive data (a traffic curve, then the route estimate). A day worth
+    // the drive comes before every day that isn't.
     .sort(
       (a, b) =>
         Number(isNotSkiable(a)) - Number(isNotSkiable(b)) ||
         Number(a.noCall !== null) - Number(b.noCall !== null) ||
         Number(a.departure === null) - Number(b.departure === null) ||
+        Number(a.notWorthIt !== null) - Number(b.notWorthIt !== null) ||
         BASIS_RANK[a.travelBasis] - BASIS_RANK[b.travelBasis] ||
         b.score.raw - a.score.raw ||
         b.score.uncappedRaw - a.score.uncappedRaw,
@@ -478,6 +516,7 @@ export async function recommend(
   // comparing with a closed, uncallable or out of reach mountain compares with stand-ins.
   const rivals = callable.filter((plan) => plan !== best && !cannotMakeIt(plan));
   const rival = rivals[0];
+  const nothingToPick = noneConfirmedOpen || cannotMake !== null;
 
   // "today", or "on Dec 19": these lines are also read about a day being planned ahead.
   const when = options.date === options.today ? 'today' : `on ${shortDate(options.date)}`;
@@ -499,6 +538,8 @@ export async function recommend(
             : callable.length > 1
               ? `The only mountain in reach you can make a day of ${when}.`
               : `The only mountain in reach confirmed open ${when}.`,
+    others: nothingToPick ? [] : otherPicks(best, callable),
+    stayHome: nothingToPick ? null : stayHomeReason(best, callable),
     generatedAt: new Date().toISOString(),
     usingDemoData: registry.usingDemoData,
     caveats,

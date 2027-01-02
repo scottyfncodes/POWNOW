@@ -119,7 +119,7 @@ export function PlanView({ recommendation, plan, profile, today, now, projected,
 
       <GetTherePanel plan={plan} />
 
-      <ParkingPanel parking={plan.parking} />
+      <ParkingPanel parking={plan.parking} rule={plan.parkingRule} />
 
       <AlternativeList
         ref={alternativesRef}

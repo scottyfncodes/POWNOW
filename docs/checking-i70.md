@@ -51,6 +51,49 @@ of the same kind of day agree, say so in the commit, and check that:
 
 Until several weekends have run, no accuracy claim belongs in the app.
 
+## What the first runs showed
+
+Six runs over Wednesday December 30, Thursday December 31, 2026 and Friday
+January 1, 2027, 8 to 10 stretches each. Typical miss, in minutes:
+
+| | Usual pattern | 30 min ahead: POW NOW / same as now | 60 min ahead: POW NOW / same as now |
+|---|---|---|---|
+| December 30, afternoon | 9.3 | 4.1 / 2.9 | 6.7 / 4.5 |
+| December 30, evening | 3.2 | 1.5 / 1.7 | 1.9 / 2.2 |
+| December 31, afternoon | 9.5 | 4.5 / 1.6 | 7.8 / 2.5 |
+| December 31, evening | 3.2 | 1.7 / 1.4 | 2.3 / 2.0 |
+| January 1, afternoon | 4.0 | 2.5 / 2.0 | 3.6 / 2.5 |
+| January 1, evening | 2.4 | 1.5 / 1.7 | 1.8 / 2.4 |
+
+- **The rush home was overstated on all three afternoons:** in the usual rush
+  hours the pattern said 18, 26 and 9 minutes too long. Three days of one kind
+  agree, so a Monday to Friday inside the Christmas break is now its own kind
+  of day (`holiday-midweek`) with about a third of the eastbound delay. Weekend
+  and long-weekend sizes are untouched: nothing here measured them.
+- **"Same as now" beat POW NOW on those afternoons** because the pattern it
+  faded toward was too big. The 90 minute fade stays until it is checked
+  against the corrected pattern.
+- **Not checked yet:** a morning drive up (GitHub started every morning run 5
+  to 7 hours late), an ordinary Saturday or Sunday, and a storm.
+
+Every drive time on the card is therefore shown as a span (`driveRange` in
+`engine/plan.ts`): the short end keeps a quarter of the expected delay, the
+long end half as much again.
+
+## Drives from an address
+
+A typed address or a GPS fix has no observation to check against, so it is
+checked against the drives researched for the cities. Hide a city, treat it as
+an address, and compare with its researched times:
+
+| | Straight-line estimate (before) | `addressRoutes` |
+|---|---|---|
+| Front Range, drives under 3 hours (52) | 15.5 min typical miss, 54 worst | 8.6 min, 47 worst |
+| Every city and mountain (235) | 28.8 min, 133 worst | 13.2 min, 86 worst |
+
+An address inside a researched city now lands within 2 minutes of that city's
+own time. Before, a downtown Denver address and "Denver" disagreed by up to 24.
+
 ## First run
 
 Tuesday, December 29, 2026, 8:54 p.m., quiet road, 8 stretches: the usual

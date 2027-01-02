@@ -52,7 +52,7 @@ export function MountainProfile({ plan, reference, now }: MountainProfileProps) 
 
       <ConditionsPanel plan={plan} />
 
-      <ParkingPanel parking={plan.parking} />
+      <ParkingPanel parking={plan.parking} rule={plan.parkingRule} />
 
       <TicketPanel plan={plan} />
 
@@ -105,7 +105,7 @@ function TicketPanel({ plan }: { plan: SkiDayPlan }) {
       {plan.passCoverage ? (
         <p className="ticketpanel-price">
           <span className="ticketpanel-amount">On your {PASS_LABELS[plan.passCoverage]}</span>
-          <span className="ticketpanel-note">No day ticket to buy.</span>
+          <span className="ticketpanel-note">{plan.passNote ?? 'No day ticket to buy.'}</span>
         </p>
       ) : ticket ? (
         <p className="ticketpanel-price">

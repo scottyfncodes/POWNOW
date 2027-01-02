@@ -5,6 +5,7 @@ import { formatPrice, savingsVsWindow } from '@/domain/pricing';
 import { planMoment } from '@/scene/conditions';
 import { planTier } from '@/ui/scoreTier';
 import { BasePeakConditions } from './BasePeakConditions';
+import { BeforeYouGo } from './BeforeYouGo';
 import { ConfidencePill, DataBadge } from './DataBadge';
 import { MountainScene } from './MountainScene';
 import { PlanActions } from './PlanActions';
@@ -130,6 +131,7 @@ export function RecommendationCard({
         </p>
       )}
 
+      {planTier(plan) && <BeforeYouGo plan={plan} />}
       {/* What could ruin it, then the day itself, then why this one and the snow behind it. */}
       {!offSeason && <RiskNotice risks={plan.score.risks} className="reccard-risks" />}
 
@@ -169,7 +171,7 @@ export function RecommendationCard({
         <p className="reccard-ticket is-pass">
           <span className="reccard-ticket-label">Lift ticket</span>
           <span className="reccard-ticket-price">On your {PASS_LABELS[plan.passCoverage]}</span>
-          <span className="reccard-ticket-note">No day ticket to buy.</span>
+          <span className="reccard-ticket-note">{plan.passNote ?? 'No day ticket to buy.'}</span>
         </p>
       )}
       {!offSeason &&

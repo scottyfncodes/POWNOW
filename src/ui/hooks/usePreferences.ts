@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { DEFAULT_PREFERENCES, type RiderPreferences } from '@/config/weights';
-import { HOLDABLE_PASSES, type PassAffiliation } from '@/domain/mountain';
+import { HOLDABLE_PASSES, type PassProduct } from '@/domain/mountain';
 
 /** Named for the app's old name on purpose: renaming it would wipe every saved setting. */
 export const PREFERENCES_STORAGE_KEY = 'snownow.preferences';
@@ -32,7 +32,7 @@ const clampNumber = (value: unknown, min: number, max: number, fallback: number)
 export function sanitizeSettings(raw: unknown): RiderSettings {
   const source = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const passes = Array.isArray(source.passes)
-    ? (source.passes.filter((pass): pass is PassAffiliation => HOLDABLE_PASSES.includes(pass as PassAffiliation)) as PassAffiliation[])
+    ? (source.passes.filter((pass): pass is PassProduct => HOLDABLE_PASSES.includes(pass as PassProduct)) as PassProduct[])
     : DEFAULT_SETTINGS.passes;
   return {
     sleepVsSend: clampNumber(source.sleepVsSend, 0, 1, DEFAULT_SETTINGS.sleepVsSend),

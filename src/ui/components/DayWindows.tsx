@@ -1,4 +1,4 @@
-import type { SkiDayPlan, TravelWindow } from '@/domain/plan';
+import type { DriveRange, SkiDayPlan, TravelWindow } from '@/domain/plan';
 import { formatClock, formatDuration } from '@/domain/time';
 import { clockSpan } from '@/engine/headHome';
 import { EstimateTag, isEstimatedDrive } from './DriveSource';
@@ -29,7 +29,7 @@ export function DayWindows({ plan }: { plan: SkiDayPlan }) {
         <span className="daywindow-key">Leave home</span>
         <span className="daywindow-time numeral">{windowLabel(leaveWindow)}</span>
         <span className="daywindow-drive numeral">
-          {formatDuration(departure.driveMinutes)} up{tag}
+          <Drive minutes={departure.driveMinutes} range={plan.driveRange?.outbound} /> up{tag}
         </span>
         <Note window={leaveWindow} />
       </span>
@@ -37,12 +37,19 @@ export function DayWindows({ plan }: { plan: SkiDayPlan }) {
         <span className="daywindow-key">Head home</span>
         <span className="daywindow-time numeral">{windowLabel(homeWindow)}</span>
         <span className="daywindow-drive numeral">
-          {formatDuration(back.driveMinutes)} back{tag}
+          <Drive minutes={back.driveMinutes} range={plan.driveRange?.return} /> back{tag}
         </span>
         <Note window={homeWindow} />
       </span>
     </span>
   );
+}
+
+/** "1h20 to 1h45": an estimate is a span, and says it is one. A drive from a traffic source is its own number. */
+export const rangeLabel = ({ from, to }: DriveRange): string => `${formatDuration(from)} to ${formatDuration(to)}`;
+
+function Drive({ minutes, range }: { minutes: number; range: DriveRange | undefined }) {
+  return <>{range ? rangeLabel(range) : formatDuration(minutes)}</>;
 }
 
 function Note({ window }: { window: TravelWindow }) {

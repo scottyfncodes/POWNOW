@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { findMountain } from '@/data/mountains';
 import { mountainProfileFor } from '@/data/mountainProfiles';
+import { passOn } from '@/data/passes';
 import { type DateKey, dayInWords, formatDateLabel, relativeDateLabel } from '@/domain/dates';
-import { type Origin, passCovering } from '@/domain/mountain';
+import type { Origin } from '@/domain/mountain';
 import type { Recommendation } from '@/domain/plan';
 import type { ProviderRegistry } from '@/providers/types';
 import { ScreenHeader } from '@/ui/components/ScreenHeader';
@@ -107,11 +108,11 @@ export function MountainScreen({
   if (!plan) {
     // Ranked out, not broken: the mountain exists, this rider's day just
     // doesn't include it. Say which rule kept it out, then show what we know.
-    const onPass = passCovering(mountain, settings.passes) !== null;
+    const pass = passOn(mountain, settings.passes, date);
     const start = origin.id === 'gps' ? 'you' : origin.shortName;
     const reason =
-      settings.onlyMyPasses && settings.passes.length > 0 && !onPass
-        ? "it isn't on a pass you hold, and you asked to see only mountains on your pass."
+      settings.onlyMyPasses && settings.passes.length > 0 && !pass?.covers
+        ? `${pass?.note ? `${pass.note} You` : "it isn't on a pass you hold, and you"} asked to see only mountains on your pass.`
         : `it's too far from ${start} for a day trip.`;
     return facts(
       <section className="panel mountainscreen-nocall">

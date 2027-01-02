@@ -14,6 +14,8 @@ export type TrafficDayKind =
   | 'getaway'
   /** Inside a holiday period, neither the drive up nor the drive home. */
   | 'holiday'
+  /** A Monday to Friday inside the Christmas break: ski days, and the roads home ran far lighter than on its weekend. */
+  | 'holiday-midweek'
   /** The day a holiday crowd drives home: Presidents Monday, the Sunday after New Year. */
   | 'holiday-return'
   /** Christmas Eve, Christmas Day, Thanksgiving Day: published counts drop well below the days around them. */
@@ -65,7 +67,7 @@ function christmas(key: DateKey): TrafficDay | null {
   if (key === getaway) return { kind: 'getaway', holiday };
   if (key === last) return { kind: 'holiday-return', holiday };
   if (key === eve || key === addDays(eve, 1)) return { kind: 'holiday-quiet', holiday };
-  return { kind: 'holiday', holiday };
+  return { kind: [0, 6].includes(dayOfWeek(key)) ? 'holiday' : 'holiday-midweek', holiday };
 }
 
 export function trafficDay(key: DateKey): TrafficDay {

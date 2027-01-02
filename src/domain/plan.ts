@@ -4,9 +4,9 @@ import type { WeatherAlert } from './alerts';
 import type { CorridorReading, CorridorSource, EvidenceBasis } from './corridor';
 import type { ElevationConditions, HourlyWeather, OperationsReport, RoadCondition, SnowHistory } from './conditions';
 import type { DateKey } from './dates';
-import type { GeoPoint, Mountain, Origin, PassAffiliation } from './mountain';
+import type { GeoPoint, Mountain, Origin, PassProduct } from './mountain';
 import type { MountainOperationalState, OffSeasonMessage } from './mountainStatus';
-import type { ParkingInfo } from './parking';
+import type { ParkingInfo, ParkingRule } from './parking';
 import type { TicketPrice } from './pricing';
 import type { Availability, ConfidenceLevel, DisplayStatus, Provenance } from './provenance';
 import type { SnowpackObservation } from './snowpack';
@@ -223,6 +223,12 @@ export interface TravelWindow {
   note: { kind: 'slower'; side: 'before' | 'after'; at: null; minutes: Minutes } | { kind: 'quicker'; side: 'before' | 'after'; at: MinuteOfDay; minutes: Minutes } | null;
 }
 
+/** An estimated drive as the span it is likely to land in, rather than a false exact minute. */
+export interface DriveRange {
+  from: Minutes;
+  to: Minutes;
+}
+
 export interface Tradeoff {
   text: string;
   /** True when this is a point in the alternative's favour. */
@@ -253,6 +259,14 @@ export type TimingIssue = 'no-route' | 'too-late' | 'too-far' | 'no-timing';
  */
 export const cannotMakeIt = (plan: Pick<SkiDayPlan, 'timingIssue'>): boolean =>
   plan.timingIssue === 'too-late' || plan.timingIssue === 'too-far';
+
+/**
+ * The coarse bucket a 0 to 10 score falls in: the colour of a map pin and a list score, and whether a day is worth
+ * the drive at all. Never a second scoring system, just a bucket of the real score, shared so every surface agrees.
+ */
+export type ScoreTier = 'go' | 'mixed' | 'skip';
+
+export const tierFor = (score: number): ScoreTier => (score >= 7.2 ? 'go' : score >= 4.8 ? 'mixed' : 'skip');
 
 /** ---- The plan ---------------------------------------------------------- */
 
@@ -351,8 +365,16 @@ export interface SkiDayPlan {
    * the resort is known regardless of whether the live price call succeeded.
    */
   ticketPurchaseUrl?: string;
-  /** The rider's pass that covers this mountain, when they told us they hold one. */
-  passCoverage: PassAffiliation | null;
+  /** The rider's pass that covers this mountain on this date, when they told us they hold one. */
+  passCoverage: PassProduct | null;
+  /** What to know about using their pass here that day: a day count, or why it doesn't cover it. */
+  passNote: string | null;
+  /** That note decides the day (not covered, or a date to check), rather than being something to know. */
+  passMatters: boolean;
+  /** What a car arriving then has to do about parking that date, or null. */
+  parkingRule: ParkingRule | null;
+  /** Why the drive isn't worth it whatever the mountain is like: dangerous roads, or far more road than snow. */
+  notWorthIt: string | null;
   /** Active official alerts, supplementary only — scoring never reads this. */
   alerts: WeatherAlert[];
   /** Parking rules/status for this mountain — see `domain/parking.ts`. Supplementary; scoring never reads this. */
@@ -373,6 +395,8 @@ export interface SkiDayPlan {
   homeWindow: TravelWindow | null;
   /** Leaving from the mountain itself, every few minutes from first chair on. Empty when the drive home cannot be timed. */
   homeOptions: HomeOption[];
+  /** How long each drive could reasonably take. Null unless the drive is the app's own estimate. */
+  driveRange: { outbound: DriveRange; return: DriveRange } | null;
   /** Real route distance — Google's reported figure when traffic is live, the pre-authored/estimated figure otherwise. `null` only when no route at all was resolved. */
   routeDistanceMiles: number | null;
   /** The corridor/road description for the route actually used, e.g. "I-70 west to Avon". */
@@ -403,6 +427,18 @@ export interface SkiDayPlan {
   caveats: string[];
 }
 
+/** A day worth weighing against the pick, and what choosing it instead trades. */
+export interface OtherPick {
+  plan: SkiDayPlan;
+  /** What it does better: both, when one mountain has the best snow and the easiest day. */
+  kinds: readonly ('snow' | 'easiest')[];
+  /** Its time on snow and its driving both ways, and each against the pick's (positive is more). */
+  skiing: Minutes;
+  driving: Minutes;
+  moreSkiing: Minutes;
+  moreDriving: Minutes;
+}
+
 export interface Recommendation {
   date: DateKey;
   origin: Origin;
@@ -411,6 +447,10 @@ export interface Recommendation {
   all: SkiDayPlan[];
   /** Why the winner beat the runner-up, in one or two lines. */
   comparison: string;
+  /** Better snow and an easier day than the pick's, where either exists. */
+  others: OtherPick[];
+  /** Why nothing in reach is worth the drive that day, or null when something is. `best` is then only the least bad. */
+  stayHome: string | null;
   generatedAt: string;
   usingDemoData: boolean;
   caveats: string[];
