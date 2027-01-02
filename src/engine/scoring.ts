@@ -12,7 +12,8 @@ import type {
 import type { DriveDirection, LegOutlook, OutlookState, TravelOutlook } from '@/domain/outlook';
 import type { DayRisk } from '@/domain/risk';
 import { type ConfidenceLevel, weakestConfidence } from '@/domain/provenance';
-import { PASS_LABELS, passCovering } from '@/domain/mountain';
+import { passCovering } from '@/data/passes';
+import { PASS_LABELS } from '@/domain/mountain';
 import { formatPrice, savingsVsWindow } from '@/domain/pricing';
 import { clamp, formatDuration, type MinuteOfDay } from '@/domain/time';
 import { sampleCurve, saturate, scoreBetween } from '@/lib/curve';
@@ -595,7 +596,7 @@ const CHEAP_TICKET = 80;
 const PASS_COVERED_VALUE = 96;
 
 function ticketFactor(inputs: DayInputs, preferences: RiderPreferences): RawFactor {
-  const pass = passCovering(inputs.mountain, preferences.passes);
+  const pass = passCovering(inputs.mountain, preferences.passes, inputs.date);
   if (pass) {
     return { value: PASS_COVERED_VALUE, note: `Covered by your ${PASS_LABELS[pass]}.` };
   }

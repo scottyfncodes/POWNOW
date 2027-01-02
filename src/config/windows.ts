@@ -12,6 +12,8 @@ export const WINDOW = {
   slowMinutes: 15,
   /** Driving saved that is worth moving the day for. */
   worthMovingMinutes: 20,
+  /** And never by moving it more than this many minutes for each one saved: four hours earlier to save 20 minutes is no advice. */
+  movedPerMinuteSaved: 5,
   /** Nobody drives to the mountains for less skiing than this because the road home would be quicker. */
   leastSkiMinutes: 180,
   /** How far past the window its warning looks. Later than this is a different day. */

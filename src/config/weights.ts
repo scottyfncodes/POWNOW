@@ -1,4 +1,4 @@
-import type { PassAffiliation } from '@/domain/mountain';
+import type { PassProduct } from '@/domain/mountain';
 import type { ScoreFactorKey } from '@/domain/plan';
 
 /**
@@ -100,7 +100,7 @@ export interface RiderPreferences {
    * nothing extra that day, so its ticket factor reads as covered rather
    * than as a walk-up price nobody is going to pay.
    */
-  passes: PassAffiliation[];
+  passes: PassProduct[];
   /** Only consider mountains one of `passes` honors. Ignored when `passes` is empty. */
   onlyMyPasses: boolean;
 }
@@ -120,7 +120,7 @@ export const DEFAULT_PREFERENCES: RiderPreferences = {
 
 /** Tunables the optimisers share. Kept out of the algorithms for testability. */
 export const OPTIMIZER_CONFIG = {
-  /** Parking, boots, ticket, walk to the lift. */
+  /** Parking, boots, ticket, walk to the lift, at a mountain whose lots we have no figure for (`ParkingPick.toLiftMinutes`). */
   baseToLiftMinutes: 22,
   /** Departure grid resolution, minutes. */
   departureStepMinutes: 6,

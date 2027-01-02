@@ -53,6 +53,20 @@ describe('MountainCard — a plan\'s cover, and the button that opens it', () =>
     expect(screen.getByText('BEST BET')).toBeInTheDocument();
   });
 
+  it('never wears BEST on a day to stay home, and says what to sort before leaving', () => {
+    const plan = buildPlan(testInputs());
+    const rule = { from: '2027-01-02', to: '2027-05-02', days: 'weekends' as const, until: 780, action: 'reserve' as const, text: 'Reserve a space first.', url: 'https://example.com' };
+    render(
+      <ul>
+        <MountainCard plan={{ ...plan, parkingRule: rule, passMatters: true, passNote: 'Blackout date on the Ikon Base Pass.' }} rank={1} leastBad onOpen={() => {}} />
+      </ul>,
+    );
+    const text = screen.getByRole('button').textContent!;
+    expect(text).toMatch(/^LEAST BAD/);
+    expect(text).toContain('Parking Reserve a space first.');
+    expect(text).toContain('Pass Blackout date on the Ikon Base Pass.');
+  });
+
   it('drops the score and the day stats for a closed mountain — nothing to time', () => {
     const plan = buildPlan(testInputs({ operations: testOperations({ status: 'closed' }) }));
     render(

@@ -4,7 +4,8 @@ import type { RiderPreferences } from '@/config/weights';
 import { MOUNTAINS } from '@/data/mountains';
 import { ORIGIN_STATE_LABELS } from '@/data/origins';
 import { addDays, type DateKey, dayInWords } from '@/domain/dates';
-import { type Mountain, type Origin, PASS_LABELS, passCovering } from '@/domain/mountain';
+import { passCovering, passOn } from '@/data/passes';
+import { type Mountain, type Origin, PASS_LABELS } from '@/domain/mountain';
 import type { Recommendation } from '@/domain/plan';
 import { mountainsInReach } from '@/engine/routing';
 import type { ListSnow } from '@/engine/snowOutlook';
@@ -18,6 +19,7 @@ import { isEstimatedDrive } from '@/ui/components/DriveSource';
 import { GoogleMapsAttribution, usesGoogleRouting } from '@/ui/components/GoogleMapsAttribution';
 import { LiveTrafficCheck } from '@/ui/components/LiveTrafficCheck';
 import { MountainCard } from '@/ui/components/MountainCard';
+import { OtherPicks } from '@/ui/components/OtherPicks';
 import type { SnowPin } from '@/ui/components/MountainMap';
 import { RankedRow, SnowListRow, UnrankedRow } from '@/ui/components/MountainRows';
 import { MountainScene } from '@/ui/components/MountainScene';
@@ -343,7 +345,8 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
   const { cannotMake } = recommendation;
   const nothingToCall = recommendation.noneConfirmedOpen || cannotMake !== null;
   // Said before anything else, and only when the page isn't simply the ranking it was asked for.
-  const lead = nothingToCall ? recommendation.comparison : todayIsOver ? "Too late to ski today. Here's tomorrow." : null;
+  const { stayHome } = recommendation;
+  const lead = nothingToCall ? recommendation.comparison : stayHome ? `Stay home ${dayLabel}.` : todayIsOver ? "Too late to ski today. Here's tomorrow." : null;
   const narrowedToPasses = settings.onlyMyPasses && settings.passes.length > 0 && ranked.every((plan) => plan.passCoverage !== null);
   // Live traffic is a rider's choice, offered only where a proxy with the key can answer it.
   const environment = resolveEnvironment();
@@ -358,8 +361,8 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
     ? []
     : MOUNTAINS.filter((mountain) => !inRanking.has(mountain.id) && inView(mountain)).sort((a, b) => a.name.localeCompare(b.name));
   const whyLeft = (mountain: Mountain): string =>
-    near.has(mountain.id) && passCovering(mountain, settings.passes) === null
-      ? 'Not on your pass'
+    near.has(mountain.id) && passCovering(mountain, settings.passes, date) === null
+      ? (passOn(mountain, settings.passes, date)?.note ?? 'Not on your pass')
       : `Too far from ${origin.id === 'gps' ? 'you' : origin.shortName} for the day`;
 
   return (
@@ -372,7 +375,8 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
             {lead}
           </p>
         )}
-        {cannotMake === 'too-late' && isToday && (
+        {stayHome && <p className="picks-lead">{stayHome}</p>}
+        {(cannotMake === 'too-late' || stayHome) && isToday && (
           <button type="button" className="button picks-retry" onClick={() => onDateChange(addDays(date, 1))}>
             See tomorrow
           </button>
@@ -394,7 +398,8 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
             <MountainCard
               plan={recommendation.best}
               rank={1}
-              why={nothingToCall ? undefined : recommendation.comparison}
+              leastBad={stayHome !== null}
+              why={nothingToCall || stayHome ? undefined : recommendation.comparison}
               projected={!isToday}
               now={isToday ? clock.now : null}
               onOpen={() => onOpenMountain(recommendation.best.mountain.id)}
@@ -405,6 +410,9 @@ function BestSection({ clock, plans, settings, date, onDateChange, onEditRide, o
               </li>
             )}
           </ul>
+        )}
+        {!map && !nothingToCall && !stayHome && (
+          <OtherPicks best={recommendation.best} picks={recommendation.others} compared={ranked.length > 1} onOpen={onOpenMountain} />
         )}
         {!nothingToCall && (
           <p className="picks-count">

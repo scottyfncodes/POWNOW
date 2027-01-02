@@ -155,6 +155,7 @@ describe('another corridor is another config', () => {
       { marker: 0, name: 'Town', point: { lat: 45, lon: -115 } },
       { marker: 50, name: 'Summit', point: { lat: 45.72, lon: -115 } },
     ],
+    openApproaches: [],
     bottlenecks: [{ id: 'gap', name: 'The Gap', fromMarker: 20, toMarker: 24 }],
     weatherPoints: [
       { id: 'gap', name: 'The Gap', point: { lat: 45.3, lon: -115 }, elevationFt: 6000, where: { marker: 22 } },
@@ -163,7 +164,7 @@ describe('another corridor is another config', () => {
     uses: [{ corridorId: 'x9', exitFromHigh: 'by-mountain', exitFromLow: 'by-mountain' }],
     exits: { 'fixture-hill': { marker: 40, minutesBeyond: 5 } },
     days: {
-      ...Object.fromEntries(['weekday', 'friday', 'sunday', 'getaway', 'holiday', 'holiday-return', 'holiday-quiet'].map((kind) => [kind, { ascending: [], descending: [] }])),
+      ...Object.fromEntries(['weekday', 'friday', 'sunday', 'getaway', 'holiday', 'holiday-midweek', 'holiday-return', 'holiday-quiet'].map((kind) => [kind, { ascending: [], descending: [] }])),
       saturday: {
         ascending: [{ bottleneckId: 'gap', starts: at(6), fullFrom: at(7), fullUntil: at(9), ends: at(10), delayMinutes: 18, timing: 'estimate', size: 'estimate', sources: [] }],
         descending: [],

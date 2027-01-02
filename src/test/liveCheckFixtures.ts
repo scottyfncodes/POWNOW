@@ -24,6 +24,8 @@ export function ranked(plans: SkiDayPlan[]): Recommendation {
     alternatives: plans.slice(1),
     all: plans,
     comparison: '',
+    others: [],
+    stayHome: null,
     generatedAt: '2026-01-17T12:00:00Z',
     usingDemoData: false,
     caveats: [],

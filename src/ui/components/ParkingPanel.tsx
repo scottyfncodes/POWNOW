@@ -2,11 +2,14 @@ import {
   PARKING_STATUS_LABEL,
   RESERVATION_LABEL,
   type ParkingInfo,
+  type ParkingRule,
 } from '@/domain/parking';
 import type { Availability } from '@/domain/provenance';
 
 export interface ParkingPanelProps {
   parking: Availability<ParkingInfo>;
+  /** The rule that applies to this plan's date and arrival, when there is a plan. */
+  rule?: ParkingRule | null;
 }
 
 /**
@@ -18,7 +21,7 @@ export interface ParkingPanelProps {
  * hours) are real, useful, and exactly what a skier needs before they drive
  * up not knowing if they'll get parked.
  */
-export function ParkingPanel({ parking }: ParkingPanelProps) {
+export function ParkingPanel({ parking, rule = null }: ParkingPanelProps) {
   // Nothing researched for this mountain: no section, rather than a section saying there's nothing.
   if (parking.status === 'unavailable') return null;
 
@@ -42,6 +45,29 @@ export function ParkingPanel({ parking }: ParkingPanelProps) {
           {info.occupied.toLocaleString()} / {info.capacity.toLocaleString()} spaces
           <span className="faint"> · {Math.round((info.occupied / info.capacity) * 100)}% occupied</span>
         </p>
+      )}
+
+      {rule && (
+        <p className="parkingpanel-rule">
+          {rule.text}{' '}
+          {rule.action === 'reserve' && (
+            <a href={rule.url} target="_blank" rel="noreferrer">
+              Reserve ↗
+            </a>
+          )}
+        </p>
+      )}
+
+      {info.pick && (
+        <div className="parkingpanel-pick">
+          <p className="parkingpanel-lot">Park at {info.pick.lot}</p>
+          <p className="parkingpanel-why">
+            {info.pick.why} Allow about {info.pick.toLiftMinutes} minutes from the car to the lift line.
+            <span className="srctag" title="POW NOW's own estimate, from how this lot reaches the lifts. No resort publishes one.">
+              Estimate
+            </span>
+          </p>
+        </div>
       )}
 
       <p className="parkingpanel-reservation">{RESERVATION_LABEL[info.reservationRequired]}</p>

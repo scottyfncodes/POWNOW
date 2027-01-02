@@ -25,9 +25,9 @@ describe('what kind of traffic day it is', () => {
   it('Christmas to the end of the New Year weekend', () => {
     // CDOT ran holiday express lanes December 19, 2025 to January 4, 2026.
     expect(kinds('2025-12-18', '2025-12-19', '2025-12-24', '2025-12-25', '2025-12-27', '2026-01-01', '2026-01-04', '2026-01-05')).toEqual([
-      'weekday', 'getaway', 'holiday-quiet', 'holiday-quiet', 'holiday', 'holiday', 'holiday-return', 'weekday',
+      'weekday', 'getaway', 'holiday-quiet', 'holiday-quiet', 'holiday', 'holiday-midweek', 'holiday-return', 'weekday',
     ]);
-    expect(kinds('2026-12-30', '2027-01-03')).toEqual(['holiday', 'holiday-return']);
+    expect(kinds('2026-12-30', '2027-01-02', '2027-01-03')).toEqual(['holiday-midweek', 'holiday', 'holiday-return']);
     // A Monday New Year's Day ends the break itself.
     expect(kinds('2023-12-31', '2024-01-01', '2024-01-02')).toEqual(['holiday', 'holiday-return', 'weekday']);
   });

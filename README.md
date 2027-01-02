@@ -49,7 +49,11 @@ depends on it: Best day, a mountain's day plan and comparing days.
 
 Best day ranks for today, tomorrow, the weekend or any day up to two months
 out. Opened too late to ski, it says so and shows tomorrow; a day the rider
-can't have (`cannotMakeIt`) is never a pick and never carries a score. One row under the answer decides which mountains: a search by name,
+can't have (`cannotMakeIt`) is never a pick and never carries a score. When no
+day in reach is worth the drive it says **Stay home**, and why, and the top
+mountain reads LEAST BAD (`engine/picks.ts`). Under the winner sit the days
+either side of it, only where they really differ: better snow, and an easier
+day, each with what it trades in driving, time on snow and road risk. One row under the answer decides which mountains: a search by name,
 region, state or pass; near you, everywhere or one state; list or map. **Your
 ride** (where you start, your passes, how you ride) opens over the page as a
 sheet and is remembered, so today's answer is there when the app opens. A
@@ -103,10 +107,13 @@ quiet, an early night, a short drive — but until recently the only person it
 modeled was the default one. The **Your ride** sheet is the whole personal
 layer:
 
-- **Passes you hold** (Epic, Ikon, Mountain Collective, Indy). A mountain on
-  your pass scores as if the ticket were free, because for you it is; the
-  card reads "On your Epic Pass" instead of a walk-up price. Mountains that
-  aren't on your pass still appear, with the price. "Only show mountains on
+- **Passes you hold**, by version: Epic, Epic Local, Keystone Plus; Ikon, Ikon
+  Base, Ikon Session; Mountain Collective; Indy. A mountain your version
+  covers on that date scores as if the ticket were free, because for you it
+  is; the card reads "On your Epic Pass" instead of a walk-up price. Blackout
+  dates, left-out mountains and day counts are in `data/passes.ts`, for the
+  2026-27 season; where a seller's rule couldn't be confirmed the app says to
+  check. Mountains that aren't covered still appear, with the price. "Only show mountains on
   my pass" narrows the field, and quietly stands down if it would leave
   nothing reachable.
 - **Sleep or send**, **what you're chasing** (corduroy ↔ powder), **crowds**,
@@ -281,8 +288,9 @@ coordinates to the same endpoints the known cities use — `origin` and
 `destination` there were always plain `{ lat, lon }`, never a place name.
 "Set an address" looks the text up through `/api/places` and starts from the
 point that comes back; a name that could be several towns is asked about, never
-guessed. `engine/routing.ts` synthesises one direct route from either point to
-each mountain. A known city keeps its hand-authored routes, and typing its name
+guessed. `engine/addressDrive.ts` times the drive from either point by starting
+from the researched drives of the cities around it and adding the difference
+in reaching the same highway. A known city keeps its hand-authored routes, and typing its name
 uses them; an address inside it, or a town beside it, is never moved to it.
 Without a proxy (demo mode) only the known cities can be typed.
 
@@ -506,7 +514,7 @@ src/
   domain/       Types and pure primitives. No I/O, no React.
     time.ts       Minutes-since-local-midnight, the engine's unit of time
     dates.ts      DateKey helpers, weekday/holiday logic
-    mountain.ts   The generic Mountain model; pass labels and coverage
+    mountain.ts   The generic Mountain model; the passes a rider can hold
     conditions.ts Weather, operations, travel curves, crowds
     snowpack.ts   A measured station reading, distinct from modeled depth
     alerts.ts     Official weather alerts — supplements the forecast only
@@ -535,6 +543,8 @@ src/
                   pricing and demo character together
     buildRoutes.ts  The hand-authored route spec → AccessRoute helper
     origins.ts    The cities with hand-authored routes, plus `gpsOrigin()` for a live GPS fix and `placeOrigin()` for a typed address
+    passes.ts     What each pass version covers, by mountain and date
+    parkingInfo.ts  Published parking rules, the lot we'd use, and the walk to the lift
     corridors.ts  Shared traffic corridors, their severity and weather region
     resortSources.ts  Per-resort Liftie id, official ops page, official ticket page
     mountainProfiles.ts Researched reference per resort: links, season dates,
@@ -555,9 +565,11 @@ src/
   engine/       The product's actual intelligence. Pure, testable, no React.
     inputs.ts     Fan-out to providers; a closed corridor removes a route
     routing.ts    resolveAccessRoutes() — the origin abstraction
+    addressDrive.ts  Any address's drive, from the researched drives around it
     snowClock.ts  When is the mountain actually good?
     optimize.ts   Joint (leave home × leave mountain) optimisation
     scoring.ts    The number on the card, and why
+    picks.ts      Better snow, the easiest day, and when to stay home
     explain.ts    Plain-language reasoning
     plan.ts       buildPlan · recommend · stayOrGo
     future.ts     The range planner: projection with confidence discounting

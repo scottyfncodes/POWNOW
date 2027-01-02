@@ -1,4 +1,5 @@
 import type { ParkingInfo } from '@/domain/parking';
+import { at } from '@/domain/time';
 import { REGION_DATASETS } from '@/data/regions';
 
 /**
@@ -6,10 +7,14 @@ import { REGION_DATASETS } from '@/data/regions';
  * against the resort's own site or, where the resort itself doesn't publish
  * a dedicated parking page, a clearly-credited town/transportation-authority
  * page (e.g. Breckenridge's parking is run by the Town of Breckenridge, not
- * the resort). Researched September 2026, for the 2025-26 season's published
- * rules unless a 2026-27 change was already announced (noted per entry) —
- * treat as a strong starting point, not self-updating; a human should
- * spot-check before relying on it for a specific date.
+ * the resort). The Front Range and Summit entries were checked again in January
+ * 2027 against the 2026-27 season's pages; a note that could only be found for
+ * an earlier season says which. Treat as a strong starting point, not
+ * self-updating; a human should spot-check before relying on it for a date.
+ *
+ * `pick.toLiftMinutes` is POW NOW's own estimate, set from how each lot reaches
+ * the lift (a walk, a gondola, a shuttle). Nobody publishes one, and the panel
+ * says so.
  *
  * `status` is always `'unknown'` here: none of these sources expose live
  * per-lot occupancy publicly. See `domain/parking.ts` and
@@ -24,10 +29,11 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
     reservationRequired: 'not-required',
     freeOptionAvailable: true,
     notes: [
-      'Paid parking (Town of Vail day-pass system) at the Vail Village and Lionshead structures and the Ford, Soccer and Red Sandstone lots.',
-      '"Free After 3" rate applies at the Village/Lionshead structures after 3pm.',
+      'The Town of Vail runs the parking: the Vail Village and Lionshead structures, and the Ford Park, Soccer and Red Sandstone lots. Paid from November 20, 2026 to April 18, 2027.',
+      'The two structures are free to enter after 3 PM.',
     ],
-    infoUrl: 'https://www.vail.gov/government/departments/transportation-services/parking-information',
+    infoUrl: 'https://www.vail.gov/government/departments/transportation-services/parking-information-winter-2026-27',
+    pick: { lot: 'the Lionshead structure', toLiftMinutes: 25, why: 'Paid. A short walk to the Eagle Bahn gondola, and the Village structure is the backup.' },
   },
   'beaver-creek': {
     status: 'unknown',
@@ -36,22 +42,26 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
     reservationRequired: 'not-required',
     freeOptionAvailable: true,
     notes: [
-      'Elk and Bear Lots at the base are free after 1pm; paid before 1pm. A free shuttle connects them to the Village.',
+      'Elk and Bear Lots are paid before 1 PM and free after. A free shuttle runs from both to the Village.',
       'Ford Hall and Villa Montane are paid parking structures in the Village.',
+      "The 2026-27 rates weren't published anywhere we could find.",
     ],
     infoUrl: 'https://www.beavercreek.com/travel-guide/where-to-park-at-beaver-creek.aspx',
+    pick: { lot: 'the Bear Lot', toLiftMinutes: 35, why: 'Paid before 1 PM. The free shuttle to the Village is most of the wait.' },
   },
   breckenridge: {
     status: 'unknown',
     occupied: null,
     capacity: null,
-    reservationRequired: 'partial',
+    reservationRequired: 'not-required',
     freeOptionAvailable: true,
     notes: [
-      "As of the 2025-26 season, reservations for the paid in-town lots (F Lot, Stables Lot) are highly recommended and may be required via Reserve 'N Ski: space is limited.",
-      'The Free Skier Shuttle Lot on McCain Drive is free daily, 6am–11pm, with no reservation.',
+      "You can reserve a space at North Gondola, Peak 9 and Stables, at least a day ahead. It's held until noon.",
+      'The Free Skier Shuttle Lot on McCain Drive is free every day, 6 AM to 11 PM, with no reservation. The bus into town adds time.',
+      "F Lot is paid and can't be reserved.",
     ],
     infoUrl: 'https://www.breckpark.com/skier-parking',
+    pick: { lot: 'North Gondola', toLiftMinutes: 25, why: 'Paid, next to the gondola. Reserve the day before and the space is held until noon.' },
   },
   keystone: {
     status: 'unknown',
@@ -60,10 +70,11 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
     reservationRequired: 'not-required',
     freeOptionAvailable: true,
     notes: [
-      'Free daytime skier parking at River Run, Mountain House East and Lakeside Village.',
-      'Mountain House West is paid, managed by Park Keystone.',
+      'River Run and Mountain House East are free. River Run usually fills by 10 AM on winter weekends and holidays.',
+      'Mountain House West is paid.',
     ],
     infoUrl: 'https://www.keystoneresort.com/travel-guide/where-to-park-at-keystone.aspx',
+    pick: { lot: 'River Run', toLiftMinutes: 20, why: 'Free, and a walk to the gondola. Keystone says it usually fills by 10 AM on weekends and holidays.' },
   },
   'crested-butte': {
     status: 'unknown',
@@ -84,10 +95,12 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
     reservationRequired: 'not-required',
     freeOptionAvailable: true,
     notes: [
-      'Over 3,200 free parking spots; no reservation required for general parking.',
-      'The Vintage Lot is paid ($15 weekdays / $40 weekends & holidays as of the 2025-26 season); an optional paid Reserve Pass offers covered parking near the gondola.',
+      'No reservations. G Lot is free with a shuttle every day from 7:40 AM to 5:30 PM, through April 4. The Old Town lots only have a shuttle on weekends and holidays.',
+      'The Vintage Lot is $10 on weekdays and $35 on weekends and holidays, with the Cabriolet lift to the Village.',
+      'The Village garage is $40 on weekdays and $50 on weekends, or $25 from noon.',
     ],
     infoUrl: 'https://www.winterparkresort.com/plan-your-trip/getting-here/resort-parking',
+    pick: { lot: 'G Lot', toLiftMinutes: 30, why: 'Free, with a shuttle to the base. The Vintage Lot is quicker, and paid.' },
   },
   purgatory: {
     status: 'unknown',
@@ -110,10 +123,11 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
     reservationRequired: 'not-required',
     freeOptionAvailable: true,
     notes: [
-      'The Alpine Lot is free with no reservation if you arrive before 2pm.',
-      'Additional overnight vehicles are paid ($20/night); an unlimited season parking pass is also sold.',
+      'The Alpine and Far East lots are free seven days a week, with a free shuttle to the villages.',
+      'Ten Mile, Chapel, Union Creek, Beeler and Wheeler are paid.',
     ],
     infoUrl: 'https://www.coppercolorado.com/the-mountain/getting-to-around-copper/parking/',
+    pick: { lot: 'the Alpine Lot', toLiftMinutes: 28, why: 'Free, with a free shuttle to the lifts.' },
   },
   'wolf-creek': {
     status: 'unknown',
@@ -134,10 +148,25 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
     reservationRequired: 'partial',
     freeOptionAvailable: true,
     notes: [
-      "For the 2025-26 season, a reservation is no longer required for general parking, but the Beach and Admin lots still require a paid reservation ($20–$40).",
-      'Free carpool parking (4+ occupants) is offered in the Easy Riser, High Noon, Last Chance and Upper Last Chance lots; all parking is free after 1pm on weekends.',
+      'Saturdays and Sundays from January 2 to May 2, 2027, every car arriving between 6 AM and 1 PM needs a reservation. Most lots are $20, and the Admin Lot is $40.',
+      'With four or more people in the car the reservation is free, and you still have to make one.',
+      'More weekend spaces are released on Mondays at 2 PM. Cancel by 9 AM on the day: a no-show is charged $100.',
+      'On weekdays, and after 1 PM on weekends, parking is free and first come. The Beach needs a reservation every day.',
+      "One of A-Basin's own pages gives January 16 as the start instead, and none says whether a holiday Monday counts. Check the parking site for your date.",
     ],
-    infoUrl: 'https://www.parkabasin.com/parkingbasics',
+    infoUrl: 'https://www.parkabasin.com/',
+    pick: { lot: 'Early Riser or High Noon', toLiftMinutes: 15, why: 'Both are at the base. On a weekend morning, reserve one first.' },
+    rules: [
+      {
+        from: '2027-01-02',
+        to: '2027-05-02',
+        days: 'weekends',
+        until: at(13),
+        action: 'reserve',
+        text: 'Reserve a space before you leave home. On weekends every car arriving before 1\u00a0PM needs one.',
+        url: 'https://www.parkabasin.com/',
+      },
+    ],
   },
   loveland: {
     status: 'unknown',
@@ -145,8 +174,9 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
     capacity: null,
     reservationRequired: 'not-required',
     freeOptionAvailable: true,
-    notes: ['Free parking at the base of the mountain, no reservation system.'],
+    notes: ['All parking is free at both base areas, with no reservations.', 'A free shuttle links the Basin and the Valley.'],
     infoUrl: 'https://www.skiloveland.com/plan-your-trip/faq/',
+    pick: { lot: 'the Basin', toLiftMinutes: 15, why: 'Free, with a short walk to the lifts.' },
   },
   eldora: {
     status: 'unknown',
@@ -155,10 +185,23 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
     reservationRequired: 'not-required',
     freeOptionAvailable: true,
     notes: [
-      'Single-occupancy vehicles pay a parking fee (around $10) on weekends, holidays, and big-snow weekdays; free on quiet non-holiday weekdays.',
-      'Always free for vehicles carrying two or more people.',
+      'Driving alone costs about $10 on weekends, some holidays, and weekdays with ten inches or more of new snow. Two or more in the car is free.',
+      'Cars with three or more get the closest spaces, near Alpenglow.',
+      "RTD's NB bus runs from Downtown Boulder Station to the base.",
     ],
-    infoUrl: 'https://www.eldora.com/the-mountain/questions/policies-terms/',
+    infoUrl: 'https://www.eldora.com/the-mountain/questions/getting-to-eldora/',
+    pick: { lot: 'the main lots', toLiftMinutes: 18, why: 'Free with two or more in the car.' },
+    rules: [
+      {
+        from: '2026-11-20',
+        to: '2027-04-30',
+        days: 'weekends',
+        until: at(16),
+        action: 'pay',
+        text: "Driving alone costs about $10 on weekends. With two or more in the car it's free.",
+        url: 'https://www.eldora.com/the-mountain/questions/getting-to-eldora/',
+      },
+    ],
   },
   monarch: {
     status: 'unknown',
@@ -171,6 +214,7 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
       'The main lots fill on powder weekends; overflow parks along the access road and walks in.',
     ],
     infoUrl: 'https://skimonarch.com',
+    pick: { lot: 'the base lots', toLiftMinutes: 15, why: 'Free, and right at the lifts.' },
   },
   telluride: {
     status: 'unknown',
@@ -191,11 +235,13 @@ const CORE_PARKING_INFO: Record<string, ParkingInfo> = {
     reservationRequired: 'partial',
     freeOptionAvailable: true,
     notes: [
-      'Starting the 2026-27 season, the Meadows Lot is paid on Fridays/weekends/peak periods, free Monday–Thursday.',
-      'The Upper Knoll Lot is paid every day; carpools of 3+ can park free but must reserve a spot in advance.',
-      'Both lots are free after 1pm.',
+      'The Meadows Lot is free Monday to Thursday outside peak periods, and $15 Friday to Sunday for one or two people. Three or more park free without a reservation.',
+      'The Upper Knoll Lot is $20 on weekdays and $25 on weekends and peak days. Three or more park free there with a reservation made ahead.',
+      'The Lower Knoll Lot is $25 Monday to Thursday and $45 on weekends and peak days.',
+      'Meadows and Upper Knoll are free after 1 PM.',
     ],
-    infoUrl: 'https://www.steamboat.com/plan-your-trip/getting-here-and-around',
+    infoUrl: 'https://www.steamboat.com/winter-parking/parking-basics',
+    pick: { lot: 'the Meadows Lot', toLiftMinutes: 30, why: 'The cheapest lot, and free with three in the car.' },
   },
 };
 

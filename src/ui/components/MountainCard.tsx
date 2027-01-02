@@ -7,6 +7,7 @@ import { formatPrice } from '@/domain/pricing';
 import { formatClock, formatDuration } from '@/domain/time';
 import { SNOW_STATE_LABEL } from '@/engine/snowState';
 import { planMoment } from '@/scene/conditions';
+import { BeforeYouGo } from './BeforeYouGo';
 import { DayWindows } from './DayWindows';
 import { MountainScene } from './MountainScene';
 import { RiskNotice } from './RiskNotice';
@@ -22,6 +23,8 @@ export interface MountainCardProps {
   rank: number;
   /** Why this one beat the runner-up — only the winner carries it. */
   why?: string;
+  /** Nothing in reach is worth the drive: this is only the least bad, and never wears BEST. */
+  leastBad?: boolean;
   /** A future day: the score is a projection, and the card says so. */
   projected?: boolean;
   /** The current minute, for the light on today's mountains. */
@@ -37,7 +40,7 @@ export interface MountainCardProps {
  * it. The ranking already put the winner first; the card only says so, and
  * says what could ruin that day before it says why it won.
  */
-export function MountainCard({ plan, rank, why, projected = false, now = null, onOpen }: MountainCardProps) {
+export function MountainCard({ plan, rank, why, leastBad = false, projected = false, now = null, onOpen }: MountainCardProps) {
   const offSeason = plan.offSeasonMessage;
   // A closed or uncallable mountain is never labelled BEST, even when it tops the list.
   const best = rank === 1 && planTier(plan) !== null;
@@ -51,11 +54,11 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
     <li className="mcard-item">
       <button
         type="button"
-        className={`mcard${best ? ' is-best' : ''}${offSeason ? ' is-offseason' : ''}`}
+        className={`mcard${best ? ' is-best' : ''}${leastBad ? ' is-leastbad' : ''}${offSeason ? ' is-offseason' : ''}`}
         onClick={onOpen}
       >
         <MountainScene mountain={plan.mountain} moment={moment} windowRef={windowRef} ground="#0c1118" className="mcard-scene" />
-        <span className="mcard-rank">{best ? (projected ? 'BEST BET' : 'BEST') : `#${rank}`}</span>
+        <span className="mcard-rank">{best ? (leastBad ? 'LEAST BAD' : projected ? 'BEST BET' : 'BEST') : `#${rank}`}</span>
 
         <span className="mcard-head">
           <span className="mcard-names">
@@ -92,6 +95,7 @@ export function MountainCard({ plan, rank, why, projected = false, now = null, o
           )}
         </span>
         {timed && <DayWindows plan={plan} />}
+        {best && <BeforeYouGo plan={plan} />}
         {best && <OutlookLine plan={plan} />}
         {best && <RiskNotice risks={risksBesideOutlook(plan)} className="mcard-risks" />}
         {why && <span className="mcard-why">{why}</span>}

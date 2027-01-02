@@ -85,6 +85,7 @@ export function optimizeDay(
     );
   }
 
+  const carToLift = carToLiftMinutes(inputs, config);
   // Today, a departure already behind us is no option, whatever the curve offers.
   const notBefore = inputs.horizonDays === 0 && inputs.now !== undefined ? inputs.now : null;
   const departureGrid = buildDepartureGrid(outbound, clock, preferences, config, notBefore);
@@ -106,7 +107,7 @@ export function optimizeDay(
     if (out.durationMinutes > preferences.maxDriveMinutes) continue;
 
     const arrival = departure + out.durationMinutes;
-    const firstTurn = Math.max(arrival + config.baseToLiftMinutes, clock.open);
+    const firstTurn = Math.max(arrival + carToLift, clock.open);
     if (firstTurn >= clock.close - config.minSkiMinutes) continue;
 
     const outCost =
@@ -114,7 +115,7 @@ export function optimizeDay(
     const sleepValue =
       (departure - gridStart) * config.sleepValuePerMinute * (1 - preferences.sleepVsSend);
 
-    const earlyMinutes = Math.max(0, clock.open - (arrival + config.baseToLiftMinutes));
+    const earlyMinutes = Math.max(0, clock.open - (arrival + carToLift));
     const lineValue =
       Math.min(earlyMinutes, config.firstTracksMaxMinutes) * config.firstTracksValuePerMinute * powderPull;
     const waitCost = earlyMinutes * config.preOpenWaitPerMinute;
@@ -277,6 +278,10 @@ export function optimizeDay(
     timingIssue: null,
   };
 }
+
+/** Parked to standing in line: this mountain's own figure where its lots are known, the general one elsewhere. */
+export const carToLiftMinutes = (inputs: DayInputs, config: OptimizerConfig = OPTIMIZER_CONFIG): number =>
+  (inputs.parking.status === 'ok' ? inputs.parking.data.pick?.toLiftMinutes : undefined) ?? config.baseToLiftMinutes;
 
 /** What a drive home costs, in quality-weighted ski minutes: the driving, the traffic, and getting in late. */
 const homewardCost = (

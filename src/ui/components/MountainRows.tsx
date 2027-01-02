@@ -59,6 +59,7 @@ export function RankedRow({ plan, rank, onOpen }: { plan: SkiDayPlan; rank: numb
     : plan.ticket
       ? formatPrice(plan.ticket.adultDay, plan.ticket.currency)
       : null;
+  const passProblem = plan.passMatters && !plan.passCoverage && plan.passNote;
   const risk = plan.score.risks.find((entry) => entry.severity === 'serious');
   return (
     <Row
@@ -87,8 +88,14 @@ export function RankedRow({ plan, rank, onOpen }: { plan: SkiDayPlan; rank: numb
         <span>{snow}</span>
         <span>{openSummary(plan.operations, 'short') ?? 'No lift report'}</span>
         {cost && <span>{cost}</span>}
+        {passProblem && <span>{passProblem.replace(/\.$/, '')}</span>}
+        {plan.parkingRule?.action === 'reserve' && <span>Reserve parking first</span>}
       </span>
-      {risk && <span className="snowrow-risk">Watch out: {risk.title}</span>}
+      {plan.notWorthIt ? (
+        <span className="snowrow-risk">Not worth the drive: {plan.notWorthIt}</span>
+      ) : (
+        risk && <span className="snowrow-risk">Watch out: {risk.title}</span>
+      )}
     </Row>
   );
 }

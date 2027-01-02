@@ -57,6 +57,8 @@ export class DemoParkingProvider implements ParkingProvider {
         notes: published?.notes ?? [],
         infoUrl: published?.infoUrl ?? null,
         contact: published?.contact ?? null,
+        pick: published?.pick,
+        rules: published?.rules,
       },
       {
         source: 'demo',

@@ -1,3 +1,6 @@
+import { type DateKey, isWeekend } from './dates';
+import type { MinuteOfDay, Minutes } from './time';
+
 /**
  * Parking, as a first-class piece of the ski-day decision — not a footnote in
  * "other mountain information."
@@ -36,9 +39,34 @@ export type ReservationRequirement = 'required' | 'not-required' | 'partial' | '
 export const RESERVATION_LABEL: Record<ReservationRequirement, string> = {
   required: 'Reservation required',
   'not-required': 'No reservation needed',
-  partial: 'Reservation required for some lots',
+  partial: 'Reservation required for some days or lots',
   unknown: 'Reservation policy unconfirmed',
 };
+
+/** Something a rider has to do about parking on certain days, as the resort publishes it. */
+export interface ParkingRule {
+  /** First and last day it applies. */
+  from: DateKey;
+  to: DateKey;
+  days: 'every-day' | 'weekends';
+  /** Only for cars arriving before this. */
+  until: MinuteOfDay;
+  action: 'reserve' | 'pay';
+  /** What to do, in a sentence that stands by itself on the card. */
+  text: string;
+  /** Where to do it. */
+  url: string;
+}
+
+/** Where to point the car, and what it takes from there. */
+export interface ParkingPick {
+  /** As it reads after "Park at". */
+  lot: string;
+  /** Parked, walked or shuttled, boots on, standing in line. POW NOW's estimate: no resort publishes one. */
+  toLiftMinutes: Minutes;
+  /** What it costs and why this one, in a line. */
+  why: string;
+}
 
 export interface ParkingInfo {
   /** Live occupancy read. 'unknown' whenever no genuine live occupancy source exists — never guessed from time of day or popularity. */
@@ -55,4 +83,17 @@ export interface ParkingInfo {
   infoUrl: string | null;
   /** A phone/contact for parking or transportation, when published separately from the resort's main line. */
   contact?: string | null;
+  /** The lot POW NOW would use for a day trip. Absent where nothing published picks one out. */
+  pick?: ParkingPick;
+  /** Dated rules, soonest first. */
+  rules?: readonly ParkingRule[];
+}
+
+/** The rule that applies to a car pulling in on this date, or null. With no arrival time yet, the morning is assumed. */
+export function parkingRuleOn(info: ParkingInfo, date: DateKey, arrival: MinuteOfDay | null): ParkingRule | null {
+  return (
+    info.rules?.find(
+      (rule) => date >= rule.from && date <= rule.to && (rule.days === 'every-day' || isWeekend(date)) && (arrival ?? 0) < rule.until,
+    ) ?? null
+  );
 }

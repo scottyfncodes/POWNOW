@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { HOLDABLE_PASSES, PASS_LABELS, type PassAffiliation } from '@/domain/mountain';
+import { PASS_FAMILIES, PASS_LABELS, type PassProduct } from '@/domain/mountain';
 import { at, formatClock } from '@/domain/time';
 import { DEFAULT_SETTINGS, type RiderSettings } from '@/ui/hooks/usePreferences';
 
@@ -64,9 +64,11 @@ export function RiderSettingsPanel({ settings, onChange, onReset, alwaysOpen = f
   const open = alwaysOpen || toggled;
   const isDefault = JSON.stringify(settings) === JSON.stringify(DEFAULT_SETTINGS);
 
-  const togglePass = (pass: PassAffiliation) => {
+  /** Two products of one family are never both held, so picking one puts the other back. */
+  const togglePass = (pass: PassProduct, family: readonly PassProduct[], exclusive: boolean) => {
     const has = settings.passes.includes(pass);
-    onChange({ passes: has ? settings.passes.filter((p) => p !== pass) : [...settings.passes, pass] });
+    const others = settings.passes.filter((held) => held !== pass && !(exclusive && family.includes(held)));
+    onChange({ passes: has ? others : [...others, pass] });
   };
 
   return (
@@ -102,22 +104,25 @@ export function RiderSettingsPanel({ settings, onChange, onReset, alwaysOpen = f
         <div id="ridersettings-body" className="ridersettings-body">
           <fieldset className="ridersettings-field">
             <legend>Passes you hold</legend>
-            <div className="chiprow">
-              {HOLDABLE_PASSES.map((pass) => {
-                const active = settings.passes.includes(pass);
-                return (
-                  <button
-                    key={pass}
-                    type="button"
-                    className={`pickchip${active ? ' is-active' : ''}`}
-                    aria-pressed={active}
-                    onClick={() => togglePass(pass)}
-                  >
-                    {PASS_LABELS[pass]}
-                  </button>
-                );
-              })}
-            </div>
+            {PASS_FAMILIES.map(({ name, passes, exclusive }) => (
+              <div key={name} className="chiprow passfamily" role="group" aria-label={name}>
+                {passes.map((pass) => {
+                  const active = settings.passes.includes(pass);
+                  return (
+                    <button
+                      key={pass}
+                      type="button"
+                      className={`pickchip${active ? ' is-active' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => togglePass(pass, passes, exclusive)}
+                    >
+                      {PASS_LABELS[pass].replace(/ Pass$/, '')}
+                      <span className="visually-hidden">{/ Pass$/.test(PASS_LABELS[pass]) && ' Pass'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
             {settings.passes.length > 0 && (
               <label className="ridersettings-check">
                 <input
@@ -129,8 +134,8 @@ export function RiderSettingsPanel({ settings, onChange, onReset, alwaysOpen = f
               </label>
             )}
             <p className="ridersettings-hint">
-              A mountain on your pass scores as if the ticket were free, because for you it is. Ones that aren't still show
-              up, with the price.
+              A mountain your pass covers that day scores as if the ticket were free, because for you it is. Blackout dates
+              and mountains your version leaves out are counted.
             </p>
           </fieldset>
 

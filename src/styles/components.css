@@ -894,7 +894,9 @@
 }
 
 .ridersettings-field .chiprow {
+  display: flex;
   flex-wrap: wrap;
+  gap: 8px;
 }
 
 .ridersettings-field .pickchip {
@@ -4515,6 +4517,11 @@
   font-weight: 700;
   color: var(--ink-faint);
 }
+/* Under the time, so neither breaks mid-phrase in half a phone's width. */
+.daywindow-drive .srctag {
+  display: block;
+  margin: 2px 0 0;
+}
 .daywindow-note {
   font-size: 13px;
   line-height: 1.4;
@@ -5688,4 +5695,122 @@
   flex-shrink: 0;
   font-size: 13px;
   color: var(--ink-faint);
+}
+
+/* ============================================================ the days either side of the pick */
+
+.otherpicks {
+  margin-top: 4px;
+}
+.otherpicks-heading,
+.otherpick-kind {
+  font-size: 12px;
+  font-weight: 800;
+  font-stretch: var(--wide);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.otherpicks-heading {
+  margin: 0;
+  color: var(--ink-faint);
+}
+.otherpicks-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+.otherpick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 14px;
+  width: 100%;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.otherpick-kind {
+  grid-column: 1 / -1;
+  color: var(--ice);
+}
+.otherpick-name {
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
+}
+.otherpick-score {
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--ink-dim);
+}
+.otherpick-score.is-go {
+  color: var(--go);
+}
+.otherpick-trade {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+@media (hover: hover) {
+  .otherpick:hover .otherpick-name {
+    color: var(--ice);
+  }
+}
+.otherpicks-none {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+
+/* Something to do before leaving the house. */
+.beforeyougo {
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.reccard .beforeyougo {
+  margin-top: 12px;
+}
+
+.mcard.is-leastbad :is(.mcard-rank, .mcard-verdict) {
+  color: var(--ink-dim);
+}
+
+.passfamily + .passfamily {
+  margin-top: 14px;
+}
+
+.parkingpanel-rule {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.parkingpanel-rule a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ice);
+  white-space: nowrap;
+}
+.parkingpanel-pick {
+  margin: 0 0 12px;
+}
+.parkingpanel-lot {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+.parkingpanel-why {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-dim);
 }

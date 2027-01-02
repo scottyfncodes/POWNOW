@@ -104,11 +104,12 @@ describe('recommend', () => {
       now: at(4, 47),
     });
     expect(result.all.length).toBeGreaterThan(3);
-    // Days that can be driven come first, each group by score.
-    const drivable = result.all.filter((plan) => plan.departure !== null);
+    // Days worth the drive come first, then the ones that are mostly road, then those that can't be driven, each group by score.
+    const worthIt = result.all.filter((plan) => plan.departure !== null && plan.notWorthIt === null);
+    const mostlyRoad = result.all.filter((plan) => plan.departure !== null && plan.notWorthIt !== null);
     const undrivable = result.all.filter((plan) => plan.departure === null);
-    expect(result.all).toEqual([...drivable, ...undrivable]);
-    for (const group of [drivable, undrivable]) {
+    expect(result.all).toEqual([...worthIt, ...mostlyRoad, ...undrivable]);
+    for (const group of [worthIt, mostlyRoad, undrivable]) {
       const scores = group.map((plan) => plan.score.raw);
       expect(scores).toEqual([...scores].sort((a, b) => b - a));
     }

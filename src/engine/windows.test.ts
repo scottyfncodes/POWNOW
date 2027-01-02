@@ -58,6 +58,9 @@ describe('the window around the best time', () => {
     const best = pick(list, at(16));
     expect(windowAround(list, best, () => 80, always).note).toEqual({ kind: 'quicker', side: 'after', at: at(18), minutes: 40 });
     expect(windowAround(list, best, () => 80, ({ departure }) => departure <= at(16)).note).toEqual({ kind: 'quicker', side: 'before', at: at(13), minutes: 40 });
+    // Hours of the day given up for a few minutes of road is not a way out.
+    const slight = options(at(10), at(18, 30), (minute) => (minute <= at(12) ? 90 : 112));
+    expect(windowAround(slight, pick(slight, at(16, 30)), () => 80, always).note).toBeNull();
     expect(windowAround(list, best, () => 80, ({ departure }) => departure > at(13) && departure < at(18)).note).toBeNull();
   });
 });
